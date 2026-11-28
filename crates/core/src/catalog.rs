@@ -10,8 +10,8 @@
 
 use crate::ids::ObjectId;
 use crate::map::{
-    dataset_anomalies, Criticality, InterfaceExposure, InterfaceLevel, LifecycleState, MapDataset,
-    MapInterface, Product, ProductKind,
+    dataset_anomalies, BusinessUnit, Criticality, InterfaceExposure, InterfaceLevel,
+    LifecycleState, MapDataset, MapInterface, Product, ProductKind,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -114,6 +114,7 @@ pub struct ProductQuery {
     pub kinds: Vec<ProductKind>,
     pub lifecycles: Vec<LifecycleState>,
     pub criticalities: Vec<Criticality>,
+    pub business_unit_ids: Vec<ObjectId>,
     pub value_stream_ids: Vec<ObjectId>,
     pub capability_ids: Vec<ObjectId>,
     pub application_ids: Vec<ObjectId>,
@@ -131,6 +132,7 @@ impl Default for ProductQuery {
             kinds: Vec::new(),
             lifecycles: Vec::new(),
             criticalities: Vec::new(),
+            business_unit_ids: Vec::new(),
             value_stream_ids: Vec::new(),
             capability_ids: Vec::new(),
             application_ids: Vec::new(),
@@ -154,6 +156,7 @@ impl ProductQuery {
             && self.kinds.is_empty()
             && self.lifecycles.is_empty()
             && self.criticalities.is_empty()
+            && self.business_unit_ids.is_empty()
             && self.value_stream_ids.is_empty()
             && self.capability_ids.is_empty()
             && self.application_ids.is_empty()
@@ -174,6 +177,7 @@ impl ProductQuery {
             self.kinds.is_empty(),
             self.lifecycles.is_empty(),
             self.criticalities.is_empty(),
+            self.business_unit_ids.is_empty(),
             self.value_stream_ids.is_empty(),
             self.capability_ids.is_empty(),
             self.application_ids.is_empty(),
@@ -199,6 +203,8 @@ pub struct ProductCard {
     pub value_proposition: String,
     pub team_id: Option<ObjectId>,
     pub team_name: Option<String>,
+    pub business_unit_id: Option<ObjectId>,
+    pub business_unit_name: Option<String>,
     pub value_stream_id: Option<ObjectId>,
     pub value_stream_name: Option<String>,
     pub capability_count: usize,
@@ -212,8 +218,17 @@ pub struct ProductCard {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProductCatalog {
     pub items: Vec<ProductCard>,
+    /// Regroupement d'affichage par business unit ; `None` = sans business unit.
+    pub groups: Vec<ProductGroup>,
     pub total: usize,
     pub filtered: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProductGroup {
+    pub business_unit_id: Option<ObjectId>,
+    pub business_unit_name: Option<String>,
+    pub items: Vec<ProductCard>,
 }
 
 pub fn product_catalog(data: &MapDataset, query: &ProductQuery) -> ProductCatalog {
@@ -229,6 +244,9 @@ pub fn product_catalog(data: &MapDataset, query: &ProductQuery) -> ProductCatalo
         }
 
         let team = product.accountable_team_id.and_then(|id| data.team(id));
+        let business_unit = product
+            .business_unit_id
+            .and_then(|id| data.business_unit(id));
         let value_stream = product
             .primary_value_stream_id
             .and_then(|id| data.value_stream(id))
@@ -256,6 +274,8 @@ pub fn product_catalog(data: &MapDataset, query: &ProductQuery) -> ProductCatalo
             value_proposition: product.value_proposition.clone(),
             team_id: product.accountable_team_id,
             team_name: team.map(|team| team.name.clone()),
+            business_unit_id: product.business_unit_id,
+            business_unit_name: business_unit.map(|unit| unit.name.clone()),
             value_stream_id: value_stream.map(|stream| stream.id),
             value_stream_name: value_stream.map(|stream| stream.name.clone()),
             capability_count: product.capability_ids.len(),
@@ -274,11 +294,57 @@ pub fn product_catalog(data: &MapDataset, query: &ProductQuery) -> ProductCatalo
     }
 
     sort_items(&mut items, query.sort);
+    let groups = build_groups(data, &items);
+    let filtered = items.len();
     ProductCatalog {
-        total: data.products.len(),
-        filtered: items.len(),
         items,
+        groups,
+        total: data.products.len(),
+        filtered,
     }
+}
+
+fn build_groups(data: &MapDataset, items: &[ProductCard]) -> Vec<ProductGroup> {
+    let mut units: Vec<&BusinessUnit> = data.business_units.iter().collect();
+    units.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.id.cmp(&b.id))
+    });
+
+    let mut groups = Vec::new();
+    for unit in units {
+        let members: Vec<ProductCard> = items
+            .iter()
+            .filter(|card| card.business_unit_id == Some(unit.id))
+            .cloned()
+            .collect();
+        if !members.is_empty() {
+            groups.push(ProductGroup {
+                business_unit_id: Some(unit.id),
+                business_unit_name: Some(unit.name.clone()),
+                items: members,
+            });
+        }
+    }
+
+    let unassigned: Vec<ProductCard> = items
+        .iter()
+        .filter(|card| {
+            card.business_unit_id
+                .is_none_or(|id| data.business_unit(id).is_none())
+        })
+        .cloned()
+        .collect();
+    if !unassigned.is_empty() {
+        groups.push(ProductGroup {
+            business_unit_id: None,
+            business_unit_name: None,
+            items: unassigned,
+        });
+    }
+    groups
 }
 
 fn matches_query(
@@ -302,6 +368,13 @@ fn matches_query(
         && !product
             .accountable_team_id
             .is_some_and(|id| query.team_ids.contains(&id))
+    {
+        return false;
+    }
+    if !query.business_unit_ids.is_empty()
+        && !product
+            .business_unit_id
+            .is_some_and(|id| query.business_unit_ids.contains(&id))
     {
         return false;
     }
@@ -356,6 +429,13 @@ fn matches_query(
         if let Some(team) = product.accountable_team_id.and_then(|id| data.team(id)) {
             haystack.push('\n');
             haystack.push_str(&team.name);
+        }
+        if let Some(unit) = product
+            .business_unit_id
+            .and_then(|id| data.business_unit(id))
+        {
+            haystack.push('\n');
+            haystack.push_str(&unit.name);
         }
         if let Some(stream) = product
             .primary_value_stream_id

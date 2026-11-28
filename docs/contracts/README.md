@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Document** | Registre des contrats gelés à la porte G0, complété par la cible v0.4 |
-| **Version** | 1.3 — 21 novembre 2026 |
-| **Statut** | **FIGÉ — G0** pour C-01..C-09 ; **C-10 accepté / implémenté (première tranche)** (ADR-023/024/025) |
-| **Entrées** | ADR-022, ADR-023, ADR-024, ADR-025, `functional-specifications.md` (FR-040..082, NFR-021..036), `technical-specifications.md` (§14.4, §15.0..15.6) |
+| **Version** | 1.6 — 23 novembre 2026 |
+| **Statut** | **FIGÉ — G0** pour C-01..C-09 ; **C-10 accepté / implémenté (première tranche)** (ADR-023/024/025/026/027) |
+| **Entrées** | ADR-022, ADR-023, ADR-024, ADR-025, ADR-026, ADR-027, `functional-specifications.md` (FR-040..083, NFR-021..036), `technical-specifications.md` (§14.4, §15.0..15.6) |
 | **Sortie** | 9 contrats gelés + 1 contrat accepté (C-10), référencés par les vagues |
 
 ## Règle de gel
@@ -69,3 +69,6 @@ par vague. Un test squelette ne prouve rien : il réserve le nom.
 | 18/11/2026 | 1.1 | Ajout de C-10 (produit, carte, zoom) sous ADR-023 ; C-01..C-09 inchangés |
 | 21/11/2026 | 1.2 | C-10 accepté / implémenté ; ajout de `MAP-020` (accueil lecture Produits) sous ADR-024 ; C-01..C-09 inchangés |
 | 21/11/2026 | 1.3 | ADR-025 : l'accueil devient le portefeuille de produits ; la carte passe sur `/map` ; C-01..C-09 inchangés |
+| 22/11/2026 | 1.4 | ADR-026 : la vue porte un `subject_id` facultatif ; aucun périmètre obligatoire à la création ; C-03, C-05, C-06 et C-09 précisés ; C-01, C-02, C-04, C-07, C-08 et C-10 inchangés |
+| 22/11/2026 | 1.5 | ADR-026 (P1) : C-06 expose `subject` sur `/design/new` ; C-09 expose `views_for_subject` ; les fiches objet listent leurs vues authored. |
+| 23/11/2026 | 1.6 | ADR-027 : `BusinessUnit`, `Product.businessUnitId` (0..1), filtre `bu`, regroupement du catalogue ; C-06, C-09, C-10 précisés. |

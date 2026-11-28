@@ -336,6 +336,10 @@ pub struct Diagram {
     /// Première mise en publication, effacée au retrait.
     #[serde(with = "time::serde::rfc3339::option", default)]
     pub published_at: Option<OffsetDateTime>,
+    /// Objet documenté par la vue (produit, capacité, value stream).
+    /// `None` désigne une **vue libre** : aucun prérequis, aucun classement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_id: Option<ObjectId>,
     pub layout: DiagramLayout,
 }
 

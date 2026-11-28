@@ -70,7 +70,7 @@ mod tests {
         let element = repo
             .all_objects()
             .into_iter()
-            .find(|object| object.name == "Order Service")
+            .find(|object| object.name == "Ordonnancement Usine")
             .expect("élément");
         let bundle = repo
             .export_object_markdown(element.id)

@@ -2,6 +2,7 @@
 
 #[cfg(target_arch = "wasm32")]
 pub mod boot;
+pub mod business_units;
 pub mod canvas;
 pub mod catalog;
 pub mod components;

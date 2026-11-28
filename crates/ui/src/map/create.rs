@@ -5,8 +5,8 @@ use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::map::*;
 use archifier_core::ObjectId;
 use archifier_repo::map::{
-    NewApplication, NewCapability, NewComponent, NewDomain, NewInterface, NewNode, NewProduct,
-    NewStage, NewTeam, NewValueStream, NewVersion,
+    NewApplication, NewBusinessUnit, NewCapability, NewComponent, NewDomain, NewInterface, NewNode,
+    NewProduct, NewStage, NewTeam, NewValueStream, NewVersion,
 };
 use leptos::prelude::*;
 
@@ -15,6 +15,7 @@ pub enum CreateKind {
     Product,
     Team,
     ValueStream,
+    BusinessUnit,
     Application,
     Interface,
     Capability,
@@ -27,6 +28,7 @@ impl CreateKind {
             Self::Product => "Produit",
             Self::Team => "Équipe",
             Self::ValueStream => "Value stream",
+            Self::BusinessUnit => "Business unit",
             Self::Application => "Application",
             Self::Interface => "Interface",
             Self::Capability => "Capacité",
@@ -39,6 +41,7 @@ pub const CREATE_KINDS: &[CreateKind] = &[
     CreateKind::Product,
     CreateKind::Team,
     CreateKind::ValueStream,
+    CreateKind::BusinessUnit,
     CreateKind::Application,
     CreateKind::Interface,
     CreateKind::Capability,
@@ -46,7 +49,14 @@ pub const CREATE_KINDS: &[CreateKind] = &[
 ];
 
 #[component]
-pub fn CreateTray(app: App, open: RwSignal<bool>, kind: RwSignal<CreateKind>) -> impl IntoView {
+pub fn CreateTray(
+    app: App,
+    open: RwSignal<bool>,
+    kind: RwSignal<CreateKind>,
+    /// Business unit présélectionnée quand la création part d'un groupe du
+    /// catalogue. Le signal est lu à l'ouverture du panneau.
+    business_unit: RwSignal<Option<ObjectId>>,
+) -> impl IntoView {
     view! {
         {move || open.get().then(|| {
             let data = repo().map_data();
@@ -59,6 +69,11 @@ pub fn CreateTray(app: App, open: RwSignal<bool>, kind: RwSignal<CreateKind>) ->
                 .value_streams
                 .iter()
                 .map(|stream| (stream.id.to_string(), stream.name.clone()))
+                .collect();
+            let business_units: Vec<(String, String)> = data
+                .business_units
+                .iter()
+                .map(|unit| (unit.id.to_string(), unit.name.clone()))
                 .collect();
             let nodes: Vec<(String, String)> = data
                 .nodes
@@ -115,9 +130,10 @@ pub fn CreateTray(app: App, open: RwSignal<bool>, kind: RwSignal<CreateKind>) ->
                     </nav>
                     <div class="create-body">
                         {match kind.get() {
-                            CreateKind::Product => product_form(app, teams, value_streams, open, kind).into_any(),
+                            CreateKind::Product => product_form(app, teams, value_streams, business_units, open, kind, business_unit).into_any(),
                             CreateKind::Team => team_form(app, open).into_any(),
                             CreateKind::ValueStream => value_stream_form(app, teams, open).into_any(),
+                            CreateKind::BusinessUnit => business_unit_form(app, open).into_any(),
                             CreateKind::Application => application_form(app, teams, nodes, open).into_any(),
                             CreateKind::Interface => interface_form(app, providers, open).into_any(),
                             CreateKind::Capability => capability_form(app, open).into_any(),
@@ -152,7 +168,7 @@ fn team_form(app: App, open: RwSignal<bool>) -> AnyView {
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Équipe Paiements" prop:value=move || name.get()
+                <input placeholder="Équipe Conception Pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -165,7 +181,7 @@ fn team_form(app: App, open: RwSignal<bool>) -> AnyView {
             </label>
             <label class="field field-wide">
                 <span>"Mission"</span>
-                <input placeholder="Rendre la souscription simple et rapide." prop:value=move || mission.get()
+                <input placeholder="Concevoir un pneu performant et fabricable." prop:value=move || mission.get()
                     on:input=move |ev| mission.set(input_value(&ev)) />
             </label>
             <div class="actions field-wide">
@@ -207,7 +223,7 @@ fn value_stream_form(app: App, teams: Vec<(String, String)>, open: RwSignal<bool
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Souscrire un contrat" prop:value=move || name.get()
+                <input placeholder="Développer un nouveau pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -221,12 +237,12 @@ fn value_stream_form(app: App, teams: Vec<(String, String)>, open: RwSignal<bool
             </label>
             <label class="field field-wide">
                 <span>"Proposition de valeur"</span>
-                <input placeholder="Un contrat adapté, souscrit en moins de dix minutes." prop:value=move || proposition.get()
+                <input placeholder="Un pneu conçu, testé et industrialisé." prop:value=move || proposition.get()
                     on:input=move |ev| proposition.set(input_value(&ev)) />
             </label>
             <label class="field field-wide">
                 <span>"Étapes, une par ligne"</span>
-                <textarea rows="4" placeholder="Choisir une offre\nObtenir une tarification\nPayer la première prime"
+                <textarea rows="4" placeholder="Formuler le mélange\nConcevoir l'architecture\nTester et industrialiser"
                     prop:value=move || stages.get()
                     on:input=move |ev| stages.set(input_value(&ev))></textarea>
             </label>
@@ -241,12 +257,20 @@ fn product_form(
     app: App,
     teams: Vec<(String, String)>,
     value_streams: Vec<(String, String)>,
+    business_units: Vec<(String, String)>,
     open: RwSignal<bool>,
     kind_signal: RwSignal<CreateKind>,
+    preset_business_unit: RwSignal<Option<ObjectId>>,
 ) -> AnyView {
     let name = RwSignal::new(String::new());
     let kind = RwSignal::new(ProductKind::Customer.as_str().to_string());
     let criticality = RwSignal::new(Criticality::Medium.as_str().to_string());
+    let business_unit = RwSignal::new(
+        preset_business_unit
+            .get_untracked()
+            .map(|id| id.to_string())
+            .unwrap_or_default(),
+    );
     let value_stream = RwSignal::new(
         value_streams
             .first()
@@ -279,6 +303,7 @@ fn product_form(
             criticality: Criticality::parse(&criticality.get()).unwrap_or_default(),
             lifecycle: LifecycleState::Discovery,
             accountable_team_id: crate::state::parse_object_id(&team.get()),
+            business_unit_id: crate::state::parse_object_id(&business_unit.get()),
             primary_value_stream_id: crate::state::parse_object_id(&value_stream.get()),
             primary_portfolio_id: None,
             business_domain_ids: vec![],
@@ -297,7 +322,7 @@ fn product_form(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Parcours Souscription" prop:value=move || name.get()
+                <input placeholder="Conception Pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -312,6 +337,15 @@ fn product_form(
                 <span>"Équipe accountable"</span>
                 <select on:change=move |ev| team.set(input_value(&ev))>
                     {teams.clone().into_iter().map(|(id, label)| view! {
+                        <option value=id>{label}</option>
+                    }).collect_view()}
+                </select>
+            </label>
+            <label class="field">
+                <span>"Business unit"</span>
+                <select prop:value=move || business_unit.get() on:change=move |ev| business_unit.set(input_value(&ev))>
+                    <option value="">"Sans business unit"</option>
+                    {business_units.into_iter().map(|(id, label)| view! {
                         <option value=id>{label}</option>
                     }).collect_view()}
                 </select>
@@ -335,7 +369,7 @@ fn product_form(
             </label>
             <label class="field field-wide">
                 <span>"Proposition de valeur"</span>
-                <input placeholder="Souscrire sans friction, en moins de dix minutes." prop:value=move || proposition.get()
+                <input placeholder="Un pneu performant, durable et fabricable." prop:value=move || proposition.get()
                     on:input=move |ev| proposition.set(input_value(&ev)) />
             </label>
             <div class="actions field-wide">
@@ -343,6 +377,191 @@ fn product_form(
             </div>
         </form>
     }.into_any()
+}
+
+fn business_unit_form(app: App, open: RwSignal<bool>) -> AnyView {
+    let name = RwSignal::new(String::new());
+    let description = RwSignal::new(String::new());
+    let parent = RwSignal::new(String::new());
+    let choices = business_unit_choices();
+    let known = StoredValue::new(
+        repo()
+            .map_data()
+            .business_units
+            .iter()
+            .map(|unit| unit.name.clone())
+            .collect::<Vec<_>>(),
+    );
+    let duplicate = move || {
+        let value = name.get();
+        let trimmed = value.trim();
+        !trimmed.is_empty()
+            && known.with_value(|names| {
+                names
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(trimmed))
+            })
+    };
+    let empty = move || name.get().trim().is_empty();
+    let touched = RwSignal::new(false);
+    let submit = move |ev: web_sys::SubmitEvent| {
+        ev.prevent_default();
+        let input = NewBusinessUnit {
+            name: name.get(),
+            description: description.get(),
+            parent_id: parse_object_id(&parent.get()),
+        };
+        if app.run(repo().map_create_business_unit(input)).is_some() {
+            name.set(String::new());
+            description.set(String::new());
+            parent.set(String::new());
+            app.notify("Business unit créée.");
+            open.set(false);
+        }
+    };
+    view! {
+        <form class="form-grid" on:submit=submit>
+            <label class="field">
+                <span>"Nom"</span>
+                <input placeholder="R&D Pneu" prop:value=move || name.get()
+                    on:input=move |ev| {
+                        name.set(input_value(&ev));
+                        touched.set(true);
+                    } />
+            </label>
+            <label class="field">
+                <span>"Business unit parente"</span>
+                <select prop:value=move || parent.get() on:change=move |ev| parent.set(input_value(&ev))>
+                    <option value="">"Aucune (racine)"</option>
+                    {choices.into_iter().map(|(id, label)| view! {
+                        <option value=id>{label}</option>
+                    }).collect_view()}
+                </select>
+            </label>
+            <label class="field field-wide">
+                <span>"Description"</span>
+                <input placeholder="Conception, matériaux, essais et données techniques." prop:value=move || description.get()
+                    on:input=move |ev| description.set(input_value(&ev)) />
+            </label>
+            {move || {
+                if empty() && touched.get() {
+                    Some(view! { <p class="field-error field-wide">"Le nom est obligatoire."</p> }.into_any())
+                } else if duplicate() {
+                    Some(view! { <p class="field-error field-wide">"Une business unit porte déjà ce nom."</p> }.into_any())
+                } else {
+                    None
+                }
+            }}
+            <div class="actions field-wide">
+                <button class="btn primary" type="submit" disabled=move || empty() || duplicate()>
+                    "Créer la business unit"
+                </button>
+            </div>
+        </form>
+    }
+    .into_any()
+}
+
+/// Crée une business unit depuis une fiche produit, puis la rattache.
+///
+/// Le geste évite l'aller-retour « quitter la fiche → créer → revenir →
+/// rattacher » que le catalogue seul imposait.
+#[component]
+pub fn BusinessUnitCreate(app: App, #[prop(optional)] product: Option<ObjectId>) -> impl IntoView {
+    let name = RwSignal::new(String::new());
+    let description = RwSignal::new(String::new());
+    let parent = RwSignal::new(String::new());
+    let choices = business_unit_choices();
+    let known = StoredValue::new(
+        repo()
+            .map_data()
+            .business_units
+            .iter()
+            .map(|unit| unit.name.clone())
+            .collect::<Vec<_>>(),
+    );
+    let duplicate = move || {
+        let value = name.get();
+        let trimmed = value.trim();
+        !trimmed.is_empty()
+            && known.with_value(|names| {
+                names
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(trimmed))
+            })
+    };
+    let empty = move || name.get().trim().is_empty();
+    let touched = RwSignal::new(false);
+    let submit = move |ev: web_sys::SubmitEvent| {
+        ev.prevent_default();
+        let input = NewBusinessUnit {
+            name: name.get(),
+            description: description.get(),
+            parent_id: parse_object_id(&parent.get()),
+        };
+        let Some(unit_id) = app.run(repo().map_create_business_unit(input)) else {
+            return;
+        };
+        let attached = product.map(|product_id| {
+            app.run(repo().map_set_product_business_unit(product_id, Some(unit_id)))
+                .is_some()
+        });
+        if attached == Some(false) {
+            // L'unité existe : seul le rattachement a échoué, avec son message.
+            name.set(String::new());
+            description.set(String::new());
+            parent.set(String::new());
+            return;
+        }
+        name.set(String::new());
+        description.set(String::new());
+        parent.set(String::new());
+        app.notify(if attached == Some(true) {
+            "Business unit créée et rattachée."
+        } else {
+            "Business unit créée."
+        });
+    };
+    view! {
+        <form class="form-grid" on:submit=submit>
+            <label class="field">
+                <span>"Nom"</span>
+                <input placeholder="R&D Pneu" prop:value=move || name.get()
+                    on:input=move |ev| {
+                        name.set(input_value(&ev));
+                        touched.set(true);
+                    } />
+            </label>
+            <label class="field">
+                <span>"Business unit parente"</span>
+                <select prop:value=move || parent.get() on:change=move |ev| parent.set(input_value(&ev))>
+                    <option value="">"Aucune (racine)"</option>
+                    {choices.into_iter().map(|(id, label)| view! {
+                        <option value=id>{label}</option>
+                    }).collect_view()}
+                </select>
+            </label>
+            <label class="field field-wide">
+                <span>"Description"</span>
+                <input placeholder="Conception, matériaux, essais et données techniques." prop:value=move || description.get()
+                    on:input=move |ev| description.set(input_value(&ev)) />
+            </label>
+            {move || {
+                if empty() && touched.get() {
+                    Some(view! { <p class="field-error field-wide">"Le nom est obligatoire."</p> }.into_any())
+                } else if duplicate() {
+                    Some(view! { <p class="field-error field-wide">"Une business unit porte déjà ce nom."</p> }.into_any())
+                } else {
+                    None
+                }
+            }}
+            <div class="actions field-wide">
+                <button class="btn primary" type="submit" disabled=move || empty() || duplicate()>
+                    "Créer la business unit"
+                </button>
+            </div>
+        </form>
+    }
 }
 
 fn application_form(
@@ -383,7 +602,7 @@ fn application_form(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Payment Hub" prop:value=move || name.get()
+                <input placeholder="PLM Pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -490,7 +709,7 @@ fn interface_form(app: App, providers: Vec<(String, String)>, open: RwSignal<boo
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Payment API" prop:value=move || name.get()
+                <input placeholder="Formulation API" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -565,7 +784,7 @@ fn capability_form(app: App, open: RwSignal<bool>) -> AnyView {
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Tarification" prop:value=move || name.get()
+                <input placeholder="Formulation des mélanges" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -606,7 +825,7 @@ fn node_form(app: App, teams: Vec<(String, String)>, open: RwSignal<bool>) -> An
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Kubernetes Production" prop:value=move || name.get()
+                <input placeholder="Cluster HPC Simulation" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -708,6 +927,20 @@ fn value_stream_choices() -> Vec<(String, String)> {
         .collect()
 }
 
+fn business_unit_choices() -> Vec<(String, String)> {
+    repo()
+        .map_data()
+        .business_units_in_tree_order()
+        .into_iter()
+        .map(|(unit, depth)| {
+            (
+                unit.id.to_string(),
+                format!("{}{}", "› ".repeat(depth), unit.name),
+            )
+        })
+        .collect()
+}
+
 /// Crée une équipe, puis la rattache éventuellement à l'objet courant.
 ///
 /// Le geste reste le même partout : une équipe est la seule source de
@@ -767,7 +1000,7 @@ pub fn TeamCreate(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Équipe Paiements" prop:value=move || name.get()
+                <input placeholder="Équipe Conception Pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -780,7 +1013,7 @@ pub fn TeamCreate(
             </label>
             <label class="field field-wide">
                 <span>"Mission"</span>
-                <input placeholder="Rendre la souscription simple et rapide." prop:value=move || mission.get()
+                <input placeholder="Concevoir un pneu performant et fabricable." prop:value=move || mission.get()
                     on:input=move |ev| mission.set(input_value(&ev)) />
             </label>
             <div class="actions field-wide">
@@ -833,6 +1066,7 @@ pub fn ProductCreate(
             criticality: Criticality::parse(&criticality.get()).unwrap_or_default(),
             lifecycle: LifecycleState::Discovery,
             accountable_team_id: parse_object_id(&team_choice.get()).or(team),
+            business_unit_id: None,
             primary_value_stream_id: parse_object_id(&stream_choice.get()).or(value_stream),
             primary_portfolio_id: None,
             business_domain_ids: domain.into_iter().collect(),
@@ -861,7 +1095,7 @@ pub fn ProductCreate(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Parcours Souscription" prop:value=move || name.get()
+                <input placeholder="Conception Pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -901,7 +1135,7 @@ pub fn ProductCreate(
             </label>
             <label class="field field-wide">
                 <span>"Proposition de valeur"</span>
-                <input placeholder="Souscrire sans friction." prop:value=move || proposition.get()
+                <input placeholder="Un pneu performant, durable et fabricable." prop:value=move || proposition.get()
                     on:input=move |ev| proposition.set(input_value(&ev)) />
             </label>
             <div class="actions field-wide">
@@ -981,7 +1215,7 @@ pub fn ApplicationCreate(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Payment Hub" prop:value=move || name.get()
+                <input placeholder="PLM Pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -1084,7 +1318,7 @@ pub fn CapabilityCreate(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Tarification" prop:value=move || name.get()
+                <input placeholder="Formulation des mélanges" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -1176,7 +1410,7 @@ pub fn ValueStreamCreate(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Souscrire un contrat" prop:value=move || name.get()
+                <input placeholder="Développer un nouveau pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             {team.is_none().then(move || view! {
@@ -1231,12 +1465,12 @@ pub fn StageCreate(app: App, value_stream: ObjectId) -> impl IntoView {
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom de l'étape"</span>
-                <input placeholder="Obtenir une tarification" prop:value=move || name.get()
+                <input placeholder="Concevoir l'architecture pneu" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
                 <span>"Valeur produite"</span>
-                <input placeholder="Un prix juste" prop:value=move || value_item.get()
+                <input placeholder="Une architecture validée" prop:value=move || value_item.get()
                     on:input=move |ev| value_item.set(input_value(&ev)) />
             </label>
             <div class="actions field-wide">
@@ -1302,7 +1536,7 @@ pub fn InterfaceCreate(app: App, provider: ObjectId, level: InterfaceLevel) -> i
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Payment API" prop:value=move || name.get()
+                <input placeholder="Formulation API" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -1382,7 +1616,7 @@ pub fn NodeCreate(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Kubernetes Production" prop:value=move || name.get()
+                <input placeholder="Cluster HPC Simulation" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">
@@ -1446,12 +1680,12 @@ pub fn BusinessDomainCreate(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="Tarification" prop:value=move || name.get()
+                <input placeholder="Formulation des mélanges" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field field-wide">
                 <span>"Description"</span>
-                <input placeholder="Connaissance du risque et du prix." prop:value=move || description.get()
+                <input placeholder="Matières, mélanges et propriétés." prop:value=move || description.get()
                     on:input=move |ev| description.set(input_value(&ev)) />
             </label>
             <div class="actions field-wide">
@@ -1523,7 +1757,7 @@ pub fn ComponentCreate(
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom du composant"</span>
-                <input placeholder="Paiement carte" prop:value=move || name.get()
+                <input placeholder="Solveur structure" prop:value=move || name.get()
                     on:input=move |ev| name.set(input_value(&ev)) />
             </label>
             <label class="field">

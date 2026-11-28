@@ -102,6 +102,11 @@ impl std::error::Error for RepoError {}
 
 pub type RepoResult<T> = Result<T, RepoError>;
 
+/// Espace interne qui rattache les vues libres et les croquis non classés.
+/// Ce n'est ni un domaine métier ni une taxonomie : c'est un bac de stockage.
+pub const FREE_VIEW_DOMAIN_NAME: &str = "Vues libres";
+pub const FREE_VIEW_DOMAIN_SLUG: &str = "vues-libres";
+
 // ---------------------------------------------------------------------------
 // Index
 // ---------------------------------------------------------------------------
@@ -1853,6 +1858,31 @@ impl Repository {
         })
     }
 
+    /// Retourne l'espace de rattachement des vues libres, s'il existe.
+    pub fn free_view_domain(&self) -> Option<ObjectId> {
+        let inner = self.inner.borrow();
+        inner
+            .data
+            .domains
+            .iter()
+            .find(|d| d.slug == FREE_VIEW_DOMAIN_SLUG && d.object.lifecycle == Lifecycle::Active)
+            .map(|d| d.object.id)
+    }
+
+    /// Garantit l'existence de l'espace « Vues libres » et retourne son identifiant.
+    ///
+    /// L'Atelier ne demande plus de créer un périmètre : une vue libre reçoit
+    /// simplement ce rattachement interne, invisible dans le parcours de création.
+    pub fn ensure_free_view_domain(&self) -> RepoResult<ObjectId> {
+        if let Some(id) = self.free_view_domain() {
+            return Ok(id);
+        }
+        self.create_domain(
+            FREE_VIEW_DOMAIN_NAME,
+            "Espace interne des vues libres et des croquis non classés.",
+        )
+    }
+
     pub fn update_domain(&self, id: ObjectId, name: &str, description: &str) -> RepoResult<()> {
         let name = name.trim().to_string();
         validate_domain_name(&name).map_err(RepoError::from_validation)?;
@@ -2347,6 +2377,20 @@ impl Repository {
         name: &str,
         notation: DiagramNotation,
     ) -> RepoResult<ObjectId> {
+        self.create_diagram_with_subject(domain_id, name, notation, None)
+    }
+
+    /// Crée une vue avec un sujet facultatif (C-01, ADR-026).
+    ///
+    /// `subject_id` désigne un objet natif documenté par la vue (produit,
+    /// capacité, value stream…). `None` crée une **vue libre**.
+    pub fn create_diagram_with_subject(
+        &self,
+        domain_id: ObjectId,
+        name: &str,
+        notation: DiagramNotation,
+        subject_id: Option<ObjectId>,
+    ) -> RepoResult<ObjectId> {
         let name = name.trim().to_string();
         if name.is_empty() {
             return Err(RepoError::new("OBJ-002", "Le nom est obligatoire."));
@@ -2357,6 +2401,11 @@ impl Repository {
                     "OBJ-003",
                     "Domaine responsable introuvable ou archivé.",
                 ));
+            }
+            if let Some(subject_id) = subject_id {
+                if inner.data.map.object_label(subject_id).is_none() {
+                    return Err(RepoError::new("OBJ-004", "Sujet de vue introuvable."));
+                }
             }
             let id = self.new_id();
             let now = self.now();
@@ -2379,10 +2428,42 @@ impl Repository {
                 description: String::new(),
                 publication_status: archifier_core::PublicationStatus::Draft,
                 published_at: None,
+                subject_id,
                 layout: DiagramLayout::default(),
             });
             inner.record(id, format!("Création de la vue « {name} »"), now, &user);
             Ok(id)
+        })
+    }
+
+    /// Précise ou retire le sujet d'une vue (ADR-026). Le rattachement reste
+    /// facultatif : une vue libre peut le rester toute sa vie.
+    pub fn set_diagram_subject(
+        &self,
+        diagram_id: ObjectId,
+        subject_id: Option<ObjectId>,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            inner.require_active(diagram_id)?;
+            if let Some(subject_id) = subject_id {
+                if inner.data.map.object_label(subject_id).is_none() {
+                    return Err(RepoError::new("OBJ-004", "Sujet de vue introuvable."));
+                }
+            }
+            let now = self.now();
+            let user = self.current_user();
+            let diagram = inner
+                .data
+                .diagrams
+                .iter_mut()
+                .find(|d| d.object.id == diagram_id)
+                .ok_or_else(|| RepoError::not_found("Diagramme"))?;
+            diagram.subject_id = subject_id;
+            diagram.object.revision += 1;
+            diagram.object.updated_at = now;
+            diagram.object.updated_by = user.clone();
+            inner.record(diagram_id, "Rattachement du sujet de la vue", now, &user);
+            Ok(())
         })
     }
 
@@ -2516,6 +2597,11 @@ impl Repository {
                     title: d.object.name.clone(),
                     domain_id: d.object.responsible_domain_id,
                     domain_name: inner.domain_name(d.object.responsible_domain_id),
+                    subject_id: d.subject_id,
+                    subject_name: d
+                        .subject_id
+                        .and_then(|id| inner.data.map.object_label(id))
+                        .map(|(_, label)| label),
                     intent: d.layout.intent.unwrap_or(ViewIntent::ApplicationLandscape),
                     notation: d.notation,
                     node_count: d.layout.nodes.len(),
@@ -2534,6 +2620,15 @@ impl Repository {
                 .then(a.id.as_str().cmp(b.id.as_str()))
         });
         cards
+    }
+
+    /// Vues authored rattachées à un sujet (produit, capacité, value stream).
+    /// Sert aux fiches d'objet pour rendre le rattachement réel, pas décoratif.
+    pub fn views_for_subject(&self, subject_id: ObjectId) -> Vec<ViewCard> {
+        self.view_cards(&ViewFilter::default())
+            .into_iter()
+            .filter(|card| card.subject_id == Some(subject_id))
+            .collect()
     }
 
     /// Renomme une interface sans toucher à sa clé logique (C-09 §4.3).
@@ -3269,6 +3364,7 @@ impl Repository {
                             description: String::new(),
                             publication_status: archifier_core::PublicationStatus::Draft,
                             published_at: None,
+                            subject_id: None,
                             layout: DiagramLayout::default(),
                         });
                         inner.record(
@@ -4003,9 +4099,9 @@ mod tests {
 
     fn renamed_repo() -> (Repository, ObjectId, Revision, Revision) {
         let repo = seeded();
-        let id = id_by_name(&repo, "Order Service");
+        let id = id_by_name(&repo, "Ordonnancement Usine");
         let before = repo.element(id).expect("élément").object.revision;
-        repo.update_element(id, "Order Service v2", serde_json::Map::new())
+        repo.update_element(id, "Ordonnancement Usine v2", serde_json::Map::new())
             .expect("modification");
         let after = repo.element(id).expect("élément").object.revision;
         (repo, id, before, after)
@@ -4023,7 +4119,10 @@ mod tests {
             .iter()
             .find(|change| change.path.ends_with("/name"))
             .expect("chemin /object/name attendu");
-        assert_eq!(name.after, Some(Value::String("Order Service v2".into())));
+        assert_eq!(
+            name.after,
+            Some(Value::String("Ordonnancement Usine v2".into()))
+        );
         assert!(name.before.is_some());
     }
 

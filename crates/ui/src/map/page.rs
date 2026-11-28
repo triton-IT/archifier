@@ -36,6 +36,7 @@ pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
     // L'accueil ouvre la création sur le produit (ADR-024) ; l'équipe
     // accountable reste une condition du produit, pas le point d'entrée.
     let kind = RwSignal::new(CreateKind::Product);
+    let create_bu = RwSignal::new(None::<ObjectId>);
     let selected = RwSignal::new(None::<MapSelection>);
     let gesture = RwSignal::new(None::<MapGesture>);
     let drawer = RwSignal::new(None::<MapDrawer>);
@@ -77,10 +78,11 @@ pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
                     linking,
                     open,
                     kind,
+                    create_bu,
                 );
                 view! { {header} {workspace} }.into_any()
             }}
-            <CreateTray app=app open=open kind=kind />
+            <CreateTray app=app open=open kind=kind business_unit=create_bu />
         </main>
     }
 }
@@ -351,6 +353,7 @@ fn map_workspace(
     linking: RwSignal<Option<MapLinkSource>>,
     open: RwSignal<bool>,
     kind: RwSignal<CreateKind>,
+    business_unit: RwSignal<Option<ObjectId>>,
 ) -> AnyView {
     let repo_empty = repo().map_is_empty();
     let data = repo().map_data();
@@ -373,9 +376,13 @@ fn map_workspace(
         drawer,
         focus_title,
         linking,
+        open,
+        kind,
+        business_unit,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn map_stage(
     app: App,
     projection: MapProjection,
@@ -385,6 +392,9 @@ fn map_stage(
     drawer: RwSignal<Option<MapDrawer>>,
     focus_title: RwSignal<bool>,
     linking: RwSignal<Option<MapLinkSource>>,
+    open: RwSignal<bool>,
+    kind: RwSignal<CreateKind>,
+    business_unit: RwSignal<Option<ObjectId>>,
 ) -> AnyView {
     let content = MapViewport::content(&projection);
     let canvas = map_canvas(
@@ -413,6 +423,9 @@ fn map_stage(
             viewport=viewport
             selected=selected
             focus_title=focus_title
+            open=open
+            create_kind=kind
+            business_unit=business_unit
         />
     };
     let drawers = map_drawers(projection, drawer);

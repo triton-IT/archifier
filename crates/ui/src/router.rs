@@ -160,9 +160,14 @@ pub enum Route {
     BusinessDomain {
         id: ObjectId,
     },
+    /// Gestion des business units, l'axe organisationnel du portefeuille.
+    BusinessUnits {
+        focus: Option<ObjectId>,
+    },
     Atelier,
     ViewNew {
         intent: Option<archifier_core::ViewIntent>,
+        subject: Option<ObjectId>,
     },
     ViewEditor {
         id: ObjectId,
@@ -299,10 +304,18 @@ pub fn parse_hash(hash: &str) -> Route {
             Ok(id) => Route::BusinessDomain { id },
             Err(_) => Route::NotFound(hash.to_string()),
         },
+        ["business-units"] => Route::BusinessUnits {
+            focus: query
+                .get("focus")
+                .and_then(|value| ObjectId::from_str(value).ok()),
+        },
         ["design", "new"] => Route::ViewNew {
             intent: query
                 .get("intent")
                 .and_then(|value| archifier_core::ViewIntent::parse(value)),
+            subject: query
+                .get("subject")
+                .and_then(|value| ObjectId::from_str(value).ok()),
         },
         ["design", id] => match ObjectId::from_str(id) {
             Ok(id) => Route::ViewEditor { id, link },
@@ -415,6 +428,7 @@ fn product_query_from_params(query: &BTreeMap<String, String>) -> ProductQuery {
         kinds: parse_values(query.get("kind"), ProductKind::parse),
         lifecycles: parse_values(query.get("lifecycle"), LifecycleState::parse),
         criticalities: parse_values(query.get("criticality"), Criticality::parse),
+        business_unit_ids: parse_ids(query.get("bu")),
         value_stream_ids: parse_ids(query.get("vs")),
         capability_ids: parse_ids(query.get("capability")),
         application_ids: parse_ids(query.get("application")),
@@ -475,6 +489,9 @@ fn product_query_params(query: &ProductQuery) -> Vec<String> {
             "criticality={}",
             join_values(&query.criticalities, |value| value.as_str())
         ));
+    }
+    if !query.business_unit_ids.is_empty() {
+        parts.push(format!("bu={}", join_ids(&query.business_unit_ids)));
     }
     if !query.value_stream_ids.is_empty() {
         parts.push(format!("vs={}", join_ids(&query.value_stream_ids)));
@@ -628,11 +645,25 @@ impl Route {
             Self::Infrastructure { id } => format!("#/infrastructure/{id}"),
             Self::MapInterface { id } => format!("#/interfaces/{id}"),
             Self::BusinessDomain { id } => format!("#/business-domains/{id}"),
-            Self::Atelier => "#/atelier".into(),
-            Self::ViewNew { intent } => match intent {
-                Some(intent) => format!("#/design/new?intent={}", intent.key()),
-                None => "#/design/new".into(),
+            Self::BusinessUnits { focus } => match focus {
+                Some(id) => format!("#/business-units?focus={id}"),
+                None => "#/business-units".into(),
             },
+            Self::Atelier => "#/atelier".into(),
+            Self::ViewNew { intent, subject } => {
+                let mut query = Vec::new();
+                if let Some(intent) = intent {
+                    query.push(format!("intent={}", intent.key()));
+                }
+                if let Some(subject) = subject {
+                    query.push(format!("subject={subject}"));
+                }
+                if query.is_empty() {
+                    "#/design/new".into()
+                } else {
+                    format!("#/design/new?{}", query.join("&"))
+                }
+            }
             Self::ViewEditor { id, link } => format!("#/design/{id}{}", link.to_query()),
             Self::ViewReader { id, link } => {
                 format!("#/view/diagrams/{id}{}", link.to_query())
@@ -695,6 +726,10 @@ impl Route {
 
     pub fn is_products(&self) -> bool {
         matches!(self, Self::Home(_) | Self::Product { .. })
+    }
+
+    pub fn is_business_units(&self) -> bool {
+        matches!(self, Self::BusinessUnits { .. })
     }
 
     pub fn is_map(&self) -> bool {
@@ -817,6 +852,22 @@ mod tests {
     }
 
     #[test]
+    fn business_units_route_is_addressable() {
+        assert_eq!(
+            parse_hash("#/business-units"),
+            Route::BusinessUnits { focus: None }
+        );
+        assert_eq!(
+            parse_hash(&format!("#/business-units?focus={ID}")),
+            Route::BusinessUnits { focus: Some(oid()) }
+        );
+        assert_eq!(
+            Route::BusinessUnits { focus: Some(oid()) }.to_hash(),
+            format!("#/business-units?focus={ID}")
+        );
+    }
+
+    #[test]
     fn legacy_domain_routes_still_resolve() {
         assert_eq!(
             parse_hash(&format!("#/library/domains/{ID}")),
@@ -851,7 +902,15 @@ mod tests {
         assert_eq!(
             parse_hash("#/design/new?intent=APPLICATION_LANDSCAPE"),
             Route::ViewNew {
-                intent: Some(archifier_core::ViewIntent::ApplicationLandscape)
+                intent: Some(archifier_core::ViewIntent::ApplicationLandscape),
+                subject: None,
+            }
+        );
+        assert_eq!(
+            parse_hash(&format!("#/design/new?subject={ID}")),
+            Route::ViewNew {
+                intent: None,
+                subject: Some(oid()),
             }
         );
     }
@@ -965,8 +1024,13 @@ mod tests {
             Route::Infrastructure { id: oid() },
             Route::MapInterface { id: oid() },
             Route::BusinessDomain { id: oid() },
+            Route::BusinessUnits { focus: None },
+            Route::BusinessUnits { focus: Some(oid()) },
             Route::Atelier,
-            Route::ViewNew { intent: None },
+            Route::ViewNew {
+                intent: None,
+                subject: None,
+            },
             Route::ViewEditor {
                 id: oid(),
                 link: ViewLink::default(),

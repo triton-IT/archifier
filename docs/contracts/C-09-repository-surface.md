@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Réf.** | C-09 |
-| **Version** | 1.1 — 18/11/2026 (ajouts additifs d'implémentation) |
+| **Version** | 1.4 — 24/11/2026 (ADR-027 : cycle de vie des business units) |
 | **Propriétaire** | Orchestrateur (gel) ; implémentation : Dev Atelier (`crates/repo`) |
-| **Sources** | ADR-016, `technical-specifications.md` §15.3, `crates/repo/src/lib.rs`, `crates/ui/tests/architecture.rs` ; VD-03, VD-04, VD-15 |
+| **Sources** | ADR-016, ADR-026, `technical-specifications.md` §15.3, `crates/repo/src/lib.rs`, `crates/ui/tests/architecture.rs` ; VD-03, VD-04, VD-15 |
 | **Dépend de** | C-01, C-02, C-06 |
 
 ## 1. Règle
@@ -41,10 +41,12 @@ search, all_objects, palette, stats, audit, comments, object_ref, template_choic
 ```text
 add_user
 create_domain, update_domain, archive, restore
+map_create_business_unit, map_set_product_business_unit
 create_element, update_element
 create_relationship
 create_interface, create_interface_version, publish_version, add_consumer
-create_diagram, save_layout, add_node, set_node_position, add_edge, remove_node
+create_diagram, create_diagram_with_subject, set_diagram_subject, ensure_free_view_domain,
+views_for_subject, save_layout, add_node, set_node_position, add_edge, remove_node
 set_documentation
 create_story, save_story, pin_story_revisions, unpin_story_revisions
 create_review, set_review_status, add_comment
@@ -183,6 +185,77 @@ pub fn relationship(&self, id: ObjectId) -> Option<Relationship>;
 - Aucune écriture, aucune méthode de liste nouvelle.
 - Tests : `relationship_route_resolves_arch_uri` (UI), fiche relation manuelle.
 
+### 4.8 `create_diagram_with_subject`, `set_diagram_subject`, `ensure_free_view_domain`
+
+```rust
+pub fn create_diagram_with_subject(
+    &self,
+    domain_id: ObjectId,
+    name: &str,
+    notation: DiagramNotation,
+    subject_id: Option<ObjectId>,
+) -> RepoResult<ObjectId>;
+
+pub fn set_diagram_subject(
+    &self,
+    diagram_id: ObjectId,
+    subject_id: Option<ObjectId>,
+) -> RepoResult<()>;
+
+pub fn ensure_free_view_domain(&self) -> RepoResult<ObjectId>;
+
+pub fn views_for_subject(&self, subject_id: ObjectId) -> Vec<ViewCard>;
+
+pub fn map_create_business_unit(&self, input: NewBusinessUnit) -> RepoResult<ObjectId>;
+pub fn map_update_business_unit(
+    &self,
+    id: ObjectId,
+    input: UpdateBusinessUnit,
+) -> RepoResult<()>;
+pub fn map_delete_business_unit(&self, id: ObjectId) -> RepoResult<BusinessUnitRemoval>;
+pub fn map_merge_business_units(
+    &self,
+    source: ObjectId,
+    target: ObjectId,
+) -> RepoResult<BusinessUnitMerge>;
+pub fn map_set_product_business_unit(
+    &self,
+    product_id: ObjectId,
+    business_unit_id: Option<ObjectId>,
+) -> RepoResult<()>;
+```
+
+- `subject_id` référence un objet natif de la carte (produit, équipe, capacité, value
+  stream) ; `None` crée une **vue libre** (ADR-026). Un identifiant inconnu est refusé
+  (`OBJ-004`).
+- `set_diagram_subject` incrémente la révision et écrit l'audit ; il ne touche ni au
+  layout ni aux objets.
+- `ensure_free_view_domain` retourne l'espace `vues-libres`, le crée à la demande, et ne
+  le présente jamais comme un domaine métier.
+- `views_for_subject` retourne les couvertures des vues dont `subject_id` correspond ; les
+  fiches produit, capacité et value stream l'utilisent pour lister leurs vues authored.
+- `map_create_business_unit` crée un axe organisationnel ; `map_set_product_business_unit`
+  applique `BU-001` (au plus une business unit par produit). Aucun de ces appels ne crée
+  d'équipe, de domaine ou de value stream.
+- `map_update_business_unit` renomme, décrit et déplace une unité sans cycle (`BU-002`,
+  `BU-004`, `BU-006`). Sans changement, aucune révision n'est incrémentée.
+- `map_delete_business_unit` détache les produits et replace les sous-unités à la parente
+  de l'unité supprimée ; la commande retourne les compteurs appliqués.
+- `map_merge_business_units` déplace produits et sous-unités vers la cible, puis supprime
+  la source ; une cible descendante est refusée (`BU-005`, `BU-006`).
+- `create_diagram(domain_id, name, notation)` reste inchangé et délègue avec
+  `subject_id = None`.
+- Tests : `free_view_creates_one_internal_workspace_without_asking`,
+  `view_without_subject_is_a_free_view`, `view_subject_is_persisted_and_can_be_changed`,
+  `unknown_subject_is_rejected`,
+  `view_card_exposes_the_subject_not_the_internal_workspace`,
+  `authored_views_are_listed_for_their_subject`,
+  `product_has_at_most_one_business_unit`,
+  `business_unit_does_not_create_team_or_domain`,
+  `business_unit_update_renames_moves_and_rejects_cycles`,
+  `business_unit_delete_detaches_products_and_reparents_children`,
+  `business_unit_merge_moves_products_and_children`.
+
 ## 5. Ce qui reste interdit
 
 - Un `Repository::save_view_command` ou tout bus logé dans le dépôt : le bus est dans
@@ -234,3 +307,6 @@ Règles :
 |---|---|---|
 | 18/11/2026 | 1.0 | `save_layout_expect`, `view_cards`, `rename_interface`, `set_diagram_publication`, `interface_of_version` approuvées à G0 |
 | 18/11/2026 | 1.1 | Ajouts additifs d'implémentation : `update_relationship_endpoints`, `relationship` (lecture). Aucun retrait, aucune signature modifiée. |
+| 22/11/2026 | 1.2 | ADR-026 : `create_diagram_with_subject`, `set_diagram_subject`, `ensure_free_view_domain`, `views_for_subject`. `create_diagram` inchangé. |
+| 23/11/2026 | 1.3 | ADR-027 : `map_create_business_unit`, `map_set_product_business_unit`. Aucun retrait. |
+| 24/11/2026 | 1.4 | ADR-027 : cycle de vie des business units (`map_update_business_unit`, `map_delete_business_unit`, `map_merge_business_units`). Aucun retrait. |

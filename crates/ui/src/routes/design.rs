@@ -5,7 +5,7 @@
 use crate::canvas::Canvas;
 use crate::design::commands::{self, Designer};
 use crate::design::history::SaveState;
-use crate::design::{Selection, Tool};
+use crate::design::{Selection, SubjectPicker, Tool};
 use crate::i18n::{t, tf};
 use crate::inspector::Inspector;
 use crate::router::{Route, ViewLink};
@@ -187,6 +187,14 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
             .collect()
     };
     let title = designer.title();
+    let current_subject = repo()
+        .diagram_detail(designer.view_id)
+        .and_then(|detail| detail.diagram.subject_id);
+    let subject_value = RwSignal::new(current_subject);
+    let subject_choices = commands::subject_options(current_subject);
+    let change_subject = Callback::new(move |subject: Option<archifier_core::ObjectId>| {
+        app.run(repo().set_diagram_subject(id, subject));
+    });
     let posture_href = if reading {
         let link = share_link(designer.view_id, &designer.layout.get_untracked());
         format!("#/design/{}{}", designer.view_id, link.to_query())
@@ -216,6 +224,13 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
                 <div class="design-title">
                     <h1>{title}</h1>
                     <span class="badge">{t(intent_signal.label_key())}</span>
+                    <SubjectPicker
+                        compact=true
+                        value=subject_value
+                        choices=subject_choices
+                        on_change=change_subject
+                        aria_label=t("design.subject")
+                    />
                     <span class="muted small">{save_label}</span>
                 </div>
                 <div class="design-tools" role="toolbar" aria-label=t("design.tool.select")>

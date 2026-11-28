@@ -450,6 +450,48 @@ fn domain_is_classification_not_owner() {
 }
 
 #[test]
+fn demo_runs_from_material_to_industrialized_tire() {
+    let repo = repo();
+    let _ = repo.load_demo_map().unwrap();
+    let data = repo.map_data();
+    let stream = data
+        .value_streams
+        .iter()
+        .find(|stream| stream.name == "Développer un nouveau pneu")
+        .expect("value stream de développement pneu");
+    let stages: Vec<&str> = stream
+        .stage_ids
+        .iter()
+        .filter_map(|id| data.stage(*id))
+        .map(|stage| stage.name.as_str())
+        .collect();
+    for expected in [
+        "Formuler le mélange",
+        "Concevoir l'architecture",
+        "Tester matériaux et pneus",
+        "Industrialiser la gamme",
+        "Homologuer et lancer",
+    ] {
+        assert!(
+            stages.contains(&expected),
+            "étape {expected} absente : {stages:?}"
+        );
+    }
+    for name in [
+        "Ingénierie Matériaux",
+        "Conception Pneu",
+        "Essais & Validation",
+        "Industrialisation Gamme",
+        "Conformité Produit",
+    ] {
+        assert!(
+            data.products.iter().any(|product| product.name == name),
+            "produit {name} absent"
+        );
+    }
+}
+
+#[test]
 fn map_rename_object_updates_the_label() {
     let repo = repo();
     let (team, _) = seed_minimal(&repo);
@@ -670,4 +712,345 @@ fn map_link_creates_a_draft_interface_and_consumption() {
         consumption.interface_version_id == versions[0].id
             && consumption.consumer_object_id == consumer
     }));
+}
+
+#[test]
+fn product_has_at_most_one_business_unit() {
+    let repo = repo();
+    let (team, _) = seed_minimal(&repo);
+    let rd = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "R&D".into(),
+            description: "Recherche et développement.".into(),
+            parent_id: None,
+        })
+        .unwrap();
+    let industrial = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "Industrialisation".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap();
+    let product = repo
+        .map_create_product(NewProduct {
+            name: "Conception Pneu".into(),
+            accountable_team_id: Some(team),
+            business_unit_id: Some(rd),
+            ..Default::default()
+        })
+        .unwrap();
+
+    assert_eq!(
+        repo.map_data().product(product).unwrap().business_unit_id,
+        Some(rd)
+    );
+    repo.map_set_product_business_unit(product, Some(industrial))
+        .unwrap();
+    assert_eq!(
+        repo.map_data().product(product).unwrap().business_unit_id,
+        Some(industrial)
+    );
+    assert_eq!(repo.map_data().business_units.len(), 2);
+
+    // Le rattachement reste facultatif : un produit peut être détaché.
+    repo.map_set_product_business_unit(product, None).unwrap();
+    assert_eq!(
+        repo.map_data().product(product).unwrap().business_unit_id,
+        None
+    );
+}
+
+#[test]
+fn business_unit_does_not_create_team_or_domain() {
+    let repo = repo();
+    repo.map_create_business_unit(NewBusinessUnit {
+        name: "R&D".into(),
+        description: String::new(),
+        parent_id: None,
+    })
+    .unwrap();
+    let data = repo.map_data();
+    assert_eq!(data.business_units.len(), 1);
+    assert!(data.teams.is_empty());
+    assert!(data.domains.is_empty());
+    assert!(data.value_streams.is_empty());
+}
+
+#[test]
+fn business_unit_names_are_unique() {
+    let repo = repo();
+    repo.map_create_business_unit(NewBusinessUnit {
+        name: "R&D".into(),
+        description: String::new(),
+        parent_id: None,
+    })
+    .unwrap();
+    let error = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "r&d".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap_err();
+    assert_eq!(error.code, "BU-002");
+}
+
+#[test]
+fn business_unit_can_have_a_parent() {
+    let repo = repo();
+    let group = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "Groupe".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap();
+    let rd = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "R&D".into(),
+            description: String::new(),
+            parent_id: Some(group),
+        })
+        .unwrap();
+    let data = repo.map_data();
+    assert_eq!(data.business_unit(rd).unwrap().parent_id, Some(group));
+    assert_eq!(
+        data.business_unit_ancestors(rd)
+            .into_iter()
+            .map(|unit| unit.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Groupe"]
+    );
+
+    let missing: archifier_core::ObjectId = "01J00000000000000000000000".parse().unwrap();
+    assert_eq!(
+        repo.map_create_business_unit(NewBusinessUnit {
+            name: "Orpheline".into(),
+            description: String::new(),
+            parent_id: Some(missing),
+        })
+        .unwrap_err()
+        .code,
+        "BU-404"
+    );
+}
+
+#[test]
+fn business_unit_update_renames_moves_and_rejects_cycles() {
+    let repo = repo();
+    let a = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "A".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap();
+    let b = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "B".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap();
+    let child = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "Enfant".into(),
+            description: String::new(),
+            parent_id: Some(a),
+        })
+        .unwrap();
+
+    repo.map_update_business_unit(
+        child,
+        UpdateBusinessUnit {
+            name: "Enfant renommé".into(),
+            description: "Déplacé sous B.".into(),
+            parent_id: Some(b),
+        },
+    )
+    .unwrap();
+
+    let data = repo.map_data();
+    let updated = data.business_unit(child).unwrap();
+    assert_eq!(updated.name, "Enfant renommé");
+    assert_eq!(updated.description, "Déplacé sous B.");
+    assert_eq!(updated.parent_id, Some(b));
+    assert_eq!(updated.revision, 2);
+
+    let self_parent = repo
+        .map_update_business_unit(
+            child,
+            UpdateBusinessUnit {
+                name: updated.name.clone(),
+                description: updated.description.clone(),
+                parent_id: Some(child),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(self_parent.code, "BU-004");
+
+    let cycle = repo
+        .map_update_business_unit(
+            b,
+            UpdateBusinessUnit {
+                name: "B".into(),
+                description: String::new(),
+                parent_id: Some(child),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(cycle.code, "BU-006");
+
+    let duplicate = repo
+        .map_update_business_unit(
+            b,
+            UpdateBusinessUnit {
+                name: "a".into(),
+                description: String::new(),
+                parent_id: None,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(duplicate.code, "BU-002");
+
+    // Enregistrer sans changement ne crée pas de révision artificielle.
+    let before = repo.map_data().business_unit(b).unwrap().revision;
+    repo.map_update_business_unit(
+        b,
+        UpdateBusinessUnit {
+            name: "B".into(),
+            description: String::new(),
+            parent_id: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(repo.map_data().business_unit(b).unwrap().revision, before);
+}
+
+#[test]
+fn business_unit_delete_detaches_products_and_reparents_children() {
+    let repo = repo();
+    let (team, _) = seed_minimal(&repo);
+    let parent = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "Groupe".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap();
+    let middle = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "R&D".into(),
+            description: String::new(),
+            parent_id: Some(parent),
+        })
+        .unwrap();
+    let leaf = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "Matériaux".into(),
+            description: String::new(),
+            parent_id: Some(middle),
+        })
+        .unwrap();
+    let product = repo
+        .map_create_product(NewProduct {
+            name: "Conception Pneu".into(),
+            accountable_team_id: Some(team),
+            business_unit_id: Some(middle),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let removal = repo.map_delete_business_unit(middle).unwrap();
+    assert_eq!(removal.products_detached, 1);
+    assert_eq!(removal.children_reparented, 1);
+
+    let data = repo.map_data();
+    assert!(data.business_unit(middle).is_none());
+    assert_eq!(data.product(product).unwrap().business_unit_id, None);
+    assert_eq!(data.business_unit(leaf).unwrap().parent_id, Some(parent));
+}
+
+#[test]
+fn business_unit_merge_moves_products_and_children() {
+    let repo = repo();
+    let (team, _) = seed_minimal(&repo);
+    let source = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "R&D historique".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap();
+    let target = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "R&D".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap();
+    let child = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "Matériaux".into(),
+            description: String::new(),
+            parent_id: Some(source),
+        })
+        .unwrap();
+    let product = repo
+        .map_create_product(NewProduct {
+            name: "Conception Pneu".into(),
+            accountable_team_id: Some(team),
+            business_unit_id: Some(source),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let merge = repo.map_merge_business_units(source, target).unwrap();
+    assert_eq!(merge.products_moved, 1);
+    assert_eq!(merge.children_moved, 1);
+
+    let data = repo.map_data();
+    assert!(data.business_unit(source).is_none());
+    assert_eq!(
+        data.product(product).unwrap().business_unit_id,
+        Some(target)
+    );
+    assert_eq!(data.business_unit(child).unwrap().parent_id, Some(target));
+
+    assert_eq!(
+        repo.map_merge_business_units(target, target)
+            .unwrap_err()
+            .code,
+        "BU-005"
+    );
+    assert_eq!(
+        repo.map_merge_business_units(target, child)
+            .unwrap_err()
+            .code,
+        "BU-006"
+    );
+}
+
+#[test]
+fn business_unit_update_requires_an_existing_unit() {
+    let repo = repo();
+    let missing: archifier_core::ObjectId = "01J00000000000000000000000".parse().unwrap();
+    assert_eq!(
+        repo.map_update_business_unit(
+            missing,
+            UpdateBusinessUnit {
+                name: "Absente".into(),
+                description: String::new(),
+                parent_id: None,
+            },
+        )
+        .unwrap_err()
+        .code,
+        "BU-404"
+    );
+    assert_eq!(
+        repo.map_delete_business_unit(missing).unwrap_err().code,
+        "BU-404"
+    );
 }

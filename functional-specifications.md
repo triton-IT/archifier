@@ -40,7 +40,7 @@ BPMN sera basé sur **BPMN 2.0.2**, qui reste la spécification formelle publié
 
 > **Décision structurante (ADR-023).** Le point d’entrée du produit n’est plus l’Atelier de vues ni un formulaire de domaine. C’est la **Carte de l’entreprise**, une projection navigable du référentiel qui se zoome de l’entreprise jusqu’à l’infrastructure en passant par les produits, les applications et les interfaces. Le **produit** devient l’unité de lecture et de responsabilité ; le **domaine** redevient ce qu’il aurait toujours dû être : une classification.
 >
-> **Précisions ADR-024/025.** L’accueil est le **portefeuille de produits filtrable** (`ProductQuery::home()`), pas la carte. La carte est servie par `/map` (`MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire `PRODUCT`). Le produit est le **pivot** de la carte, pas la clé primaire du référentiel : capacités, applications, interfaces et données gardent une lecture autonome. La société/groupe reste une dimension distincte à modéliser (ADR-024 §5), pas un attribut du produit.
+> **Précisions ADR-024/025/027.** L’accueil est le **portefeuille de produits filtrable** (`ProductQuery::home()`), pas la carte. La carte est servie par `/map` (`MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire `PRODUCT`). Le produit est le **pivot** de la carte, pas la clé primaire du référentiel : capacités, applications, interfaces et données gardent une lecture autonome. La **business unit** est un axe d’organisation facultatif du portefeuille ; elle ne remplace ni l’équipe accountable ni le value stream. La société/groupe reste une dimension distincte à modéliser (ADR-024 §5), pas un attribut du produit.
 
 Cette section définit la cible. Les sections « Périmètre fonctionnel du MVP1 » et « L’Atelier de vues » restent la base historique de l’Atelier ; elles sont désormais **subordonnées** à la carte et à l’ontologie produit. En cas de conflit, la présente section, l’ADR-023 et l’ADR-024 prévalent.
 
@@ -111,11 +111,13 @@ Un produit métier qui n’est pas rendu par du logiciel n’est pas un nœud de
 
 **Hiérarchie de portefeuille.** Un portefeuille regroupe des produits pour l’investissement ou la navigation. Une ligne ou famille de produits est un regroupement facultatif, utilisé quand le portefeuille est trop large. La cible s’arrête à **trois niveaux** : portefeuille → produit → sous-produit. Les taxonomies commerciales fines (bundle, variante, SKU) ne sont pas modélisées : elles appartiennent au système de gestion produit, pas à l’architecture d’entreprise.
 
+**Business unit.** Une business unit est un regroupement **organisationnel** facultatif : elle dit qui porte le portefeuille dans l’organisation. Un produit appartient à au plus une business unit. Elle ne remplace ni l’équipe accountable, ni le value stream, ni le domaine métier, et elle n’est pas une société juridique.
+
 ### 4. Ontologie et règles
 
 ```text
 Entreprise
- ├─ Unités organisationnelles (optionnel)
+ ├─ Business units (optionnel) ──regroupent──> Produits
  ├─ Équipes ──possède──> Produits
  │            └──opère──> Applications
  ├─ Value streams ──étapes──> [Produits, Capacités]
@@ -141,6 +143,8 @@ Les relations et cardinalités exactes sont fixées par le contrat `docs/contrac
 | `PRD-006` | Une application utilisée par plus d’un produit est marquée `shared` et exposée comme couplage. |
 | `PRD-007` | Un produit plateforme expose au moins une interface à d’autres produits. |
 | `PRD-008` | Une équipe peut posséder plusieurs produits ; un produit n’a qu’une équipe accountable. |
+| `BU-001` | Un produit appartient à **au plus une business unit**, facultative. La business unit organise le portefeuille ; elle ne possède pas le produit et ne remplace ni l’équipe accountable ni le value stream. |
+| `BU-002` | Une business unit a un nom unique et peut avoir une business unit parente. Elle ne crée ni équipe, ni domaine métier, ni value stream. |
 | `PRD-009` | Une application a exactement une équipe qui l’opère. |
 | `PRD-010` | Une équipe peut contribuer à un produit sans le posséder ; la contribution est explicite. |
 | `PRD-011` | Une équipe `ENABLING` ne possède pas d’application en propre. |
@@ -255,10 +259,11 @@ Créer depuis la carte reste un geste explicite : une forme vide n’est pas un 
 
 L’accueil n’est pas la carte : c’est un **catalogue filtrable** du même référentiel (ADR-025).
 
-- Chaque carte produit montre nom, type, cycle de vie, criticité, équipe accountable, value stream, nombre de capacités/applications/interfaces, signaux et manques.
-- Filtres : recherche, équipe, type, cycle de vie, criticité, value stream, capacité, application, niveau d’interface, exposition, complétude. Combinaison **OU dans une facette, ET entre facettes**.
+- Chaque carte produit montre nom, type, cycle de vie, criticité, équipe accountable, **business unit**, value stream, nombre de capacités/applications/interfaces, signaux et manques.
+- Le catalogue **groupe les produits par business unit** lorsqu’il en existe ; les produits sans business unit forment « Sans business unit ». Sans business unit dans le référentiel, il reste une grille plate avec une invitation à en créer une.
+- Filtres : recherche, équipe, **business unit**, type, cycle de vie, criticité, value stream, capacité, application, niveau d’interface, exposition, complétude. Combinaison **OU dans une facette, ET entre facettes**.
 - Un filtre value stream couvre le value stream principal et les étapes auxquelles le produit contribue.
-- Les filtres sont sérialisés dans l’URL (`#/?team=…&lifecycle=…&capability=…`) et partageables.
+- Les filtres sont sérialisés dans l’URL (`#/?team=…&bu=…&lifecycle=…&capability=…`) et partageables.
 - L’état vide propose de créer un produit, de charger l’exemple ou d’ouvrir la carte.
 - Les facettes domaine métier, portefeuille, étape, données, risque et initiative attendent leurs commandes d’édition ; elles ne sont pas affichées comme renseignées.
 
@@ -295,7 +300,7 @@ Chaque page est une **carte à son niveau**, pas un formulaire. Un panneau laté
 
 #### 7.1 Page produit
 
-- **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, value streams, domaine métier, complétude.
+- **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, **business unit**, value streams, domaine métier, complétude.
 - **Carte L2** : frontière du produit, ports d’interfaces exposées, applications à l’intérieur, produits/applications externes en contexte, socle technique en bas.
 - **Sections** : Vue d’ensemble · Valeur & clients · Capacités · Applications · Interfaces · Données · Équipe & organisation · Cycle de vie & roadmap · Risques & conformité · Vues, Stories, décisions.
 - **Actions** : ajouter une application, exposer une interface, rattacher une capacité, changer le cycle de vie, ouvrir une vue authored, lancer une analyse d’impact.
@@ -428,7 +433,7 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 |---|---|
 | FR-055 | Ouvrir `/` sur la **Carte de l’entreprise**, et non sur un inventaire, un tableau de bord ou une galerie d’intentions. |
 | FR-056 | Naviguer de l’entreprise au value stream/portefeuille, puis au produit, à l’application et à l’infrastructure par zoom sémantique, avec fil d’Ariane et lien profond. |
-| FR-057 | Gérer les **produits** comme objets de premier rang : type, cycle de vie, criticité, équipe accountable, value streams, capacités. |
+| FR-057 | Gérer les **produits** comme objets de premier rang : type, cycle de vie, criticité, équipe accountable, business unit, value streams, capacités. |
 | FR-058 | Gérer les **équipes** comme objets de premier rang : topologie, mission, produits possédés, applications opérées, interfaces fournies/consommées. |
 | FR-059 | Gérer les **value streams** et leurs étapes, avec produits contributeurs, capacités habilitantes et processus BPMN liés. |
 | FR-060 | Gérer les **capacités** comme une hiérarchie stable, avec réalisation par les produits, support par les applications, couverture et écarts. |
@@ -453,7 +458,8 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-079 | Signaler les anomalies de modèle : produit sans équipe, application sans opérateur, interface sans fournisseur ou version, consommation d’une version expirée, application partagée non marquée, capacité sans réalisation, produit orphelin, domaine utilisé comme propriétaire. |
 | FR-080 | Garantir l’accessibilité de la carte : navigation clavier entre niveaux, liste alternative, lecteur d’écran, réduction de mouvement. |
 | FR-081 | Capturer une carte (périmètre, niveau, lentilles, date, focus) dans une Story ou une Revue, avec sa révision, sans dupliquer les objets. |
-| FR-082 | Présenter à l’accueil un **portefeuille de produits** filtrable par attributs et relations (équipe, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude), avec filtres sérialisés dans l’URL. |
+| FR-082 | Présenter à l’accueil un **portefeuille de produits** filtrable par attributs et relations (équipe, business unit, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude), avec filtres sérialisés dans l’URL. Le catalogue **groupe les produits par business unit** lorsqu’il en existe ; chaque groupe permet de créer un produit dans son unité ou d’ouvrir la gestion de l’unité, et l’en-tête garde une création permanente. |
+| FR-083 | Gérer les **business units** comme objet natif facultatif : nom, description, parent, rattachement d’au plus un produit. La page `#/business-units` expose création, renommage, déplacement, fusion et suppression ; une suppression détache les produits et replace les sous-unités. Une business unit organise le portefeuille ; elle ne crée ni équipe, ni domaine métier, ni value stream. |
 
 #### 12.1 Révision des exigences existantes
 
@@ -463,7 +469,7 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-002 | Affecter un `responsibleDomainId`. | Affecter un `accountableTeamId` et, facultativement, un `businessDomainId`. |
 | FR-040 | L’Atelier est le point d’entrée. | Le portefeuille de produits est l’accueil ; la Carte est la surface de navigation (`/map`) ; l’Atelier est la surface d’édition des vues authored. |
 | FR-046 | Démarrer une vue depuis une intention. | La carte se lit par niveau et lentille ; une vue authored garde une intention. |
-| FR-048 | Chaque vue a une intention, un périmètre, une notation, un cadrage. | La carte a un niveau, un périmètre, des lentilles, une date et des ancres ; la vue authored garde son identité. |
+| FR-048 | Chaque vue a une intention, un **sujet facultatif**, une notation, un cadrage. | La carte a un niveau, un périmètre, des lentilles, une date et des ancres ; la vue authored garde son identité et peut rester une **vue libre**. |
 | FR-052 | L’inventaire est secondaire. | Inchangé : la carte n’est pas un inventaire ; le Contrôle reste secondaire. |
 | FR-054 | Onboarding Atelier en moins de trois minutes. | Onboarding Carte : premier produit et première équipe en moins de trois minutes. |
 
@@ -600,7 +606,7 @@ Scenario: Migrer un domaine legacy
 
 ## Périmètre fonctionnel du MVP1
 
-Le MVP1 était organisé autour de sept objets métier principaux : **Domain**, **ModelElement**, **Relationship**, **Interface**, **Diagram**, **Story** et **Review**. La notion d’interface est volontairement un objet du référentiel et non une simple forme graphique. La cible v0.4 (ADR-023) ajoute **Product**, **Team**, **ValueStream**, **Capability**, **Application**, **TechnologyNode** et **InterfaceConsumption**, et fait du domaine métier une classification.
+Le MVP1 était organisé autour de sept objets métier principaux : **Domain**, **ModelElement**, **Relationship**, **Interface**, **Diagram**, **Story** et **Review**. La notion d’interface est volontairement un objet du référentiel et non une simple forme graphique. La cible v0.4 (ADR-023) ajoute **Product**, **Team**, **ValueStream**, **Capability**, **Application**, **TechnologyNode**, **BusinessUnit** et **InterfaceConsumption**, et fait du domaine métier une classification.
 
 Les exigences ci-dessous sont la **base MVP1**. Les FR-040 à FR-054 formalisent la décision structurante de l’**Atelier de vues** ; elles sont révisées par la section « Cible v0.4 » et par les FR-055 à FR-081. Les FR-001 à FR-039 couvrent le référentiel, les interfaces, la temporalité, la documentation, l’IA et la collaboration. En cas de conflit, la cible v0.4 prévaut.
 
@@ -644,7 +650,7 @@ Les exigences ci-dessous sont la **base MVP1**. Les FR-040 à FR-054 formalisent
 | FR-045 | Créer et manipuler des domaines, zones, couloirs, groupes, cadres et annotations comme des objets de la vue, et non comme des réglages cachés. |
 | FR-046 | Démarrer une vue depuis une **intention de vue** (contexte, applicatif, processus, déploiement, capacité, migration, revue d’interface) qui prépare notation, zones, palette et règles de disposition. |
 | FR-047 | Formaliser progressivement : une forme peut exister à l’état de **croquis** puis recevoir un type de métamodèle, un domaine et ses propriétés, la publication restant bloquée tant que la formalisation est incomplète. |
-| FR-048 | Donner à chaque vue une identité d’objet : titre, intention, périmètre, notation, domaine responsable, cadrage et visibilité ; la retrouver dans une bibliothèque de vues. |
+| FR-048 | Donner à chaque vue une identité d’objet : titre, intention, **sujet facultatif** (produit, équipe, capacité, value stream), notation, cadrage et visibilité ; la retrouver dans une bibliothèque de vues. Une vue sans sujet est une **vue libre**. |
 | FR-049 | Traiter le temps comme une dimension visuelle de la vue : curseur de date T, états `SCHEDULED` / `ACTIVE` / `EXPIRED` et chevauchements encodés sur les formes et les liens. |
 | FR-050 | Garantir l’édition fluide : enregistrement automatique, annulation/rétablissement, palette de commandes et raccourcis clavier, sans bouton « Enregistrer » comme action principale. |
 | FR-051 | Publier, partager et exporter une vue (lien stable, cadrage, SVG, Markdown), et l’utiliser comme bloc de Story ou comme pièce de Revue. |
@@ -675,6 +681,8 @@ Cette décision ne contredit pas le principe « le référentiel est la source d
 5. je publie, je raconte, je compare, je révise.
 
 Dans l’Atelier, le parcours de création reste : je choisis une intention de vue ou je repars d’une vue existante, je place des formes, je les relie, je les nomme. L’Atelier n’est plus le premier écran ; il est la surface où l’on compose un récit ou un diagramme authored.
+
+**Aucun périmètre préalable (ADR-026).** Créer une vue ne demande ni domaine, ni périmètre, ni formulaire. Une vue peut porter un **sujet facultatif** — produit, capacité ou value stream qu’elle documente — ou rester une **vue libre**. Le sujet est réel : les fiches objet listent leurs vues authored et l’en-tête de la vue permet de le changer. Une équipe est un propriétaire, pas un sujet. Le propriétaire des objets se décide à la formalisation (`DSG-001`), pas à l’ouverture de l’Atelier. « Périmètre » reste réservé au `scope` de la Carte.
 
 Le parcours explicitement interdit est : « créer un objet dans un formulaire, puis chercher une vue où le poser ». Aucune création ne doit **exiger** de quitter le canevas.
 
@@ -1620,7 +1628,7 @@ Scenario: Ouvrir une vue partagée
 
 La démonstration de recette doit couvrir cinq chaînes complètes. La première est celle qui prouve la nature du produit : elle part d’une vue vide, pas d’un formulaire.
 
-**Chaîne de conception.** Un architecte ouvre l’Atelier, choisit l’intention « Applicatif d’un domaine » et obtient une vue avec bandes et zone. Il dépose trois composants, les relie en 20 secondes, dessine une frontière avec deux ports, nomme les interfaces, formalise les croquis, place le curseur temporel sur la période de migration, publie la vue et partage son lien. Aucun écran d’inventaire n’a été ouvert ; les objets sont pourtant présents dans le référentiel avec leur domaine, leur type et leur historique.
+**Chaîne de conception.** Un architecte ouvre l’Atelier, choisit l’intention « Paysage applicatif » et obtient une vue avec bandes et zone. Il dépose trois composants, les relie en 20 secondes, dessine une frontière avec deux ports, nomme les interfaces, formalise les croquis, place le curseur temporel sur la période de migration, publie la vue et partage son lien. Aucun écran d’inventaire n’a été ouvert ; les objets sont pourtant présents dans le référentiel avec leur domaine, leur type et leur historique.
 
 **Chaîne domaine et interface.** Le domaine Paiements crée une vue ArchiMate, publie une `Payment API v1` active du 1er janvier au 30 septembre, et publie v2 à compter du 1er juillet. Commande réutilise ces objets par ID et déclare sa consommation. La revue Paiements montre simultanément v1, v2, consommateurs et période de migration.
 

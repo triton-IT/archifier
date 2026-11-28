@@ -7,6 +7,7 @@
 use crate::{RepoError, RepoResult, Repository};
 use archifier_core::map::*;
 use archifier_core::ObjectId;
+use std::collections::BTreeSet;
 use time::format_description::well_known::Rfc3339;
 
 fn issue_error(issue: MapAnomaly) -> RepoError {
@@ -25,6 +26,67 @@ fn require_name(name: &str) -> RepoResult<String> {
         return Err(RepoError::new("OBJ-002", "Le nom dépasse 120 caractères."));
     }
     Ok(name.to_string())
+}
+
+fn ensure_business_unit_name_free(
+    data: &MapDataset,
+    name: &str,
+    except: Option<ObjectId>,
+) -> RepoResult<()> {
+    if data.business_unit_name_available(name, except) {
+        return Ok(());
+    }
+    Err(RepoError::new(
+        "BU-002",
+        "Une business unit porte déjà ce nom.",
+    ))
+}
+
+/// Vérifie qu'une unité peut être rattachée à `parent_id` sans créer de cycle.
+fn validate_business_unit_parent(
+    data: &MapDataset,
+    unit_id: ObjectId,
+    parent_id: Option<ObjectId>,
+) -> RepoResult<()> {
+    let Some(parent_id) = parent_id else {
+        return Ok(());
+    };
+    if parent_id == unit_id {
+        return Err(RepoError::new(
+            "BU-004",
+            "Une business unit ne peut pas être sa propre parente.",
+        ));
+    }
+    if data.business_unit(parent_id).is_none() {
+        return Err(RepoError::new(
+            "BU-404",
+            "Business unit parente introuvable.",
+        ));
+    }
+    let mut cursor = Some(parent_id);
+    let mut seen = BTreeSet::new();
+    while let Some(id) = cursor {
+        if !seen.insert(id) {
+            break;
+        }
+        if id == unit_id {
+            return Err(RepoError::new(
+                "BU-006",
+                "Une business unit ne peut pas descendre de l'une de ses descendantes.",
+            ));
+        }
+        cursor = data.business_unit(id).and_then(|unit| unit.parent_id);
+    }
+    Ok(())
+}
+
+/// Vrai si l'unité `candidate` est `ancestor` ou l'une de ses descendantes.
+fn business_unit_is_within(data: &MapDataset, candidate: ObjectId, ancestor: ObjectId) -> bool {
+    candidate == ancestor
+        || data
+            .business_unit_ancestors(candidate)
+            .iter()
+            .any(|unit| unit.id == ancestor)
 }
 
 // ---------------------------------------------------------------------------
@@ -53,6 +115,7 @@ pub struct NewProduct {
     pub criticality: Criticality,
     pub lifecycle: LifecycleState,
     pub accountable_team_id: Option<ObjectId>,
+    pub business_unit_id: Option<ObjectId>,
     pub primary_value_stream_id: Option<ObjectId>,
     pub primary_portfolio_id: Option<ObjectId>,
     pub business_domain_ids: Vec<ObjectId>,
@@ -126,6 +189,34 @@ pub struct NewDomain {
     pub name: String,
     pub description: String,
     pub parent_id: Option<ObjectId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct NewBusinessUnit {
+    pub name: String,
+    pub description: String,
+    pub parent_id: Option<ObjectId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct UpdateBusinessUnit {
+    pub name: String,
+    pub description: String,
+    pub parent_id: Option<ObjectId>,
+}
+
+/// Effets d'une suppression de business unit, pour un message exact.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BusinessUnitRemoval {
+    pub products_detached: usize,
+    pub children_reparented: usize,
+}
+
+/// Effets d'une fusion de business unit, pour un message exact.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BusinessUnitMerge {
+    pub products_moved: usize,
+    pub children_moved: usize,
 }
 
 // ---------------------------------------------------------------------------
@@ -445,6 +536,169 @@ impl Repository {
         })
     }
 
+    /// Crée une business unit, éventuellement enfant d'une business unit existante.
+    pub fn map_create_business_unit(&self, input: NewBusinessUnit) -> RepoResult<ObjectId> {
+        let name = require_name(&input.name)?;
+        let id = self.new_id();
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            ensure_business_unit_name_free(data, &name, None)?;
+            validate_business_unit_parent(data, id, input.parent_id)?;
+            data.business_units.push(BusinessUnit {
+                id,
+                name,
+                description: input.description,
+                parent_id: input.parent_id,
+                revision: 1,
+            });
+            data.revision += 1;
+            Ok(id)
+        })
+    }
+
+    /// Renomme, re-décrit ou déplace une business unit.
+    ///
+    /// Un déplacement ne peut ni créer de cycle ni désigner l'unité elle-même.
+    /// Toute modification incrémente la révision de l'unité et du jeu de données.
+    pub fn map_update_business_unit(
+        &self,
+        id: ObjectId,
+        input: UpdateBusinessUnit,
+    ) -> RepoResult<()> {
+        let name = require_name(&input.name)?;
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            let index = data
+                .business_units
+                .iter()
+                .position(|unit| unit.id == id)
+                .ok_or_else(|| RepoError::new("BU-404", "Business unit introuvable."))?;
+            ensure_business_unit_name_free(data, &name, Some(id))?;
+            validate_business_unit_parent(data, id, input.parent_id)?;
+            let unit = &mut data.business_units[index];
+            let changed = unit.name != name
+                || unit.description != input.description
+                || unit.parent_id != input.parent_id;
+            if changed {
+                unit.name = name;
+                unit.description = input.description;
+                unit.parent_id = input.parent_id;
+                unit.revision += 1;
+                data.revision += 1;
+            }
+            Ok(())
+        })
+    }
+
+    /// Supprime une business unit.
+    ///
+    /// Les produits rattachés sont détachés (aucun produit ne disparaît) et les
+    /// sous-unités remontent à la parente de l'unité supprimée, ou à la racine.
+    pub fn map_delete_business_unit(&self, id: ObjectId) -> RepoResult<BusinessUnitRemoval> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            let index = data
+                .business_units
+                .iter()
+                .position(|unit| unit.id == id)
+                .ok_or_else(|| RepoError::new("BU-404", "Business unit introuvable."))?;
+            let parent_id = data.business_units[index].parent_id;
+            data.business_units.remove(index);
+
+            let mut removal = BusinessUnitRemoval::default();
+            for product in &mut data.products {
+                if product.business_unit_id == Some(id) {
+                    product.business_unit_id = None;
+                    product.revision += 1;
+                    removal.products_detached += 1;
+                }
+            }
+            for unit in &mut data.business_units {
+                if unit.parent_id == Some(id) {
+                    unit.parent_id = parent_id;
+                    unit.revision += 1;
+                    removal.children_reparented += 1;
+                }
+            }
+            data.revision += 1;
+            Ok(removal)
+        })
+    }
+
+    /// Fusionne `source` dans `target` : produits et sous-unités sont déplacés,
+    /// puis la source est supprimée. La cible ne peut pas être une descendante
+    /// de la source (le déplacement créerait un cycle).
+    pub fn map_merge_business_units(
+        &self,
+        source: ObjectId,
+        target: ObjectId,
+    ) -> RepoResult<BusinessUnitMerge> {
+        if source == target {
+            return Err(RepoError::new(
+                "BU-005",
+                "Une business unit ne peut pas être fusionnée avec elle-même.",
+            ));
+        }
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if data.business_unit(source).is_none() || data.business_unit(target).is_none() {
+                return Err(RepoError::new("BU-404", "Business unit introuvable."));
+            }
+            if business_unit_is_within(data, target, source) {
+                return Err(RepoError::new(
+                    "BU-006",
+                    "Impossible de fusionner une business unit dans l'une de ses descendantes.",
+                ));
+            }
+
+            let mut merge = BusinessUnitMerge::default();
+            for product in &mut data.products {
+                if product.business_unit_id == Some(source) {
+                    product.business_unit_id = Some(target);
+                    product.revision += 1;
+                    merge.products_moved += 1;
+                }
+            }
+            for unit in &mut data.business_units {
+                if unit.parent_id == Some(source) {
+                    unit.parent_id = Some(target);
+                    unit.revision += 1;
+                    merge.children_moved += 1;
+                }
+            }
+            data.business_units.retain(|unit| unit.id != source);
+            data.revision += 1;
+            Ok(merge)
+        })
+    }
+
+    /// Rattache un produit à une business unit (une seule, facultative).
+    pub fn map_set_product_business_unit(
+        &self,
+        product_id: ObjectId,
+        business_unit_id: Option<ObjectId>,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if let Some(unit_id) = business_unit_id {
+                if data.business_unit(unit_id).is_none() {
+                    return Err(RepoError::new("BU-404", "Business unit introuvable."));
+                }
+            }
+            let product = data
+                .products
+                .iter_mut()
+                .find(|product| product.id == product_id)
+                .ok_or_else(|| RepoError::new("PRD-404", "Produit introuvable."))?;
+            if product.business_unit_id != business_unit_id {
+                product.business_unit_id = business_unit_id;
+                product.revision += 1;
+                data.revision += 1;
+            }
+            Ok(())
+        })
+    }
+
     /// Classe un produit dans un domaine métier. Le domaine ne possède jamais
     /// le produit : il ne fait que le classer.
     pub fn map_add_product_to_domain(
@@ -492,6 +746,11 @@ impl Repository {
                     ));
                 }
             }
+            if let Some(business_unit_id) = input.business_unit_id {
+                if data.business_unit(business_unit_id).is_none() {
+                    return Err(RepoError::new("BU-404", "La business unit doit exister."));
+                }
+            }
             if let Some(portfolio_id) = input.primary_portfolio_id {
                 if data.portfolio(portfolio_id).is_none() {
                     return Err(RepoError::new(
@@ -515,6 +774,7 @@ impl Repository {
                 lifecycle: input.lifecycle,
                 criticality: input.criticality,
                 parent_product_id: None,
+                business_unit_id: input.business_unit_id,
                 portfolio_ids: input.primary_portfolio_id.into_iter().collect(),
                 accountable_team_id: input.accountable_team_id,
                 contributing_team_ids: vec![],
@@ -1166,49 +1426,153 @@ impl Repository {
         Ok(true)
     }
 
+    /// Référentiel d'exemple : un manufacturier de pneumatiques, de la matière
+    /// au pneu industrialisé. Il couvre la formulation des mélanges, la
+    /// conception et la simulation du pneu, les essais matériaux et pneus,
+    /// l'industrialisation des gammes, la qualification fournisseurs,
+    /// l'homologation et les données techniques qui traversent cette chaîne.
     fn demo_dataset(&self) -> MapDataset {
         let mut data = MapDataset::default();
         let id = || self.new_id();
 
-        // Équipes
-        let team_sub = id();
-        let team_claim = id();
-        let team_pay = id();
+        // Identités de toutes les briques du référentiel. Les liens sont
+        // déclarés plus bas pour garder une lecture métier du jeu d'exemple.
+        let team_design = id();
+        let team_material = id();
+        let team_test = id();
+        let team_industrial = id();
         let team_data = id();
-        let team_risk = id();
-        let teams = [
+        let team_quality = id();
+
+        let vs_develop = id();
+        let vs_qualify = id();
+        let vs_industrialize = id();
+
+        let stage_market = id();
+        let stage_formulate = id();
+        let stage_architect = id();
+        let stage_test = id();
+        let stage_industrialize = id();
+        let stage_launch = id();
+        let stage_need = id();
+        let stage_select = id();
+        let stage_characterize = id();
+        let stage_supplier = id();
+        let stage_process = id();
+        let stage_pilot = id();
+        let stage_ramp = id();
+        let stage_series = id();
+
+        let cap_design = id();
+        let cap_formulation = id();
+        let cap_material = id();
+        let cap_architecture = id();
+        let cap_simulation = id();
+        let cap_test_material = id();
+        let cap_test_tire = id();
+        let cap_industrial = id();
+        let cap_quality = id();
+        let cap_supplier = id();
+
+        let app_plm = id();
+        let app_cao = id();
+        let app_formulation = id();
+        let app_lims = id();
+        let app_bench = id();
+        let app_mes = id();
+        let app_qms = id();
+        let app_data = id();
+        let app_ged = id();
+
+        let prod_design = id();
+        let prod_material = id();
+        let prod_test = id();
+        let prod_industrial = id();
+        let prod_data = id();
+        let prod_quality = id();
+
+        let node_hpc = id();
+        let node_plm = id();
+        let node_lab = id();
+        let node_lake = id();
+        let node_ot = id();
+
+        let int_material = id();
+        let int_design = id();
+        let int_test = id();
+        let int_industrial = id();
+        let int_compliance = id();
+        let int_data = id();
+        let int_simulation = id();
+        let int_mes = id();
+        let int_ot = id();
+
+        let v_material = id();
+        let v_design = id();
+        let v_test = id();
+        let v_industrial = id();
+        let v_compliance = id();
+        let v_data = id();
+        let v_simulation = id();
+        let v_mes = id();
+        let v_ot = id();
+
+        let comp_bom = id();
+        let comp_solver = id();
+        let comp_sim_api = id();
+        let comp_fab_orders = id();
+        let comp_catalog = id();
+
+        let domain_material = id();
+        let domain_design = id();
+        let domain_test = id();
+        let domain_industrial = id();
+        let domain_quality = id();
+
+        let bu_rd = id();
+        let bu_industrial = id();
+        let bu_quality = id();
+
+        // Équipes : deux équipes alignées sur les value streams, trois
+        // plateformes qui outillent la chaîne, une équipe enabling.
+        for (team_id, name, topology, mission) in [
             (
-                team_sub,
-                "Équipe Souscription",
+                team_design,
+                "Équipe Conception Pneu",
                 TeamTopology::StreamAligned,
-                "Rendre la souscription simple et rapide.",
+                "Concevoir l'architecture, le profil et la performance du pneu.",
             ),
             (
-                team_claim,
-                "Équipe Sinistres",
-                TeamTopology::StreamAligned,
-                "Traiter les sinistres en moins de 48 h.",
-            ),
-            (
-                team_pay,
-                "Équipe Paiements",
+                team_material,
+                "Équipe Matériaux & Mélanges",
                 TeamTopology::Platform,
-                "Fournir un encaissement fiable à tous les produits.",
+                "Connaître, formuler et qualifier les matériaux qui composent le pneu.",
+            ),
+            (
+                team_test,
+                "Équipe Essais & Validation",
+                TeamTopology::Platform,
+                "Mesurer et prouver la performance des matériaux et des pneus.",
+            ),
+            (
+                team_industrial,
+                "Équipe Industrialisation",
+                TeamTopology::StreamAligned,
+                "Rendre un pneu conçu fabricable, stable et rentable en série.",
             ),
             (
                 team_data,
-                "Équipe Données Client",
+                "Équipe Données & Simulation",
                 TeamTopology::Platform,
-                "Exposer une connaissance client unique.",
+                "Fournir les données techniques et les moyens de calcul partagés.",
             ),
             (
-                team_risk,
-                "Équipe Conformité",
+                team_quality,
+                "Équipe Qualité & Homologation",
                 TeamTopology::Enabling,
-                "Outiller la conformité sans opérer d'application.",
+                "Garantir la conformité produit et outiller les preuves réglementaires.",
             ),
-        ];
-        for (team_id, name, topology, mission) in teams {
+        ] {
             data.teams.push(Team {
                 id: team_id,
                 name: name.into(),
@@ -1219,82 +1583,172 @@ impl Repository {
             });
         }
 
-        // Value streams et étapes
-        let vs_subscribe = id();
-        let vs_claim = id();
-        let vs_pay = id();
-        let stage_choose = id();
-        let stage_quote = id();
-        let stage_pay = id();
-        let stage_declare = id();
-        let stage_assess = id();
-        let stage_indemnify = id();
+        // Value streams : développer un pneu, qualifier un matériau et
+        // industrialiser une gamme. Le matériau entre dans le pneu, le pneu
+        // entre en série : trois flux coopèrent sans se dupliquer.
         data.value_streams.push(ValueStream {
-            id: vs_subscribe,
-            name: "Souscrire un contrat".into(),
-            value_proposition: "Un contrat adapté, souscrit en moins de dix minutes.".into(),
-            stage_ids: vec![stage_choose, stage_quote, stage_pay],
-            owner_team_id: Some(team_sub),
+            id: vs_develop,
+            name: "Développer un nouveau pneu".into(),
+            value_proposition:
+                "Un pneu conçu, testé et industrialisé qui tient sa promesse de performance."
+                    .into(),
+            stage_ids: vec![
+                stage_market,
+                stage_formulate,
+                stage_architect,
+                stage_test,
+                stage_industrialize,
+                stage_launch,
+            ],
+            owner_team_id: Some(team_design),
             revision: 1,
         });
         data.value_streams.push(ValueStream {
-            id: vs_claim,
-            name: "Gérer un sinistre".into(),
-            value_proposition: "Un sinistre déclaré, évalué et indemnisé sans rupture.".into(),
-            stage_ids: vec![stage_declare, stage_assess, stage_indemnify],
-            owner_team_id: Some(team_claim),
+            id: vs_qualify,
+            name: "Qualifier un matériau".into(),
+            value_proposition: "Un matériau référencé, traçable et apte à entrer dans une formule."
+                .into(),
+            stage_ids: vec![stage_need, stage_select, stage_characterize, stage_supplier],
+            owner_team_id: Some(team_material),
             revision: 1,
         });
         data.value_streams.push(ValueStream {
-            id: vs_pay,
-            name: "Encaisser un paiement".into(),
-            value_proposition: "Un paiement encaissé, traçable et réconcilié.".into(),
-            stage_ids: vec![stage_pay],
-            owner_team_id: Some(team_pay),
+            id: vs_industrialize,
+            name: "Industrialiser une gamme".into(),
+            value_proposition: "Une gamme fabriquable, stable et conforme en série.".into(),
+            stage_ids: vec![stage_process, stage_pilot, stage_ramp, stage_series],
+            owner_team_id: Some(team_industrial),
             revision: 1,
         });
-        for (stage_id, vs, name, order, value) in [
+
+        // Étapes : chaque étape produit une valeur concrète et peut être
+        // servie par plusieurs produits et capacités.
+        for (stage_id, vs, name, order, value_item, product_ids, capability_ids) in [
             (
-                stage_choose,
-                vs_subscribe,
-                "Choisir une offre",
+                stage_market,
+                vs_develop,
+                "Cadrer le besoin marché",
                 1,
-                "Une offre comprise",
+                "Un cahier des charges pneu",
+                vec![prod_design],
+                vec![cap_design],
             ),
             (
-                stage_quote,
-                vs_subscribe,
-                "Obtenir une tarification",
+                stage_formulate,
+                vs_develop,
+                "Formuler le mélange",
                 2,
-                "Un prix juste",
+                "Une formule de gomme candidate",
+                vec![prod_material],
+                vec![cap_formulation, cap_material],
             ),
             (
-                stage_pay,
-                vs_subscribe,
-                "Payer la première prime",
+                stage_architect,
+                vs_develop,
+                "Concevoir l'architecture",
                 3,
-                "Un contrat actif",
+                "Un profil et une architecture validés",
+                vec![prod_design],
+                vec![cap_architecture, cap_simulation],
             ),
             (
-                stage_declare,
-                vs_claim,
-                "Déclarer le sinistre",
+                stage_test,
+                vs_develop,
+                "Tester matériaux et pneus",
+                4,
+                "Des preuves de performance",
+                vec![prod_test, prod_material, prod_design],
+                vec![cap_test_material, cap_test_tire],
+            ),
+            (
+                stage_industrialize,
+                vs_develop,
+                "Industrialiser la gamme",
+                5,
+                "Un procédé de série qualifié",
+                vec![prod_industrial],
+                vec![cap_industrial],
+            ),
+            (
+                stage_launch,
+                vs_develop,
+                "Homologuer et lancer",
+                6,
+                "Un pneu homologué et lancé",
+                vec![prod_quality, prod_industrial],
+                vec![cap_quality],
+            ),
+            (
+                stage_need,
+                vs_qualify,
+                "Exprimer le besoin matériau",
                 1,
-                "Un dossier ouvert",
+                "Un cahier des charges matière",
+                vec![prod_material],
+                vec![cap_material],
             ),
             (
-                stage_assess,
-                vs_claim,
-                "Évaluer le dommage",
+                stage_select,
+                vs_qualify,
+                "Sélectionner et formuler",
                 2,
-                "Une expertise fiable",
+                "Une formule candidate",
+                vec![prod_material],
+                vec![cap_formulation],
             ),
             (
-                stage_indemnify,
-                vs_claim,
-                "Indemniser",
+                stage_characterize,
+                vs_qualify,
+                "Caractériser en laboratoire",
                 3,
-                "Un client remboursé",
+                "Des résultats d'essais matériaux",
+                vec![prod_test],
+                vec![cap_test_material],
+            ),
+            (
+                stage_supplier,
+                vs_qualify,
+                "Qualifier le fournisseur",
+                4,
+                "Un matériau référencé et qualifié",
+                vec![prod_quality, prod_material],
+                vec![cap_supplier, cap_quality],
+            ),
+            (
+                stage_process,
+                vs_industrialize,
+                "Concevoir le process",
+                1,
+                "Une gamme de fabrication",
+                vec![prod_industrial],
+                vec![cap_industrial],
+            ),
+            (
+                stage_pilot,
+                vs_industrialize,
+                "Valider la ligne pilote",
+                2,
+                "Une ligne pilote qualifiée",
+                vec![prod_industrial, prod_test],
+                vec![cap_industrial, cap_test_tire],
+            ),
+            (
+                stage_ramp,
+                vs_industrialize,
+                "Monter en cadence",
+                3,
+                "Une production série stable",
+                vec![prod_industrial],
+                vec![cap_industrial],
+            ),
+            (
+                stage_series,
+                vs_industrialize,
+                "Homologuer la série",
+                4,
+                "Un certificat de conformité",
+                vec![prod_quality],
+                vec![cap_quality],
             ),
         ] {
             data.stages.push(ValueStreamStage {
@@ -1302,35 +1756,56 @@ impl Repository {
                 value_stream_id: vs,
                 name: name.into(),
                 order,
-                value_item: value.into(),
-                capability_ids: vec![],
-                product_ids: vec![],
+                value_item: value_item.into(),
+                capability_ids,
+                product_ids,
                 process_ids: vec![],
                 revision: 1,
             });
         }
-        data.stages.push(ValueStreamStage {
-            id: id(),
-            value_stream_id: vs_pay,
-            name: "Encaisser".into(),
-            order: 1,
-            value_item: "Un paiement réconcilié".into(),
-            capability_ids: vec![],
-            product_ids: vec![],
-            process_ids: vec![],
-            revision: 1,
-        });
 
-        // Capacités
-        let cap_pricing = id();
-        let cap_claim = id();
-        let cap_payment = id();
-        let cap_customer = id();
+        // Capacités : de la connaissance matière au pilotage industriel.
         for (cap_id, name, criticality, maturity) in [
-            (cap_pricing, "Tarification", Criticality::High, 4),
-            (cap_claim, "Gestion de sinistre", Criticality::Critical, 3),
-            (cap_payment, "Encaissement", Criticality::Critical, 4),
-            (cap_customer, "Connaissance client", Criticality::High, 2),
+            (cap_design, "Ingénierie produit", Criticality::High, 4),
+            (
+                cap_formulation,
+                "Formulation des mélanges",
+                Criticality::Critical,
+                4,
+            ),
+            (cap_material, "Connaissance matériaux", Criticality::High, 3),
+            (
+                cap_architecture,
+                "Architecture pneu",
+                Criticality::Critical,
+                4,
+            ),
+            (
+                cap_simulation,
+                "Simulation & modélisation",
+                Criticality::High,
+                3,
+            ),
+            (cap_test_material, "Essais matériaux", Criticality::High, 3),
+            (cap_test_tire, "Essais pneus", Criticality::Critical, 4),
+            (
+                cap_industrial,
+                "Industrialisation process",
+                Criticality::Critical,
+                3,
+            ),
+            (
+                cap_quality,
+                "Homologation & conformité",
+                Criticality::Critical,
+                3,
+            ),
+            (
+                cap_supplier,
+                "Qualification fournisseurs",
+                Criticality::High,
+                2,
+            ),
         ] {
             data.capabilities.push(Capability {
                 id: cap_id,
@@ -1343,79 +1818,90 @@ impl Repository {
             });
         }
 
-        // Applications
-        let app_portal = id();
-        let app_pricing = id();
-        let app_policy = id();
-        let app_claims = id();
-        let app_pay = id();
-        let app_crm = id();
-        let app_data = id();
-        let app_archive = id();
-        for (app_id, name, kind, lifecycle, criticality, team) in [
+        // Applications : PLM, formulation, laboratoire, bancs d'essais,
+        // simulation, MES, qualité et socle de données. Une GED d'essais
+        // héritée reste en service avant son retrait.
+        for (app_id, name, kind, lifecycle, criticality, team, component_ids) in [
             (
-                app_portal,
-                "Portail Client",
+                app_plm,
+                "PLM Pneu",
                 ApplicationKind::Internal,
                 LifecycleState::Run,
                 Criticality::Critical,
-                team_sub,
+                team_design,
+                vec![comp_bom],
             ),
             (
-                app_pricing,
-                "Moteur de Tarification",
+                app_cao,
+                "CAO & Simulation Pneu",
+                ApplicationKind::Cots,
+                LifecycleState::Run,
+                Criticality::Critical,
+                team_design,
+                vec![comp_solver, comp_sim_api],
+            ),
+            (
+                app_formulation,
+                "Formulation Studio",
                 ApplicationKind::Internal,
                 LifecycleState::Run,
                 Criticality::High,
-                team_sub,
+                team_material,
+                vec![],
             ),
             (
-                app_policy,
-                "Core Contrat",
-                ApplicationKind::Legacy,
+                app_lims,
+                "LIMS Matériaux",
+                ApplicationKind::Cots,
                 LifecycleState::Run,
-                Criticality::Critical,
-                team_sub,
+                Criticality::High,
+                team_test,
+                vec![],
             ),
             (
-                app_claims,
-                "Gestion Sinistres",
+                app_bench,
+                "Bancs d'essais connectés",
+                ApplicationKind::Platform,
+                LifecycleState::Run,
+                Criticality::High,
+                team_test,
+                vec![],
+            ),
+            (
+                app_mes,
+                "MES Usine",
                 ApplicationKind::Internal,
                 LifecycleState::Run,
                 Criticality::Critical,
-                team_claim,
+                team_industrial,
+                vec![comp_fab_orders],
             ),
             (
-                app_pay,
-                "Payment Hub",
-                ApplicationKind::Platform,
-                LifecycleState::Run,
-                Criticality::Critical,
-                team_pay,
-            ),
-            (
-                app_crm,
-                "CRM Client",
+                app_qms,
+                "QMS Conformité",
                 ApplicationKind::Saas,
                 LifecycleState::Run,
                 Criticality::High,
-                team_data,
+                team_quality,
+                vec![],
             ),
             (
                 app_data,
-                "Data Platform",
+                "Data Lake R&D",
                 ApplicationKind::Platform,
                 LifecycleState::Run,
                 Criticality::High,
                 team_data,
+                vec![comp_catalog],
             ),
             (
-                app_archive,
-                "Archive Contrats",
-                ApplicationKind::Cots,
+                app_ged,
+                "GED Essais (héritage)",
+                ApplicationKind::Legacy,
                 LifecycleState::Sunset,
                 Criticality::Low,
-                team_sub,
+                team_test,
+                vec![],
             ),
         ] {
             data.applications.push(Application {
@@ -1425,151 +1911,144 @@ impl Repository {
                 lifecycle,
                 criticality,
                 operating_team_id: Some(team),
-                component_ids: vec![],
+                component_ids,
                 data_object_ids: vec![],
                 node_ids: vec![],
                 revision: 1,
             });
         }
 
-        // Produits
-        let prod_sub = id();
-        let prod_claim = id();
-        let prod_pricing = id();
-        let prod_pay = id();
-        let prod_client = id();
-        let domain_auto = id();
-        let domain_home = id();
-        let domain_pay = id();
+        // Produits : le pneu est le produit stream-aligned ; les matériaux,
+        // les essais, les données et la conformité sont des plateformes.
         data.products.push(Product {
-            id: prod_sub,
-            name: "Parcours Souscription".into(),
+            id: prod_design,
+            name: "Conception Pneu".into(),
             kind: ProductKind::Customer,
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
+            business_unit_id: Some(bu_rd),
             portfolio_ids: vec![],
-            accountable_team_id: Some(team_sub),
-            contributing_team_ids: vec![team_pay, team_data],
-            primary_value_stream_id: Some(vs_subscribe),
+            accountable_team_id: Some(team_design),
+            contributing_team_ids: vec![team_material, team_test, team_data],
+            primary_value_stream_id: Some(vs_develop),
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_auto],
+            business_domain_ids: vec![domain_design],
             value_proposition:
-                "Souscrire une assurance auto ou habitation sans friction, en moins de dix minutes."
+                "Concevoir un pneu qui concilie performance, sécurité, usure et coût industriel."
                     .into(),
-            capability_ids: vec![cap_pricing],
-            application_ids: vec![app_portal, app_pricing, app_policy, app_archive, app_crm],
+            capability_ids: vec![cap_design, cap_architecture, cap_simulation],
+            application_ids: vec![app_plm, app_cao, app_data],
             revision: 1,
         });
         data.products.push(Product {
-            id: prod_claim,
-            name: "Parcours Sinistre".into(),
-            kind: ProductKind::Customer,
-            lifecycle: LifecycleState::Run,
-            criticality: Criticality::Critical,
-            parent_product_id: None,
-            portfolio_ids: vec![],
-            accountable_team_id: Some(team_claim),
-            contributing_team_ids: vec![team_pay, team_data, team_risk],
-            primary_value_stream_id: Some(vs_claim),
-            primary_portfolio_id: None,
-            business_domain_ids: vec![domain_home],
-            value_proposition: "Déclarer un sinistre en trois minutes et suivre son indemnisation."
-                .into(),
-            capability_ids: vec![cap_claim, cap_customer],
-            application_ids: vec![app_claims, app_crm, app_policy, app_portal],
-            revision: 1,
-        });
-        data.products.push(Product {
-            id: prod_pricing,
-            name: "Tarification".into(),
-            kind: ProductKind::Platform,
-            lifecycle: LifecycleState::Run,
-            criticality: Criticality::High,
-            parent_product_id: None,
-            portfolio_ids: vec![],
-            accountable_team_id: Some(team_sub),
-            contributing_team_ids: vec![],
-            primary_value_stream_id: None,
-            primary_portfolio_id: None,
-            business_domain_ids: vec![domain_auto],
-            value_proposition: "Fournir un prix cohérent à tous les parcours de vente.".into(),
-            capability_ids: vec![cap_pricing],
-            application_ids: vec![app_pricing, app_data],
-            revision: 1,
-        });
-        data.products.push(Product {
-            id: prod_pay,
-            name: "Encaissement".into(),
+            id: prod_material,
+            name: "Ingénierie Matériaux".into(),
             kind: ProductKind::Platform,
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
+            business_unit_id: Some(bu_rd),
             portfolio_ids: vec![],
-            accountable_team_id: Some(team_pay),
-            contributing_team_ids: vec![],
+            accountable_team_id: Some(team_material),
+            contributing_team_ids: vec![team_test, team_data],
             primary_value_stream_id: None,
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_pay],
-            value_proposition: "Encaisser et réconcilier tous les paiements du groupe.".into(),
-            capability_ids: vec![cap_payment],
-            application_ids: vec![app_pay],
+            business_domain_ids: vec![domain_material],
+            value_proposition:
+                "Fournir des formules et des connaissances matière fiables à tous les projets pneu."
+                    .into(),
+            capability_ids: vec![cap_material, cap_formulation],
+            application_ids: vec![app_formulation, app_lims, app_data],
             revision: 1,
         });
         data.products.push(Product {
-            id: prod_client,
-            name: "Connaissance Client".into(),
+            id: prod_test,
+            name: "Essais & Validation".into(),
+            kind: ProductKind::Platform,
+            lifecycle: LifecycleState::Run,
+            criticality: Criticality::Critical,
+            parent_product_id: None,
+            business_unit_id: Some(bu_rd),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(team_test),
+            contributing_team_ids: vec![team_material, team_design, team_data],
+            primary_value_stream_id: None,
+            primary_portfolio_id: None,
+            business_domain_ids: vec![domain_test],
+            value_proposition:
+                "Apporter la preuve expérimentale de la performance, de la sécurité et de la durabilité."
+                    .into(),
+            capability_ids: vec![cap_test_material, cap_test_tire],
+            application_ids: vec![app_bench, app_lims, app_data, app_ged],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: prod_industrial,
+            name: "Industrialisation Gamme".into(),
+            kind: ProductKind::Internal,
+            lifecycle: LifecycleState::Run,
+            criticality: Criticality::Critical,
+            parent_product_id: None,
+            business_unit_id: Some(bu_industrial),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(team_industrial),
+            contributing_team_ids: vec![team_design, team_test, team_quality],
+            primary_value_stream_id: Some(vs_industrialize),
+            primary_portfolio_id: None,
+            business_domain_ids: vec![domain_industrial],
+            value_proposition:
+                "Transformer un pneu conçu en une gamme fabricable, stable et rentable en série."
+                    .into(),
+            capability_ids: vec![cap_industrial],
+            application_ids: vec![app_mes, app_plm, app_data],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: prod_data,
+            name: "Données Techniques & Simulation".into(),
             kind: ProductKind::Data,
             lifecycle: LifecycleState::Build,
             criticality: Criticality::High,
             parent_product_id: None,
+            business_unit_id: Some(bu_rd),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_data),
-            contributing_team_ids: vec![team_risk],
-            primary_value_stream_id: Some(vs_subscribe),
+            contributing_team_ids: vec![team_material, team_design, team_test, team_industrial],
+            primary_value_stream_id: Some(vs_develop),
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_auto, domain_pay],
-            value_proposition: "Une vue client unique, consentie et exploitable.".into(),
-            capability_ids: vec![cap_customer],
-            application_ids: vec![app_crm, app_data],
+            business_domain_ids: vec![domain_design, domain_test],
+            value_proposition:
+                "Une donnée technique unique, traçable et exploitable par la conception, les essais et l'usine."
+                    .into(),
+            capability_ids: vec![cap_simulation],
+            application_ids: vec![app_data, app_cao],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: prod_quality,
+            name: "Conformité Produit".into(),
+            kind: ProductKind::Platform,
+            lifecycle: LifecycleState::Run,
+            criticality: Criticality::Critical,
+            parent_product_id: None,
+            business_unit_id: Some(bu_quality),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(team_quality),
+            contributing_team_ids: vec![team_industrial, team_test],
+            primary_value_stream_id: None,
+            primary_portfolio_id: None,
+            business_domain_ids: vec![domain_quality, domain_industrial],
+            value_proposition:
+                "Prouver la conformité réglementaire et produit du matériau jusqu'à la série."
+                    .into(),
+            capability_ids: vec![cap_quality, cap_supplier],
+            application_ids: vec![app_qms, app_plm],
             revision: 1,
         });
 
-        // Contributions des produits aux étapes : un produit contribue à une
-        // étape, il n'est jamais dupliqué dans le value stream.
-        for stage in &mut data.stages {
-            match stage.value_stream_id {
-                vs if vs == vs_subscribe => {
-                    stage.product_ids = vec![prod_sub, prod_client];
-                    stage.capability_ids = vec![cap_pricing, cap_customer];
-                }
-                vs if vs == vs_claim => {
-                    stage.product_ids = vec![prod_claim];
-                    stage.capability_ids = vec![cap_claim, cap_customer];
-                }
-                vs if vs == vs_pay => {
-                    stage.product_ids = vec![prod_pay, prod_sub];
-                    stage.capability_ids = vec![cap_payment];
-                }
-                _ => {}
-            }
-        }
-
-        // Nœuds déclarés avant les interfaces techniques.
-        let node_k8s = id();
-        let node_main = id();
-        let node_saas = id();
-        let node_data = id();
-
-        // Interfaces et versions
-        let int_portal = id();
-        let int_portal_version = id();
-        let int_pricing = id();
-        let int_pay = id();
-        let int_client = id();
-        let int_claims = id();
-        let int_network = id();
-        let int_network_version = id();
+        // Interfaces : les échanges métier entre produits, les API
+        // applicatives, et le réseau industriel qui relie l'usine.
         let add_interface =
             |data: &mut MapDataset, interface: MapInterface, version: MapInterfaceVersion| {
                 data.interfaces.push(interface);
@@ -1578,21 +2057,21 @@ impl Repository {
         add_interface(
             &mut data,
             MapInterface {
-                id: int_portal,
-                name: "Portail Souscription API".into(),
+                id: int_material,
+                name: "Formulation API".into(),
                 level: InterfaceLevel::Business,
                 category: InterfaceCategory::Business,
                 kind: InterfaceKind::Api,
-                provider_object_id: prod_sub,
-                provider_product_id: Some(prod_sub),
+                provider_object_id: prod_material,
+                provider_product_id: Some(prod_material),
                 exposure: InterfaceExposure::Product,
                 criticality: Criticality::Critical,
                 data_classification: Some(DataClassification::Confidential),
                 revision: 1,
             },
             MapInterfaceVersion {
-                id: int_portal_version,
-                interface_id: int_portal,
+                id: v_material,
+                interface_id: int_material,
                 semantic_version: "2.1.0".into(),
                 publication_status: PublicationState::Published,
                 available_from: Some("2025-09-01".into()),
@@ -1605,21 +2084,48 @@ impl Repository {
         add_interface(
             &mut data,
             MapInterface {
-                id: int_pricing,
-                name: "Tarification API".into(),
+                id: int_design,
+                name: "Conception Pneu API".into(),
                 level: InterfaceLevel::Business,
                 category: InterfaceCategory::Business,
                 kind: InterfaceKind::Api,
-                provider_object_id: prod_pricing,
-                provider_product_id: Some(prod_pricing),
+                provider_object_id: prod_design,
+                provider_product_id: Some(prod_design),
                 exposure: InterfaceExposure::Product,
-                criticality: Criticality::High,
-                data_classification: Some(DataClassification::Internal),
+                criticality: Criticality::Critical,
+                data_classification: Some(DataClassification::Confidential),
                 revision: 1,
             },
             MapInterfaceVersion {
-                id: id(),
-                interface_id: int_pricing,
+                id: v_design,
+                interface_id: int_design,
+                semantic_version: "3.0.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2026-01-15".into()),
+                available_until: None,
+                breaking_change: true,
+                contract_type: Some(ContractType::OpenApi),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
+                id: int_test,
+                name: "Essais API".into(),
+                level: InterfaceLevel::Business,
+                category: InterfaceCategory::Business,
+                kind: InterfaceKind::Api,
+                provider_object_id: prod_test,
+                provider_product_id: Some(prod_test),
+                exposure: InterfaceExposure::Product,
+                criticality: Criticality::High,
+                data_classification: Some(DataClassification::Confidential),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_test,
+                interface_id: int_test,
                 semantic_version: "1.4.0".into(),
                 publication_status: PublicationState::Published,
                 available_from: Some("2025-03-15".into()),
@@ -1632,26 +2138,26 @@ impl Repository {
         add_interface(
             &mut data,
             MapInterface {
-                id: int_pay,
-                name: "Payment API".into(),
-                level: InterfaceLevel::Application,
-                category: InterfaceCategory::Application,
+                id: int_industrial,
+                name: "Industrialisation API".into(),
+                level: InterfaceLevel::Business,
+                category: InterfaceCategory::Business,
                 kind: InterfaceKind::Api,
-                provider_object_id: app_pay,
-                provider_product_id: Some(prod_pay),
+                provider_object_id: prod_industrial,
+                provider_product_id: Some(prod_industrial),
                 exposure: InterfaceExposure::Product,
                 criticality: Criticality::Critical,
-                data_classification: Some(DataClassification::Confidential),
+                data_classification: Some(DataClassification::Internal),
                 revision: 1,
             },
             MapInterfaceVersion {
-                id: id(),
-                interface_id: int_pay,
-                semantic_version: "2.0.0".into(),
+                id: v_industrial,
+                interface_id: int_industrial,
+                semantic_version: "1.2.0".into(),
                 publication_status: PublicationState::Published,
-                available_from: Some("2026-01-15".into()),
+                available_from: Some("2025-11-01".into()),
                 available_until: None,
-                breaking_change: true,
+                breaking_change: false,
                 contract_type: Some(ContractType::OpenApi),
                 revision: 1,
             },
@@ -1659,21 +2165,48 @@ impl Repository {
         add_interface(
             &mut data,
             MapInterface {
-                id: int_client,
-                name: "Client 360 API".into(),
+                id: int_compliance,
+                name: "Conformité API".into(),
+                level: InterfaceLevel::Business,
+                category: InterfaceCategory::Business,
+                kind: InterfaceKind::Api,
+                provider_object_id: prod_quality,
+                provider_product_id: Some(prod_quality),
+                exposure: InterfaceExposure::Product,
+                criticality: Criticality::Critical,
+                data_classification: Some(DataClassification::Confidential),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_compliance,
+                interface_id: int_compliance,
+                semantic_version: "1.1.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2025-06-01".into()),
+                available_until: None,
+                breaking_change: false,
+                contract_type: Some(ContractType::OpenApi),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
+                id: int_data,
+                name: "Données Techniques API".into(),
                 level: InterfaceLevel::Application,
                 category: InterfaceCategory::Application,
                 kind: InterfaceKind::Api,
                 provider_object_id: app_data,
-                provider_product_id: Some(prod_client),
+                provider_product_id: Some(prod_data),
                 exposure: InterfaceExposure::Product,
                 criticality: Criticality::High,
                 data_classification: Some(DataClassification::Confidential),
                 revision: 1,
             },
             MapInterfaceVersion {
-                id: id(),
-                interface_id: int_client,
+                id: v_data,
+                interface_id: int_data,
                 semantic_version: "1.0.0".into(),
                 publication_status: PublicationState::Published,
                 available_from: Some("2026-02-01".into()),
@@ -1686,40 +2219,66 @@ impl Repository {
         add_interface(
             &mut data,
             MapInterface {
-                id: int_claims,
-                name: "Sinistre API".into(),
-                level: InterfaceLevel::Business,
-                category: InterfaceCategory::Business,
+                id: int_simulation,
+                name: "Simulation API".into(),
+                level: InterfaceLevel::Application,
+                category: InterfaceCategory::Application,
                 kind: InterfaceKind::Api,
-                provider_object_id: prod_claim,
-                provider_product_id: Some(prod_claim),
-                exposure: InterfaceExposure::Product,
+                provider_object_id: app_cao,
+                provider_product_id: Some(prod_design),
+                exposure: InterfaceExposure::Internal,
+                criticality: Criticality::High,
+                data_classification: Some(DataClassification::Confidential),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_simulation,
+                interface_id: int_simulation,
+                semantic_version: "2.0.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2026-01-15".into()),
+                available_until: None,
+                breaking_change: true,
+                contract_type: Some(ContractType::OpenApi),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
+                id: int_mes,
+                name: "MES API".into(),
+                level: InterfaceLevel::Application,
+                category: InterfaceCategory::Application,
+                kind: InterfaceKind::Api,
+                provider_object_id: app_mes,
+                provider_product_id: Some(prod_industrial),
+                exposure: InterfaceExposure::Internal,
                 criticality: Criticality::Critical,
                 data_classification: Some(DataClassification::Confidential),
                 revision: 1,
             },
             MapInterfaceVersion {
-                id: id(),
-                interface_id: int_claims,
-                semantic_version: "1.2.0".into(),
+                id: v_mes,
+                interface_id: int_mes,
+                semantic_version: "1.0.0".into(),
                 publication_status: PublicationState::Published,
-                available_from: Some("2025-11-01".into()),
+                available_from: Some("2025-10-01".into()),
                 available_until: None,
                 breaking_change: false,
                 contract_type: Some(ContractType::OpenApi),
                 revision: 1,
             },
         );
-
         add_interface(
             &mut data,
             MapInterface {
-                id: int_network,
-                name: "Réseau Inter-DC".into(),
+                id: int_ot,
+                name: "Réseau OT Usines".into(),
                 level: InterfaceLevel::Infrastructure,
                 category: InterfaceCategory::Technical,
                 kind: InterfaceKind::Network,
-                provider_object_id: node_k8s,
+                provider_object_id: node_ot,
                 provider_product_id: None,
                 exposure: InterfaceExposure::Internal,
                 criticality: Criticality::High,
@@ -1727,8 +2286,8 @@ impl Repository {
                 revision: 1,
             },
             MapInterfaceVersion {
-                id: int_network_version,
-                interface_id: int_network,
+                id: v_ot,
+                interface_id: int_ot,
                 semantic_version: "1.0.0".into(),
                 publication_status: PublicationState::Published,
                 available_from: Some("2025-01-01".into()),
@@ -1739,59 +2298,70 @@ impl Repository {
             },
         );
 
-        // Consommations versionnées : le parcours souscription appelle le
-        // paiement et la tarification ; le sinistre lit la connaissance client.
-        let version_of = |data: &MapDataset, interface_id: ObjectId| {
-            data.versions
-                .iter()
-                .find(|version| version.interface_id == interface_id)
-                .map(|version| (version.id, version.semantic_version.clone()))
-        };
-        for (interface_id, consumer, criticality) in [
-            (int_pay, app_portal, Criticality::Critical),
-            (int_pricing, app_portal, Criticality::High),
-            (int_client, app_claims, Criticality::High),
-            (int_portal, app_claims, Criticality::Medium),
-            (int_pay, prod_claim, Criticality::Critical),
+        // Consommations : elles dessinent les routes de la carte. La
+        // conception consomme la matière et les essais ; l'usine consomme la
+        // conception, la simulation et les données ; la qualité contrôle la
+        // série.
+        for (version_id, consumer, criticality, since) in [
+            (v_material, app_cao, Criticality::Critical, "2026-03-01"),
+            (v_test, app_cao, Criticality::High, "2026-03-01"),
+            (v_test, prod_design, Criticality::High, "2026-03-01"),
+            (v_design, app_mes, Criticality::Critical, "2026-03-01"),
+            (v_simulation, app_mes, Criticality::High, "2026-03-01"),
+            (v_data, app_mes, Criticality::High, "2026-03-01"),
+            (v_data, app_plm, Criticality::High, "2026-03-01"),
+            (v_industrial, app_qms, Criticality::High, "2026-03-01"),
+            (v_compliance, app_mes, Criticality::High, "2026-03-01"),
+            (v_ot, node_plm, Criticality::High, "2025-01-01"),
         ] {
-            if let Some((version_id, _)) = version_of(&data, interface_id) {
-                data.consumptions.push(InterfaceConsumption {
-                    id: id(),
-                    interface_version_id: version_id,
-                    consumer_object_id: consumer,
-                    criticality,
-                    since: Some("2026-03-01".into()),
-                    until: None,
-                    revision: 1,
-                });
-            }
+            data.consumptions.push(InterfaceConsumption {
+                id: id(),
+                interface_version_id: version_id,
+                consumer_object_id: consumer,
+                criticality,
+                since: Some(since.into()),
+                until: None,
+                revision: 1,
+            });
         }
 
-        // Nœuds et déploiement
-        for (node_id, name, kind, environment) in [
+        // Infrastructure : calcul haute performance, PLM, laboratoire,
+        // lakehouse et réseau industriel.
+        for (node_id, name, kind, environment, provider_team) in [
             (
-                node_k8s,
-                "Kubernetes Production",
+                node_hpc,
+                "Cluster HPC Simulation",
                 TechnologyNodeKind::Cluster,
                 Environment::Prod,
+                team_data,
             ),
             (
-                node_main,
-                "Mainframe Assurance",
+                node_plm,
+                "Datacenter PLM R&D",
                 TechnologyNodeKind::Server,
                 Environment::Prod,
+                team_design,
             ),
             (
-                node_saas,
-                "Salesforce Europe",
+                node_lab,
+                "SaaS Laboratoire & Qualité",
                 TechnologyNodeKind::Platform,
                 Environment::Prod,
+                team_test,
             ),
             (
-                node_data,
-                "Lakehouse Production",
+                node_lake,
+                "Lakehouse R&D",
                 TechnologyNodeKind::Cluster,
                 Environment::Prod,
+                team_data,
+            ),
+            (
+                node_ot,
+                "Réseau OT Usines",
+                TechnologyNodeKind::Network,
+                Environment::Prod,
+                team_industrial,
             ),
         ] {
             data.nodes.push(TechnologyNode {
@@ -1799,7 +2369,7 @@ impl Repository {
                 name: name.into(),
                 kind,
                 environment: Some(environment),
-                provider_team_id: Some(team_data),
+                provider_team_id: Some(provider_team),
                 parent_node_id: None,
                 application_ids: vec![],
                 lifecycle: LifecycleState::Run,
@@ -1807,14 +2377,15 @@ impl Repository {
             });
         }
         for (app_id, node_id) in [
-            (app_portal, node_k8s),
-            (app_pricing, node_k8s),
-            (app_policy, node_main),
-            (app_claims, node_k8s),
-            (app_pay, node_k8s),
-            (app_crm, node_saas),
-            (app_data, node_data),
-            (app_archive, node_main),
+            (app_plm, node_plm),
+            (app_cao, node_hpc),
+            (app_formulation, node_plm),
+            (app_lims, node_lab),
+            (app_bench, node_lab),
+            (app_mes, node_ot),
+            (app_qms, node_lab),
+            (app_data, node_lake),
+            (app_ged, node_plm),
         ] {
             if let Some(application) = data.applications.iter_mut().find(|a| a.id == app_id) {
                 application.node_ids.push(node_id);
@@ -1824,62 +2395,109 @@ impl Repository {
             }
         }
 
-        // Consommation technique : le mainframe dépend du réseau inter-DC.
-        data.consumptions.push(InterfaceConsumption {
-            id: id(),
-            interface_version_id: int_network_version,
-            consumer_object_id: node_main,
-            criticality: Criticality::High,
-            since: Some("2025-01-01".into()),
-            until: None,
-            revision: 1,
-        });
-
-        // Composants de l'application de tarification.
-        let comp_rules = id();
-        let comp_api = id();
+        // Composants : le détail utile au zoom applicatif.
         data.components.push(ApplicationComponent {
-            id: comp_rules,
-            application_id: app_pricing,
-            name: "Règles tarifaires".into(),
+            id: comp_bom,
+            application_id: app_plm,
+            name: "Objets techniques pneu".into(),
             kind: ComponentKind::Service,
             interface_ids: vec![],
             data_object_ids: vec![],
             revision: 1,
         });
         data.components.push(ApplicationComponent {
-            id: comp_api,
-            application_id: app_pricing,
-            name: "API Tarification".into(),
-            kind: ComponentKind::Adapter,
-            interface_ids: vec![int_pricing],
+            id: comp_solver,
+            application_id: app_cao,
+            name: "Solveur structure pneu".into(),
+            kind: ComponentKind::Service,
+            interface_ids: vec![],
             data_object_ids: vec![],
             revision: 1,
         });
-        if let Some(application) = data.applications.iter_mut().find(|a| a.id == app_pricing) {
-            application.component_ids = vec![comp_rules, comp_api];
-        }
+        data.components.push(ApplicationComponent {
+            id: comp_sim_api,
+            application_id: app_cao,
+            name: "API Simulation".into(),
+            kind: ComponentKind::Adapter,
+            interface_ids: vec![int_simulation],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_fab_orders,
+            application_id: app_mes,
+            name: "Ordres de fabrication".into(),
+            kind: ComponentKind::Service,
+            interface_ids: vec![int_mes],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_catalog,
+            application_id: app_data,
+            name: "Catalogue données techniques".into(),
+            kind: ComponentKind::Service,
+            interface_ids: vec![int_data],
+            data_object_ids: vec![],
+            revision: 1,
+        });
 
         // Domaines métier : classification seule, jamais propriété.
         for (domain_id, name, description) in [
             (
-                domain_auto,
-                "Assurance Auto",
-                "Classification de connaissance du risque auto.",
+                domain_material,
+                "Matériaux",
+                "Matières, mélanges, fournisseurs et propriétés physiques.",
             ),
             (
-                domain_home,
-                "Assurance Habitation",
-                "Classification de connaissance du risque habitation.",
+                domain_design,
+                "Conception Pneu",
+                "Architecture, profil, performance et simulation du pneu.",
             ),
             (
-                domain_pay,
-                "Paiements",
-                "Moyens de paiement et réconciliation.",
+                domain_test,
+                "Essais & Validation",
+                "Essais laboratoire, banc et piste sur matériaux et pneus.",
+            ),
+            (
+                domain_industrial,
+                "Industrialisation",
+                "Procédés, outillages, lignes pilotes et cadencement.",
+            ),
+            (
+                domain_quality,
+                "Qualité & Homologation",
+                "Exigences réglementaires, conformité et preuves produit.",
             ),
         ] {
             data.domains.push(BusinessDomain {
                 id: domain_id,
+                name: name.into(),
+                description: description.into(),
+                parent_id: None,
+                revision: 1,
+            });
+        }
+
+        for (unit_id, name, description) in [
+            (
+                bu_rd,
+                "R&D Pneu",
+                "Conception, matériaux, essais et données techniques du pneu.",
+            ),
+            (
+                bu_industrial,
+                "Industrialisation",
+                "Procédés, outillages et mise en série des gammes.",
+            ),
+            (
+                bu_quality,
+                "Qualité & Conformité",
+                "Homologation, exigences réglementaires et preuves produit.",
+            ),
+        ] {
+            data.business_units.push(BusinessUnit {
+                id: unit_id,
                 name: name.into(),
                 description: description.into(),
                 parent_id: None,

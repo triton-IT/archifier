@@ -927,19 +927,94 @@ pub fn domains() -> Vec<archifier_repo::DomainSummary> {
     repo().domains()
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubjectChoice {
+    pub id: Option<archifier_core::ObjectId>,
+    pub kind: String,
+    pub label: String,
+}
+
+/// Sujets proposés à la création et dans l'en-tête d'une vue.
+///
+/// Un sujet est ce que la vue **documente** : produit, capacité ou value
+/// stream. Une équipe est un propriétaire, pas un sujet (ADR-026).
+pub fn subject_options(include: Option<archifier_core::ObjectId>) -> Vec<SubjectChoice> {
+    let mut options: Vec<SubjectChoice> = repo()
+        .map_inventory()
+        .into_iter()
+        .filter(|hit| {
+            matches!(
+                hit.kind,
+                archifier_core::map::MapObjectKind::Product
+                    | archifier_core::map::MapObjectKind::Capability
+                    | archifier_core::map::MapObjectKind::Stage
+            )
+        })
+        .map(|hit| SubjectChoice {
+            id: Some(hit.object_id),
+            kind: hit.kind.subject_label().to_string(),
+            label: hit.label,
+        })
+        .collect();
+    if let Some(current) = include {
+        if !options.iter().any(|choice| choice.id == Some(current)) {
+            let (kind, label) = repo()
+                .map_data()
+                .object_label(current)
+                .map(|(kind, label)| (kind.subject_label().to_string(), label))
+                .unwrap_or_else(|| {
+                    (
+                        t("map.views.subject_missing_kind"),
+                        t("library.cover.subject_missing"),
+                    )
+                });
+            options.push(SubjectChoice {
+                id: Some(current),
+                kind,
+                label,
+            });
+        }
+    }
+    options.sort_by(|a, b| {
+        a.kind
+            .to_lowercase()
+            .cmp(&b.kind.to_lowercase())
+            .then(a.label.to_lowercase().cmp(&b.label.to_lowercase()))
+    });
+    options
+}
+
+/// Libellé d'un sujet, ou « Vue libre » lorsqu'il n'y en a pas.
+pub fn subject_label(subject_id: Option<archifier_core::ObjectId>) -> String {
+    subject_id
+        .and_then(|id| repo().map_data().object_label(id))
+        .map(|(kind, label)| format!("{} · {}", kind.subject_label(), label))
+        .unwrap_or_else(|| t("atelier.free_view"))
+}
+
 /// Crée une vue et son layout depuis un modèle. Seul point d'écriture de
 /// layout en dehors des commandes : c'est une création, pas une mutation.
+///
+/// `subject_id` est facultatif (ADR-026) : `None` crée une **vue libre**.
+/// Aucun périmètre n'est demandé ; l'espace interne « Vues libres » est créé
+/// à la demande et reste invisible dans le parcours.
 pub fn create_view(
     intent: ViewIntent,
-    domain_id: archifier_core::ObjectId,
+    subject_id: Option<archifier_core::ObjectId>,
 ) -> Result<archifier_core::ObjectId, archifier_repo::RepoError> {
     let repository = repo();
-    let domain_name = repository
-        .domain(domain_id)
-        .map(|d| d.object.name)
-        .unwrap_or_default();
-    let name = format!("{} — {}", crate::templates::title(intent), domain_name);
-    let id = repository.create_diagram(domain_id, &name, crate::templates::notation(intent))?;
+    let domain_id = repository.ensure_free_view_domain()?;
+    let name = format!(
+        "{} — {}",
+        crate::templates::title(intent),
+        subject_label(subject_id)
+    );
+    let id = repository.create_diagram_with_subject(
+        domain_id,
+        &name,
+        crate::templates::notation(intent),
+        subject_id,
+    )?;
     repository.save_layout(id, crate::templates::layout(intent, domain_id))?;
     Ok(id)
 }

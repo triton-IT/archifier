@@ -11,11 +11,24 @@ use leptos::prelude::*;
 
 #[component]
 pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
-    let _ = app;
+    let version = app.version;
+    let _ = version.get();
     let query = RwSignal::new(String::new());
     let intent = RwSignal::new(None::<archifier_core::ViewIntent>);
     let notation = RwSignal::new(None::<archifier_core::DiagramNotation>);
     let publication = RwSignal::new(None::<archifier_core::PublicationStatus>);
+    let (new_space, set_new_space) = signal(String::new());
+    let create_space = move |_| {
+        let name = new_space.get();
+        if name.trim().is_empty() {
+            app.notify(t("library.space.name_required"));
+            return;
+        }
+        if app.run(repo().create_domain(&name, "")).is_some() {
+            set_new_space.set(String::new());
+            app.notify(t("library.space.created"));
+        }
+    };
     let tabs = [
         (LibraryTab::Views, "library.views"),
         (LibraryTab::Products, "library.products"),
@@ -88,9 +101,19 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                             if cards.is_empty() {
                                 return view! { <p class="callout">{t("library.empty")}</p> }.into_any();
                             }
+                            let free_domain = repo().free_view_domain();
                             cards.into_iter().map(|card| {
                                 let design = format!("#/design/{}", card.id);
                                 let reading = format!("#/view/diagrams/{}", card.id);
+                                let subject_label = if let Some(name) = card.subject_name.clone() {
+                                    name
+                                } else if card.subject_id.is_some() {
+                                    t("library.cover.subject_missing")
+                                } else if Some(card.domain_id) != free_domain {
+                                    card.domain_name.clone()
+                                } else {
+                                    t("atelier.free_view")
+                                };
                                 view! {
                                     <article class="cover">
                                         <a class="cover-link" href=reading>
@@ -99,7 +122,7 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                                         </a>
                                         <div class="cover-meta">
                                             <span class="badge">{t(card.intent.label_key())}</span>
-                                            <span class="muted small">{card.domain_name.clone()}</span>
+                                            <span class="muted small">{subject_label}</span>
                                             <span class="muted small">
                                                 {t("library.cover.nodes").replace("{count}", &card.node_count.to_string())}
                                             </span>
@@ -130,27 +153,51 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                 }.into_any(),
                 LibraryTab::Domains => view! {
                     <section class="domain-list">
-                        {repo().map_data().domains.into_iter().map(|domain| {
+                        <div class="library-space-create">
+                            <label class="field inline">
+                                <span>{t("library.space.new")}</span>
+                                <input
+                                    type="text"
+                                    placeholder=t("library.space.placeholder")
+                                    prop:value=move || new_space.get()
+                                    on:input=move |ev| set_new_space.set(input_value(&ev))
+                                />
+                            </label>
+                            <button class="btn primary small" on:click=create_space>
+                                {t("library.space.create")}
+                            </button>
+                        </div>
+                        <p class="muted small">{t("library.space.hint")}</p>
+                        {move || {
+                            let _ = app.version.get();
                             view! {
-                                <a class="card domain-row" href=format!("#/business-domains/{}", domain.id)>
-                                    <strong>{domain.name.clone()}</strong>
-                                    <span class="muted small">{domain.description.clone()}</span>
-                                    <span class="counts">"Domaine métier · classification"</span>
-                                </a>
-                            }
-                        }).collect_view()}
-                        {repo().domains().into_iter().map(|domain| {
-                            let href = Route::BusinessDomain { id: domain.id }.to_hash();
-                            view! {
-                                <a class="card domain-row" href=href>
-                                    <strong>{domain.name.clone()}</strong>
-                                    <span class="muted small">{domain.description.clone()}</span>
-                                    <span class="counts">
-                                        {format!("Domaine historique MVP3 · {} vues · {} interfaces · {} éléments", domain.counts.diagrams, domain.counts.interfaces, domain.counts.elements)}
-                                    </span>
-                                </a>
-                            }
-                        }).collect_view()}
+                                <>
+                                    {repo().map_data().domains.into_iter().map(|domain| {
+                                        view! {
+                                            <a class="card domain-row" href=format!("#/business-domains/{}", domain.id)>
+                                                <strong>{domain.name.clone()}</strong>
+                                                <span class="muted small">{domain.description.clone()}</span>
+                                                <span class="counts">"Domaine métier · classification"</span>
+                                            </a>
+                                        }
+                                    }).collect_view()}
+                                    {repo().domains().into_iter()
+                                        .filter(|domain| domain.slug != archifier_repo::FREE_VIEW_DOMAIN_SLUG)
+                                        .map(|domain| {
+                                        let href = Route::DomainSummary { id: domain.id }.to_hash();
+                                        view! {
+                                            <a class="card domain-row" href=href>
+                                                <strong>{domain.name.clone()}</strong>
+                                                <span class="muted small">{domain.description.clone()}</span>
+                                                <span class="counts">
+                                                    {format!("Espace de vues · {} vues · {} interfaces · {} éléments", domain.counts.diagrams, domain.counts.interfaces, domain.counts.elements)}
+                                                </span>
+                                            </a>
+                                        }
+                                    }).collect_view()}
+                                </>
+                            }.into_any()
+                        }}
                     </section>
                 }.into_any(),
                 LibraryTab::Objects => view! {
@@ -322,7 +369,7 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
             let context = build_focus_context(FocusGraph {
                 center_id: id,
                 center_label: overview.domain.name.clone(),
-                center_meta: "Domaine métier · classification".into(),
+                center_meta: "Espace de vues · responsabilité".into(),
                 center_badge: Some(format!("{} interface(s)", exposed.len() + consumed.len())),
                 empty_label: None,
                 inside: Vec::new(),
@@ -331,7 +378,7 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
                 right_label: (!consumed.is_empty()).then_some("INTERFACES CONSOMMÉES".into()),
                 right: consumed,
                 links,
-                center_legend: "Domaine".into(),
+                center_legend: "Espace de vues".into(),
                 inside_legend: None,
                 around_legend: Some("Interface".into()),
             });

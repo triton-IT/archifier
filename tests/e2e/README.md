@@ -33,7 +33,7 @@ globalement, ou exécuter la chaîne manuellement (voir ci-dessous).
 ## Exécution manuelle équivalente (vérifiée le 18/11/2026)
 
 1. Ouvrir `http://127.0.0.1:4173/` : l'Atelier s'affiche.
-2. Choisir « Applicatif d'un domaine », domaine Paiements, « Créer cette vue ».
+2. Choisir « Paysage applicatif », un sujet facultatif (ou « Vue libre »), « Créer cette vue ».
 3. Cliquer un composant dans la palette : le croquis est sélectionné, l'inspecteur
    propose type et domaine.
 4. `F2` / double-clic : renommer sur place.

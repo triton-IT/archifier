@@ -83,9 +83,19 @@ pub fn render(app: App, route: Route) -> AnyView {
             {move || { let _ = app.version.get(); view! { <crate::map::BusinessDomainPage app=app id=id /> } }}
         }
         .into_any(),
-        Route::Atelier => view! { <atelier::Atelier app=app initial_intent=None /> }.into_any(),
-        Route::ViewNew { intent } => view! {
-            <atelier::Atelier app=app initial_intent=intent />
+        Route::BusinessUnits { focus } => view! {
+            {move || {
+                let _ = app.version.get();
+                view! { <crate::business_units::BusinessUnitsPage app=app focus=focus /> }
+            }}
+        }
+        .into_any(),
+        Route::Atelier => view! {
+            <atelier::Atelier app=app initial_intent=None initial_subject=None />
+        }
+        .into_any(),
+        Route::ViewNew { intent, subject } => view! {
+            <atelier::Atelier app=app initial_intent=intent initial_subject=subject />
         }
         .into_any(),
         Route::ViewEditor { id, link } => design::Design(app, id, false, link),

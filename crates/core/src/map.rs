@@ -256,6 +256,19 @@ string_enum!(MapObjectKind {
     Interface => "INTERFACE" => "Interface",
 } default Product);
 
+impl MapObjectKind {
+    /// Libellé d'un objet utilisé comme **sujet de vue**.
+    ///
+    /// `Stage` désigne un value stream dans l'inventaire de la carte : le
+    /// libellé « Étape » serait faux dans un sélecteur de sujet.
+    pub fn subject_label(self) -> &'static str {
+        match self {
+            Self::Stage => "Value stream",
+            other => other.label(),
+        }
+    }
+}
+
 string_enum!(DistrictKind {
     ValueStream => "VALUE_STREAM" => "Value stream",
     Portfolio => "PORTFOLIO" => "Portefeuille",
@@ -843,6 +856,9 @@ pub struct Product {
     pub lifecycle: LifecycleState,
     pub criticality: Criticality,
     pub parent_product_id: Option<ObjectId>,
+    /// Business unit d'appartenance (une seule par produit, facultative).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_unit_id: Option<ObjectId>,
     pub portfolio_ids: Vec<ObjectId>,
     pub accountable_team_id: Option<ObjectId>,
     pub contributing_team_ids: Vec<ObjectId>,
@@ -1001,6 +1017,19 @@ pub struct BusinessDomain {
     pub revision: u64,
 }
 
+/// Business unit : regroupement organisationnel du portefeuille.
+///
+/// Ce n'est ni une société juridique, ni un domaine métier, ni un value stream :
+/// c'est l'axe « qui porte le portefeuille dans l'organisation ».
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessUnit {
+    pub id: ObjectId,
+    pub name: String,
+    pub description: String,
+    pub parent_id: Option<ObjectId>,
+    pub revision: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Portfolio {
     pub id: ObjectId,
@@ -1063,6 +1092,8 @@ pub struct MapDataset {
     #[serde(default)]
     pub domains: Vec<BusinessDomain>,
     #[serde(default)]
+    pub business_units: Vec<BusinessUnit>,
+    #[serde(default)]
     pub portfolios: Vec<Portfolio>,
     #[serde(default)]
     pub initiatives: Vec<Initiative>,
@@ -1086,6 +1117,7 @@ impl MapDataset {
             && self.consumptions.is_empty()
             && self.nodes.is_empty()
             && self.domains.is_empty()
+            && self.business_units.is_empty()
             && self.portfolios.is_empty()
             && self.initiatives.is_empty()
     }
@@ -1132,6 +1164,123 @@ impl MapDataset {
 
     pub fn domain(&self, id: ObjectId) -> Option<&BusinessDomain> {
         self.domains.iter().find(|d| d.id == id)
+    }
+
+    pub fn business_unit(&self, id: ObjectId) -> Option<&BusinessUnit> {
+        self.business_units.iter().find(|unit| unit.id == id)
+    }
+
+    /// Business units parentes, de la plus proche à la racine.
+    ///
+    /// La remontée est bornée par l'ensemble des unités visitées : un snapshot
+    /// importé avec un cycle ne peut pas bloquer l'UI.
+    pub fn business_unit_ancestors(&self, id: ObjectId) -> Vec<&BusinessUnit> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut cursor = self.business_unit(id).and_then(|unit| unit.parent_id);
+        while let Some(parent_id) = cursor {
+            if !seen.insert(parent_id) {
+                break;
+            }
+            let Some(parent) = self.business_unit(parent_id) else {
+                break;
+            };
+            out.push(parent);
+            cursor = parent.parent_id;
+        }
+        out
+    }
+
+    /// Descendants directs et indirects, dans l'ordre de l'arbre.
+    pub fn business_unit_descendants(&self, id: ObjectId) -> Vec<&BusinessUnit> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut queue = vec![id];
+        while let Some(parent_id) = queue.pop() {
+            for unit in self
+                .business_units
+                .iter()
+                .filter(|unit| unit.parent_id == Some(parent_id))
+            {
+                if seen.insert(unit.id) {
+                    out.push(unit);
+                    queue.push(unit.id);
+                }
+            }
+        }
+        out
+    }
+
+    /// Profondeur hiérarchique (0 pour une racine).
+    pub fn business_unit_depth(&self, id: ObjectId) -> usize {
+        self.business_unit_ancestors(id).len()
+    }
+
+    /// Vrai si le nom est libre, hors l'unité `except` (comparaison insensible
+    /// à la casse, espaces de bord ignorés).
+    pub fn business_unit_name_available(&self, name: &str, except: Option<ObjectId>) -> bool {
+        let name = name.trim();
+        !name.is_empty()
+            && !self
+                .business_units
+                .iter()
+                .any(|unit| Some(unit.id) != except && unit.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Aplatit la forêt des business units : racines alphabétiques, enfants
+    /// sous leur parente. Les unités orphelines ou cycliques sont ajoutées en
+    /// fin de liste pour rester visibles et réparables.
+    pub fn business_units_in_tree_order(&self) -> Vec<(&BusinessUnit, usize)> {
+        fn sort_units(units: &mut [&BusinessUnit]) {
+            units.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        }
+
+        fn collect<'a>(
+            data: &'a MapDataset,
+            unit: &'a BusinessUnit,
+            depth: usize,
+            visited: &mut BTreeSet<ObjectId>,
+            out: &mut Vec<(&'a BusinessUnit, usize)>,
+        ) {
+            if !visited.insert(unit.id) {
+                return;
+            }
+            out.push((unit, depth));
+            let mut children: Vec<&BusinessUnit> = data
+                .business_units
+                .iter()
+                .filter(|child| child.parent_id == Some(unit.id))
+                .collect();
+            sort_units(&mut children);
+            for child in children {
+                collect(data, child, depth + 1, visited, out);
+            }
+        }
+
+        let mut out = Vec::new();
+        let mut visited = BTreeSet::new();
+        let mut roots: Vec<&BusinessUnit> = self
+            .business_units
+            .iter()
+            .filter(|unit| {
+                unit.parent_id
+                    .is_none_or(|parent_id| self.business_unit(parent_id).is_none())
+            })
+            .collect();
+        sort_units(&mut roots);
+        for root in roots {
+            collect(self, root, 0, &mut visited, &mut out);
+        }
+        let mut remaining: Vec<&BusinessUnit> = self
+            .business_units
+            .iter()
+            .filter(|unit| !visited.contains(&unit.id))
+            .collect();
+        sort_units(&mut remaining);
+        for unit in remaining {
+            out.push((unit, 0));
+        }
+        out
     }
 
     pub fn portfolio(&self, id: ObjectId) -> Option<&Portfolio> {
@@ -3266,6 +3415,7 @@ mod tests {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
+            business_unit_id: Some(id(20)),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_a.id),
             contributing_team_ids: vec![team_b.id],
@@ -3284,6 +3434,7 @@ mod tests {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::High,
             parent_product_id: None,
+            business_unit_id: None,
             portfolio_ids: vec![],
             accountable_team_id: Some(team_b.id),
             contributing_team_ids: vec![],
@@ -3454,6 +3605,13 @@ mod tests {
                 parent_id: None,
                 revision: 1,
             }],
+            business_units: vec![BusinessUnit {
+                id: id(20),
+                name: "R&D".into(),
+                description: "Recherche et développement.".into(),
+                parent_id: None,
+                revision: 1,
+            }],
             portfolios: vec![],
             initiatives: vec![],
             anchors: vec![],
@@ -3561,6 +3719,121 @@ mod tests {
         let catalog = product_catalog(&fixture(), &ProductQuery::home());
         assert_eq!(catalog.total, 2);
         assert_eq!(catalog.filtered, 2);
+    }
+
+    #[test]
+    fn catalog_groups_products_by_business_unit() {
+        let catalog = product_catalog(&fixture(), &ProductQuery::home());
+        assert_eq!(catalog.groups.len(), 2);
+        assert_eq!(catalog.groups[0].business_unit_name.as_deref(), Some("R&D"));
+        assert_eq!(catalog.groups[0].items.len(), 1);
+        assert_eq!(catalog.groups[0].items[0].name, "Parcours Souscription");
+        assert_eq!(catalog.groups[1].business_unit_id, None);
+        assert_eq!(catalog.groups[1].items.len(), 1);
+        assert_eq!(catalog.groups[1].items[0].name, "Hub Paiements");
+    }
+
+    #[test]
+    fn catalog_filters_by_business_unit() {
+        let mut query = ProductQuery::home();
+        query.business_unit_ids = vec![id(20)];
+        let catalog = product_catalog(&fixture(), &query);
+        assert_eq!(catalog.filtered, 1);
+        assert_eq!(catalog.items[0].name, "Parcours Souscription");
+        assert_eq!(catalog.items[0].business_unit_name.as_deref(), Some("R&D"));
+    }
+
+    // -----------------------------------------------------------------------
+    // Hiérarchie des business units (ADR-027 §4)
+    // -----------------------------------------------------------------------
+
+    fn hierarchy_fixture() -> MapDataset {
+        MapDataset {
+            business_units: vec![
+                BusinessUnit {
+                    id: id(30),
+                    name: "Groupe".into(),
+                    description: String::new(),
+                    parent_id: None,
+                    revision: 1,
+                },
+                BusinessUnit {
+                    id: id(31),
+                    name: "R&D".into(),
+                    description: String::new(),
+                    parent_id: Some(id(30)),
+                    revision: 1,
+                },
+                BusinessUnit {
+                    id: id(32),
+                    name: "Matériaux".into(),
+                    description: String::new(),
+                    parent_id: Some(id(31)),
+                    revision: 1,
+                },
+                BusinessUnit {
+                    id: id(33),
+                    name: "Industrie".into(),
+                    description: String::new(),
+                    parent_id: None,
+                    revision: 1,
+                },
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn business_unit_tree_orders_parents_before_children() {
+        let data = hierarchy_fixture();
+        let names: Vec<(&str, usize)> = data
+            .business_units_in_tree_order()
+            .into_iter()
+            .map(|(unit, depth)| (unit.name.as_str(), depth))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("Groupe", 0),
+                ("R&D", 1),
+                ("Matériaux", 2),
+                ("Industrie", 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn business_unit_ancestors_and_descendants_are_bounded() {
+        let data = hierarchy_fixture();
+        let ancestors: Vec<&str> = data
+            .business_unit_ancestors(id(32))
+            .into_iter()
+            .map(|unit| unit.name.as_str())
+            .collect();
+        assert_eq!(ancestors, vec!["R&D", "Groupe"]);
+        let descendants: Vec<&str> = data
+            .business_unit_descendants(id(30))
+            .into_iter()
+            .map(|unit| unit.name.as_str())
+            .collect();
+        assert_eq!(descendants, vec!["R&D", "Matériaux"]);
+        assert_eq!(data.business_unit_depth(id(32)), 2);
+    }
+
+    #[test]
+    fn business_unit_name_availability_ignores_self() {
+        let data = hierarchy_fixture();
+        assert!(data.business_unit_name_available("  r&d ", Some(id(31))));
+        assert!(!data.business_unit_name_available("r&d", None));
+        assert!(!data.business_unit_name_available("  ", Some(id(31))));
+    }
+
+    #[test]
+    fn business_unit_tree_survives_an_imported_cycle() {
+        let mut data = hierarchy_fixture();
+        data.business_units[0].parent_id = Some(id(32));
+        let ordered = data.business_units_in_tree_order();
+        assert_eq!(ordered.len(), data.business_units.len());
     }
 
     #[test]

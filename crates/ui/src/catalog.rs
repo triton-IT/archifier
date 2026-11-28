@@ -9,12 +9,15 @@ use crate::router::Route;
 use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::catalog::*;
 use archifier_core::map::*;
+use archifier_core::ObjectId;
 use leptos::prelude::*;
 
 #[component]
 pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
     let open = RwSignal::new(false);
     let kind = RwSignal::new(CreateKind::Product);
+    let create_bu = RwSignal::new(None::<ObjectId>);
+    let create_menu_open = RwSignal::new(false);
     let data = repo().map_data();
     let catalog = product_catalog(&data, &query);
 
@@ -22,6 +25,11 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
         .teams
         .iter()
         .map(|team| (team.id.to_string(), team.name.clone()))
+        .collect();
+    let business_units: Vec<(String, String)> = data
+        .business_units
+        .iter()
+        .map(|unit| (unit.id.to_string(), unit.name.clone()))
         .collect();
     let value_streams: Vec<(String, String)> = data
         .value_streams
@@ -45,6 +53,7 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
 
     let query_search = query.clone();
     let query_team = query.clone();
+    let query_bu = query.clone();
     let query_kind = query.clone();
     let query_lifecycle = query.clone();
     let query_criticality = query.clone();
@@ -56,8 +65,23 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
     let query_gap = query.clone();
     let query_sort = query.clone();
 
+    let create = move |value: CreateKind| {
+        create_bu.set(None);
+        kind.set(value);
+        open.set(true);
+    };
+    let choose = move |value: CreateKind| {
+        create_menu_open.set(false);
+        create(value);
+    };
+    let create_in_bu = move |bu: Option<ObjectId>| {
+        create_bu.set(bu);
+        kind.set(CreateKind::Product);
+        open.set(true);
+    };
+
     let body = if data.products.is_empty() {
-        catalog_onboarding(app, open)
+        catalog_onboarding(app, open, create_bu)
     } else if catalog.items.is_empty() {
         view! {
             <section class="catalog-empty" aria-label="Aucun produit">
@@ -67,11 +91,74 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
             </section>
         }
         .into_any()
-    } else {
+    } else if data.business_units.is_empty() {
         view! {
+            <div class="catalog-group-hint">
+                <p class="muted">
+                    "Le portefeuille est encore plat. Créez une business unit pour regrouper les produits par entité organisationnelle."
+                </p>
+                <div class="actions">
+                    <button
+                        class="btn ghost small"
+                        type="button"
+                        on:click=move |_| {
+                            create_bu.set(None);
+                            kind.set(CreateKind::BusinessUnit);
+                            open.set(true);
+                        }
+                    >
+                        "Créer une business unit"
+                    </button>
+                    <a class="btn ghost small" href="#/business-units">"Gérer les business units"</a>
+                </div>
+            </div>
             <section class="catalog-grid" aria-label="Produits">
                 {catalog.items.into_iter().map(product_card).collect_view()}
             </section>
+        }
+        .into_any()
+    } else {
+        view! {
+            <div class="catalog-groups">
+                {catalog.groups.into_iter().map(|group| {
+                    let label = group
+                        .business_unit_name
+                        .clone()
+                        .unwrap_or_else(|| "Sans business unit".into());
+                    let count = group.items.len();
+                    let group_bu = group.business_unit_id;
+                    view! {
+                        <section class="catalog-group" aria-label=label.clone()>
+                            <header class="catalog-group-head">
+                                <h2>{label.clone()}</h2>
+                                <span class="muted small">
+                                    {plural(count, "produit", "produits")}
+                                </span>
+                                <div class="catalog-group-actions">
+                                    <button
+                                        class="btn ghost small"
+                                        type="button"
+                                        on:click=move |_| create_in_bu(group_bu)
+                                    >
+                                        "＋ Produit"
+                                    </button>
+                                    {group_bu.map(|id| view! {
+                                        <a
+                                            class="btn ghost small"
+                                            href=Route::BusinessUnits { focus: Some(id) }.to_hash()
+                                        >
+                                            "Gérer"
+                                        </a>
+                                    })}
+                                </div>
+                            </header>
+                            <section class="catalog-grid">
+                                {group.items.into_iter().map(product_card).collect_view()}
+                            </section>
+                        </section>
+                    }
+                }).collect_view()}
+            </div>
         }
         .into_any()
     };
@@ -92,9 +179,49 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
                 </div>
                 <div class="catalog-actions">
                     <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
-                    <button class="btn primary" type="button" on:click=move |_| open.set(true)>
-                        "＋ Créer un produit"
-                    </button>
+                    <a class="btn ghost" href="#/business-units">"Business units"</a>
+                    <div class="quick-create">
+                        <button
+                            class="btn primary"
+                            type="button"
+                            aria-haspopup="menu"
+                            aria-expanded=move || create_menu_open.get().to_string()
+                            on:click=move |_| create_menu_open.update(|open| *open = !*open)
+                        >
+                            "＋ Créer"
+                        </button>
+                        {move || create_menu_open.get().then(|| view! {
+                            <div class="quick-create-menu" role="menu">
+                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Product)>
+                                    "Produit"
+                                </button>
+                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::BusinessUnit)>
+                                    "Business unit"
+                                </button>
+                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Team)>
+                                    "Équipe"
+                                </button>
+                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::ValueStream)>
+                                    "Value stream"
+                                </button>
+                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Capability)>
+                                    "Capacité"
+                                </button>
+                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Application)>
+                                    "Application"
+                                </button>
+                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Node)>
+                                    "Nœud"
+                                </button>
+                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Interface)>
+                                    "Interface"
+                                </button>
+                                <a class="quick-create-manage" href="#/business-units">
+                                    "Gérer les business units"
+                                </a>
+                            </div>
+                        })}
+                    </div>
                 </div>
             </header>
 
@@ -127,6 +254,24 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
                         <option value="" selected=query.team_ids.is_empty()>"Toutes les équipes"</option>
                         {teams.into_iter().map(|(id, label)| {
                             let selected = query.team_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
+                            view! { <option value=id selected=selected>{label}</option> }
+                        }).collect_view()}
+                    </select>
+                </label>
+
+                <label class="catalog-filter">
+                    <span>"Business unit"</span>
+                    <select
+                        on:change=move |ev| {
+                            let value = input_value(&ev);
+                            let mut next = query_bu.clone();
+                            next.business_unit_ids = parse_object_id(&value).into_iter().collect();
+                            app.navigate(Route::Home(next));
+                        }
+                    >
+                        <option value="" selected=query.business_unit_ids.is_empty()>"Toutes les business units"</option>
+                        {business_units.into_iter().map(|(id, label)| {
+                            let selected = query.business_unit_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
                             view! { <option value=id selected=selected>{label}</option> }
                         }).collect_view()}
                     </select>
@@ -332,12 +477,16 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
 
             {body}
 
-            <CreateTray app=app open=open kind=kind />
+            <CreateTray app=app open=open kind=kind business_unit=create_bu />
         </main>
     }
 }
 
-fn catalog_onboarding(app: App, open: RwSignal<bool>) -> AnyView {
+fn catalog_onboarding(
+    app: App,
+    open: RwSignal<bool>,
+    create_bu: RwSignal<Option<ObjectId>>,
+) -> AnyView {
     view! {
         <section class="catalog-empty" aria-label="Premier produit">
             <h2>"Votre portefeuille est vide."</h2>
@@ -345,9 +494,19 @@ fn catalog_onboarding(app: App, open: RwSignal<bool>) -> AnyView {
                 "Le produit est le point d'entrée : créez-le, puis rattachez-lui une équipe, des capacités, des applications et des interfaces."
             </p>
             <div class="actions">
-                <button class="btn primary" type="button" on:click=move |_| open.set(true)>
+                <button
+                    class="btn primary"
+                    type="button"
+                    on:click=move |_| {
+                        create_bu.set(None);
+                        open.set(true);
+                    }
+                >
                     "Créer un produit"
                 </button>
+                <a class="btn ghost" href="#/business-units">
+                    "Organiser les business units"
+                </a>
                 <button
                     class="btn ghost"
                     type="button"
@@ -380,6 +539,10 @@ fn product_card(card: ProductCard) -> AnyView {
         .team_name
         .clone()
         .unwrap_or_else(|| "Sans équipe".into());
+    let business_unit = card
+        .business_unit_name
+        .clone()
+        .unwrap_or_else(|| "Sans business unit".into());
     let stream = card
         .value_stream_name
         .clone()
@@ -399,6 +562,8 @@ fn product_card(card: ProductCard) -> AnyView {
                     <span class="badge cat">{card.kind.label()}</span>
                 </header>
                 <p class="product-card-meta">
+                    <span>{business_unit}</span>
+                    <span aria-hidden="true">"·"</span>
                     <span>{team}</span>
                     <span aria-hidden="true">"·"</span>
                     <span>{stream}</span>

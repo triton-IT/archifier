@@ -48,6 +48,7 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                             class:active=move || matches!(
                                 app.route.get(),
                                 Route::Library { .. }
+                                    | Route::BusinessUnits { .. }
                                     | Route::Control { .. }
                                     | Route::Search { .. }
                                     | Route::Settings
@@ -59,6 +60,11 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                                 class:active=move || matches!(app.route.get(), Route::Library { .. })
                                 aria-current=move || if matches!(app.route.get(), Route::Library { .. }) { "page" } else { "false" }
                             >{t("nav.library")}</a>
+                            <a
+                                href="#/business-units"
+                                class:active=move || app.route.get().is_business_units()
+                                aria-current=move || if app.route.get().is_business_units() { "page" } else { "false" }
+                            >"Business units"</a>
                             <a
                                 href="#/control"
                                 class:active=move || matches!(app.route.get(), Route::Control { .. })

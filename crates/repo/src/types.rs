@@ -558,6 +558,9 @@ pub struct ViewCard {
     pub title: String,
     pub domain_id: ObjectId,
     pub domain_name: String,
+    /// Sujet documenté (produit, capacité ou value stream), si la vue n'est pas libre.
+    pub subject_id: Option<ObjectId>,
+    pub subject_name: Option<String>,
     pub intent: ViewIntent,
     pub notation: DiagramNotation,
     pub node_count: usize,

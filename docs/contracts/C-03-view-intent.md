@@ -5,7 +5,7 @@
 | **Réf.** | C-03 |
 | **Version** | 1.0 — figé G0, 18/11/2026 |
 | **Propriétaires** | UX (contenu), orchestrateur (gel) |
-| **Sources** | FR-046, FR-048, §14.4.1, §15.4, §15.6 ; VD-06, VD-14 ; ADR-022 §4 |
+| **Sources** | FR-046, FR-048, §14.4.1, §15.4, §15.6 ; VD-06, VD-14 ; ADR-022 §4, ADR-026 |
 | **Dépend de** | C-02, C-05, C-07 |
 
 > **Avenant ADR-023 (18/11/2026).** Ce contrat reste le catalogue des **vues authored** de l'Atelier. La Carte de l'entreprise n'ajoute aucune variante à `ViewIntent` : elle utilise un catalogue distinct, `MapLens` (`VALUE | CAPABILITY | PRODUCT | ORGANIZATION | APPLICATION | INTERFACE | TECHNOLOGY | DATA | TIME | RISK`), fixé par **C-10**. Les sept intentions ci-dessous deviennent des lentilles ou des actions de détail sur la carte, sans changer leur sémantique dans l'Atelier.
@@ -126,15 +126,15 @@ Actions : **Exemple**, **Partir d'un modèle**, **Importer une vue**.
 
 ---
 
-## 4. `APPLICATION_LANDSCAPE` — Applicatif d'un domaine
+## 4. `APPLICATION_LANDSCAPE` — Paysage applicatif
 
 | | |
 |---|---|
-| Libellé | **Applicatif d'un domaine** |
-| Accroche | « Les composants du domaine, leurs services, leurs dépendances. » |
+| Libellé | **Paysage applicatif** |
+| Accroche | « Les composants d'un produit ou d'une capacité, leurs services, leurs dépendances. » |
 | Notation | `ARCHIMATE` |
 | Modèle | `assets/view-templates/application-landscape.json` |
-| Frontières | oui (une zone `DOMAIN` par domaine du périmètre) |
+| Frontières | oui (une zone `DOMAIN` par sujet) |
 | Temporel | non (activable) |
 | Exemple | « Paysage applicatif Paiements » |
 
@@ -148,8 +148,8 @@ Actions : **Exemple**, **Partir d'un modèle**, **Importer une vue**.
 | Applicatif | `ApplicationComponent`, `ApplicationCollaboration`, `ApplicationService`, `ApplicationInterface`, `ApplicationProcess`, `ApplicationDataObject` |
 | Technologique | `Node`, `SystemSoftware`, `TechnologyService` |
 
-**État vide** : « Déposez les composants du domaine dans la bande applicative, nommez-les,
-puis reliez-les. Les services exposés deviendront des ports sur la frontière du domaine. »
+**État vide** : « Déposez les composants du sujet dans la bande applicative, nommez-les,
+puis reliez-les. Les services exposés deviendront des ports sur la frontière. »
 Actions : **Exemple**, **Ouvrir une vue existante**, **Partir d'un modèle**.
 
 C'est l'intention de référence de la chaîne de conception (VD-17, VD-22).

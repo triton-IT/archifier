@@ -12,9 +12,10 @@ use crate::focus::{
     build_focus_context, focus_context_card, focus_layout, panel, ContextSide, ContextVisual,
     FocusGraph, FocusLink, FocusNode,
 };
+use crate::i18n::t;
 use crate::map::create::{
-    ApplicationCreate, BusinessDomainCreate, CapabilityCreate, ComponentCreate, CreateMenu,
-    CreateSection, InterfaceCreate, NodeCreate, ProductCreate, StageCreate, TeamCreate,
+    ApplicationCreate, BusinessDomainCreate, BusinessUnitCreate, CapabilityCreate, ComponentCreate,
+    CreateMenu, CreateSection, InterfaceCreate, NodeCreate, ProductCreate, StageCreate, TeamCreate,
     ValueStreamCreate,
 };
 use crate::router::Route;
@@ -401,6 +402,9 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
     let team = product
         .accountable_team_id
         .and_then(|team_id| data.team(team_id));
+    let business_unit = product
+        .business_unit_id
+        .and_then(|unit_id| data.business_unit(unit_id));
     let value_stream = product
         .primary_value_stream_id
         .and_then(|stream_id| data.value_stream(stream_id));
@@ -435,6 +439,15 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
         .map(|team| team.name.clone())
         .unwrap_or_else(|| "Aucune équipe accountable".into());
     let team_link = team.map(|team| (team.id, team.name.clone()));
+    let business_unit_name = business_unit
+        .map(|unit| unit.name.clone())
+        .unwrap_or_else(|| "Sans business unit".into());
+    let business_units: Vec<(String, String)> = data
+        .business_units
+        .iter()
+        .map(|unit| (unit.id.to_string(), unit.name.clone()))
+        .collect();
+    let no_available_business_units = business_units.is_empty();
     let vs_name = value_stream
         .map(|stream| stream.name.clone())
         .unwrap_or_else(|| "Hors value stream".into());
@@ -518,6 +531,16 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
     let no_available_apps = available_apps.is_empty();
     let no_available_value_streams = available_value_streams.is_empty();
     let no_available_capabilities = available_capabilities.is_empty();
+    let authored_views: Vec<(ObjectId, String, String)> = repo()
+        .views_for_subject(id)
+        .into_iter()
+        .map(|card| (card.id, card.title, t(card.intent.label_key())))
+        .collect();
+    let new_view_href = Route::ViewNew {
+        intent: None,
+        subject: Some(id),
+    }
+    .to_hash();
 
     let port_count = interfaces.len();
     let context = build_product_context(&data, &product);
@@ -575,6 +598,7 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                                         <dd><a href=format!("#/teams/{team_id}")>{name}</a></dd>
                                     </div>
                                 })}
+                                {fact("Business unit", business_unit_name.clone())}
                                 {fact("Value stream principal", vs_name.clone())}
                                 <div class="fact">
                                     <dt>"Domaine métier (classification)"</dt>
@@ -599,6 +623,18 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                                     }
                                 )}
                             </dl>
+                            <BusinessUnitAttach
+                                app=app
+                                product=id
+                                current=product.business_unit_id
+                                options=business_units
+                            />
+                            {no_available_business_units.then(|| view! {
+                                <p class="muted small">
+                                    "Aucune business unit dans le référentiel. Créez-en une ci-contre ou depuis la page d'organisation."
+                                </p>
+                                <a class="btn small" href="#/business-units">"Gérer les business units"</a>
+                            })}
                             {(!has_value_stream && !no_available_value_streams).then(|| view! {
                                 <ValueStreamAttach app=app product=id options=available_value_streams />
                             })}
@@ -681,6 +717,12 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                             description="Le domaine classe ce produit ; il ne le possède pas.".to_string()
                         >
                             <BusinessDomainCreate app=app product=id />
+                        </CreateSection>
+                        <CreateSection
+                            title="Business unit".to_string()
+                            description="La business unit est créée puis rattachée à ce produit. Elle regroupe le portefeuille, elle ne possède pas le produit.".to_string()
+                        >
+                            <BusinessUnitCreate app=app product=id />
                         </CreateSection>
                     </CreateMenu>
 
@@ -771,6 +813,27 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                     </section>
 
                     <section class="card">
+                        <header class="card-head"><h2>{t("map.views.title")}</h2></header>
+                        <div class="card-body">
+                            {if authored_views.is_empty() {
+                                view! { <p class="empty">{t("map.views.empty")}</p> }.into_any()
+                            } else {
+                                view! {
+                                    <ul class="detail-list">
+                                        {authored_views.into_iter().map(|(view_id, title, intent)| view! {
+                                            <li>
+                                                <a href=format!("#/design/{view_id}")>{title}</a>
+                                                <span class="muted small">{intent}</span>
+                                            </li>
+                                        }).collect_view()}
+                                    </ul>
+                                }.into_any()
+                            }}
+                            <a class="btn small" href=new_view_href>{t("map.views.create")}</a>
+                        </div>
+                    </section>
+
+                    <section class="card">
                         <header class="card-head"><h2>"Signaux du produit"</h2></header>
                         <div class="card-body">
                             {if signals.is_empty() {
@@ -819,6 +882,38 @@ fn AddApplication(app: App, product: ObjectId, available: Vec<(String, String)>)
                 }).collect_view()}
             </select>
             <button class="btn small" type="submit">"Rattacher au produit"</button>
+        </form>
+    }
+}
+
+#[component]
+fn BusinessUnitAttach(
+    app: App,
+    product: ObjectId,
+    current: Option<ObjectId>,
+    options: Vec<(String, String)>,
+) -> impl IntoView {
+    let value = RwSignal::new(current.map(|id| id.to_string()).unwrap_or_default());
+    let choices = options;
+    view! {
+        <form class="inline-form" on:submit=move |ev: web_sys::SubmitEvent| {
+            ev.prevent_default();
+            let target = crate::state::parse_object_id(&value.get());
+            if app.run(repo().map_set_product_business_unit(product, target)).is_some() {
+                app.notify(if target.is_some() {
+                    "Business unit rattachée au produit."
+                } else {
+                    "Produit détaché de sa business unit."
+                });
+            }
+        }>
+            <select prop:value=move || value.get() aria-label="Business unit du produit" on:change=move |ev| value.set(input_value(&ev))>
+                <option value="">"Sans business unit"</option>
+                {choices.into_iter().map(|(id, label)| view! {
+                    <option value=id>{label}</option>
+                }).collect_view()}
+            </select>
+            <button class="btn small" type="submit">"Enregistrer"</button>
         </form>
     }
 }
@@ -1297,6 +1392,16 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
         plural(capability_count, "capacité", "capacités")
     );
     let stream_map_href = map_href(MapScope::value_stream(id), MapLevel::Portfolio);
+    let authored_views: Vec<(ObjectId, String, String)> = repo()
+        .views_for_subject(id)
+        .into_iter()
+        .map(|card| (card.id, card.title, t(card.intent.label_key())))
+        .collect();
+    let new_view_href = Route::ViewNew {
+        intent: None,
+        subject: Some(id),
+    }
+    .to_hash();
 
     let left_panels = vec![
         panel(
@@ -1355,6 +1460,27 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
                 }
                 .into_any()
             },
+        ),
+        panel(
+            &t("map.views.title"),
+            view! {
+                {if authored_views.is_empty() {
+                    view! { <p class="empty">{t("map.views.empty")}</p> }.into_any()
+                } else {
+                    view! {
+                        <ul class="detail-list">
+                            {authored_views.into_iter().map(|(view_id, title, intent)| view! {
+                                <li>
+                                    <a href=format!("#/design/{view_id}")>{title}</a>
+                                    <span class="muted small">{intent}</span>
+                                </li>
+                            }).collect_view()}
+                        </ul>
+                    }.into_any()
+                }}
+                <a class="btn small" href=new_view_href>{t("map.views.create")}</a>
+            }
+            .into_any(),
         ),
         view! {
             <CreateMenu>
@@ -1630,6 +1756,16 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
         .iter()
         .map(|stage| (stage.value_stream_id, stage.id, stage.name.clone()))
         .collect();
+    let authored_views: Vec<(ObjectId, String, String)> = repo()
+        .views_for_subject(id)
+        .into_iter()
+        .map(|card| (card.id, card.title, t(card.intent.label_key())))
+        .collect();
+    let new_view_href = Route::ViewNew {
+        intent: None,
+        subject: Some(id),
+    }
+    .to_hash();
 
     let left: Vec<FocusNode> = products
         .iter()
@@ -1736,6 +1872,27 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
             .into_any()
         },
     ),
+        panel(
+            &t("map.views.title"),
+            view! {
+                {if authored_views.is_empty() {
+                    view! { <p class="empty">{t("map.views.empty")}</p> }.into_any()
+                } else {
+                    view! {
+                        <ul class="detail-list">
+                            {authored_views.into_iter().map(|(view_id, title, intent)| view! {
+                                <li>
+                                    <a href=format!("#/design/{view_id}")>{title}</a>
+                                    <span class="muted small">{intent}</span>
+                                </li>
+                            }).collect_view()}
+                        </ul>
+                    }.into_any()
+                }}
+                <a class="btn small" href=new_view_href>{t("map.views.create")}</a>
+            }
+            .into_any(),
+        ),
         view! {
             <CreateMenu>
                 <CreateSection

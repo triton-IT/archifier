@@ -49,7 +49,7 @@ fn payment_api_has_two_active_periods_and_an_overlap() {
     let payment = repo
         .interfaces(&Default::default())
         .into_iter()
-        .find(|i| i.name == "Payment API")
+        .find(|i| i.name == "Conception Pneu API")
         .unwrap();
     let timeline = repo.timeline(payment.id).unwrap();
     assert_eq!(timeline.segments.len(), 2);
@@ -63,12 +63,12 @@ fn payment_api_has_two_active_periods_and_an_overlap() {
 fn expired_consumer_is_reported_as_anomaly() {
     // Scénario « Détecter un consommateur d'une version expirée ».
     let repo = seeded();
-    let commande = domain_by_name(&repo, "Commande");
+    let commande = domain_by_name(&repo, "Industrialisation");
     let overview = repo.domain_overview(commande).unwrap();
     let anomaly = overview
         .anomalies
         .iter()
-        .find(|a| a.message.contains("Refund API"))
+        .find(|a| a.message.contains("Prototypage API"))
         .expect("anomalie DEPENDENCY_ON_EXPIRED_INTERFACE attendue");
     assert!(anomaly.href.starts_with("#/view/interfaces/"));
 }
@@ -77,12 +77,12 @@ fn expired_consumer_is_reported_as_anomaly() {
 fn scheduled_interface_is_visible_with_its_start_date() {
     // Scénario « Afficher une interface future ».
     let repo = seeded();
-    let pay = domain_by_name(&repo, "Paiements");
+    let pay = domain_by_name(&repo, "Conception Pneu");
     let overview = repo.domain_overview(pay).unwrap();
     let payment = overview
         .exposed_interfaces
         .iter()
-        .find(|i| i.name == "Payment API")
+        .find(|i| i.name == "Conception Pneu API")
         .unwrap();
     assert_eq!(payment.status, Some(TemporalStatus::Active));
     assert!(payment.next_change.is_some(), "date de début de v2 visible");
@@ -99,11 +99,11 @@ fn scheduled_interface_is_visible_with_its_start_date() {
 fn invalid_window_is_refused_with_br_002() {
     // Scénario « Refuser une période invalide ».
     let repo = repo();
-    let domain = repo.create_domain("Paiements", "").unwrap();
+    let domain = repo.create_domain("Conception Pneu", "").unwrap();
     let interface = repo
         .create_interface(
             domain,
-            "Payment API",
+            "Conception Pneu API",
             "payment-api",
             InterfaceCategory::Application,
         )
@@ -126,8 +126,8 @@ fn invalid_window_is_refused_with_br_002() {
 fn reusing_an_interface_in_a_diagram_creates_no_duplicate() {
     // Scénario « Réutiliser une interface d'un autre domaine ».
     let repo = seeded();
-    let pay = domain_by_name(&repo, "Paiements");
-    let commande = domain_by_name(&repo, "Commande");
+    let pay = domain_by_name(&repo, "Conception Pneu");
+    let commande = domain_by_name(&repo, "Industrialisation");
     let before = repo.stats().interfaces;
 
     let payment = repo
@@ -136,11 +136,15 @@ fn reusing_an_interface_in_a_diagram_creates_no_duplicate() {
             ..Default::default()
         })
         .into_iter()
-        .find(|i| i.name == "Payment API")
+        .find(|i| i.name == "Conception Pneu API")
         .unwrap();
 
     let diagram = repo
-        .create_diagram(commande, "Vue Commande", DiagramNotation::Archimate)
+        .create_diagram(
+            commande,
+            "Vue Industrialisation",
+            DiagramNotation::Archimate,
+        )
         .unwrap();
     repo.add_node(diagram, payment.id, 40.0, 40.0).unwrap();
 
@@ -148,28 +152,28 @@ fn reusing_an_interface_in_a_diagram_creates_no_duplicate() {
     let detail = repo.diagram_detail(diagram).unwrap();
     assert_eq!(detail.diagram.layout.nodes.len(), 1);
     assert_eq!(detail.diagram.layout.nodes[0].object_id, payment.id);
-    // Le domaine responsable affiché reste Paiements.
+    // Le domaine responsable affiché reste Conception Pneu.
     let summary = repo
         .all_objects()
         .into_iter()
         .find(|o| o.id == payment.id)
         .unwrap();
-    assert_eq!(summary.domain_name, "Paiements");
+    assert_eq!(summary.domain_name, "Conception Pneu");
 }
 
 #[test]
 fn cross_notation_relation_must_be_native() {
     let repo = seeded();
-    let ord = domain_by_name(&repo, "Commande");
+    let ord = domain_by_name(&repo, "Industrialisation");
     let bpmn_task = repo
         .elements(&Default::default())
         .into_iter()
-        .find(|e| e.name == "Calculer tarif")
+        .find(|e| e.name == "Calculer gamme")
         .unwrap();
     let archi_service = repo
         .elements(&Default::default())
         .into_iter()
-        .find(|e| e.name == "Pricing Service")
+        .find(|e| e.name == "Simulation Pneu")
         .unwrap();
 
     let error = repo
@@ -191,7 +195,7 @@ fn cross_notation_relation_must_be_native() {
 #[test]
 fn unsupported_metaclass_is_refused() {
     let repo = repo();
-    let domain = repo.create_domain("Paiements", "").unwrap();
+    let domain = repo.create_domain("Conception Pneu", "").unwrap();
     let error = repo
         .create_element(
             domain,
@@ -211,11 +215,11 @@ fn archived_object_is_read_only() {
     let element = repo
         .elements(&Default::default())
         .into_iter()
-        .find(|e| e.name == "Pricing API")
+        .find(|e| e.name == "Simulation API")
         .unwrap();
     repo.archive(element.id).unwrap();
     let error = repo
-        .update_element(element.id, "Pricing API v2", Default::default())
+        .update_element(element.id, "Simulation API v2", Default::default())
         .unwrap_err();
     assert!(error.is("OBJ-007"), "{error}");
 }
@@ -223,7 +227,7 @@ fn archived_object_is_read_only() {
 #[test]
 fn archiving_a_domain_with_active_objects_is_refused() {
     let repo = seeded();
-    let pay = domain_by_name(&repo, "Paiements");
+    let pay = domain_by_name(&repo, "Conception Pneu");
     let error = repo.archive(pay).unwrap_err();
     assert!(error.is("DOM-001"), "{error}");
     assert!(error.message.contains("objet(s) actif(s)"));
@@ -251,16 +255,16 @@ fn ids_and_history_survive_a_reload() {
 fn every_write_is_persisted() {
     let store = Rc::new(MemoryStore::new());
     let repo = Repository::new(store.clone(), NOW_MS, 1);
-    repo.create_domain("Paiements", "").unwrap();
+    repo.create_domain("Conception Pneu", "").unwrap();
     assert_eq!(store.save_count(), 1);
-    assert!(store.snapshot().unwrap().contains("Paiements"));
+    assert!(store.snapshot().unwrap().contains("Conception Pneu"));
 }
 
 #[test]
 fn changeset_cannot_be_applied_without_confirmation() {
     // Scénario « Interdire une modification IA silencieuse ».
     let repo = seeded();
-    let ord = domain_by_name(&repo, "Commande");
+    let ord = domain_by_name(&repo, "Industrialisation");
     let before = repo.stats().elements;
     let changeset = repo.make_changeset(
         "Ajoute la dépendance entre A et B",
@@ -305,9 +309,9 @@ fn search_finds_documentation_and_ignores_accents() {
     // Le mot n'existe pas dans le jeu : aucune réponse inventée.
     assert!(hits.is_empty());
 
-    let hits = repo.search("encaissement", &[]);
+    let hits = repo.search("industrialisation", &[]);
     assert!(!hits.is_empty());
-    let hits = repo.search("ENCAISSEMENT", &[]);
+    let hits = repo.search("INDUSTRIALISATION", &[]);
     assert!(!hits.is_empty(), "la casse ne doit pas compter");
 }
 
@@ -329,7 +333,7 @@ fn dependencies_are_bounded_and_direction_aware() {
     let element = repo
         .elements(&Default::default())
         .into_iter()
-        .find(|e| e.name == "Pricing Service")
+        .find(|e| e.name == "Simulation Pneu")
         .unwrap();
     let out = repo.dependencies(element.id, Direction::Out, 3).unwrap();
     assert!(!out.nodes.is_empty());
@@ -347,7 +351,7 @@ fn documentation_is_versioned() {
     let element = repo
         .elements(&Default::default())
         .into_iter()
-        .find(|e| e.name == "Order Service")
+        .find(|e| e.name == "Ordonnancement Usine")
         .unwrap();
     repo.set_documentation(element.id, "Version 2 de la documentation.")
         .unwrap();
@@ -359,7 +363,7 @@ fn documentation_is_versioned() {
 fn payment_api(repo: &Repository) -> ObjectId {
     repo.interfaces(&Default::default())
         .into_iter()
-        .find(|i| i.name == "Payment API")
+        .find(|i| i.name == "Conception Pneu API")
         .unwrap()
         .id
 }
@@ -369,8 +373,11 @@ fn interface_detail_shows_consumers_and_versions() {
     let repo = seeded();
     let detail = repo.interface_detail(payment_api(&repo)).unwrap();
     assert_eq!(detail.versions.len(), 2);
-    assert_eq!(detail.provider_domain_name, "Paiements");
-    assert!(detail.consumers.iter().any(|c| c.name == "Order Service"));
+    assert_eq!(detail.provider_domain_name, "Conception Pneu");
+    assert!(detail
+        .consumers
+        .iter()
+        .any(|c| c.name == "Ordonnancement Usine"));
 }
 
 #[test]
@@ -405,7 +412,7 @@ fn review_lists_exposed_and_consumed_interfaces() {
 fn failed_persistence_does_not_lose_the_write() {
     let store = Rc::new(archifier_repo::FailingStore);
     let repo = Repository::new(store, NOW_MS, 1);
-    let id: RepoResult<ObjectId> = repo.create_domain("Paiements", "");
+    let id: RepoResult<ObjectId> = repo.create_domain("Conception Pneu", "");
     assert!(id.is_ok(), "l'écriture en mémoire réussit");
     assert!(
         repo.persist_error().is_some(),

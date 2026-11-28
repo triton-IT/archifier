@@ -91,16 +91,22 @@ assets/view-templates/interface-review.json
 
 ## 4. Instanciation
 
-`apply_template(template, domain_id, title, now) -> (Diagram, DiagramLayout)` — pure côté
+`apply_template(template, domain_id, subject_id, title, now) -> (Diagram, DiagramLayout)` — pure côté
 core, écriture côté dépôt par l'UI :
 
-1. crée la vue (`create_diagram`) avec la notation et le domaine choisis ;
+1. crée la vue (`create_diagram_with_subject`) avec la notation, l'espace de rattachement
+   et le **sujet facultatif** (ADR-026) ; l'espace `vues-libres` est fourni par l'UI et
+   n'est jamais demandé à l'utilisateur ;
 2. copie `layers`, `grid`, `zones`, `framing` ;
 3. remplace chaque zone `DOMAIN` sans domaine par `domain_id` (une seule zone) ;
 4. copie les `drafts` en conservant leurs identifiants locaux ;
 5. résout chaque `label_key` par l'i18n au moment du rendu, **pas** à l'instanciation :
    changer la langue ne réécrit pas le layout ;
 6. ne crée **aucun** `ModelElement`, `Relationship` ou `Interface`.
+
+Le domaine d'instanciation est un **espace de vues**, pas une taxonomie : une vue libre
+utilise l'espace interne `vues-libres`, et le sujet (produit, équipe, capacité, value
+stream) reste facultatif. Une vue sans sujet est valide.
 
 Un modèle ne peut pas être instancié deux fois avec le même `domain_id` et le même titre
 sans confirmation : `TPL-004` (avertissement, pas un blocage).

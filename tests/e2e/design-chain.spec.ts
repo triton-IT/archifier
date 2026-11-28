@@ -23,7 +23,7 @@ test("l'accueil ouvre le portefeuille de produits, jamais un inventaire", async 
 });
 
 test("chaîne de conception : déposer, nommer, relier, formaliser, publier", async ({ page }) => {
-  await page.getByRole("button", { name: /Applicatif d'un domaine/ }).click();
+  await page.getByRole("button", { name: /Paysage applicatif/ }).click();
   await page.getByRole("button", { name: "Créer cette vue" }).click();
   await expect(page.getByText(/Enregistré · révision/)).toBeVisible();
 
@@ -33,7 +33,7 @@ test("chaîne de conception : déposer, nommer, relier, formaliser, publier", as
   const name = page.locator(".inspector input").first();
   await name.fill("Pricing");
   await name.press("Enter");
-  // Formaliser : le type et le domaine sont proposés.
+  // Formaliser : le type et l'espace responsable sont proposés.
   await page.getByRole("button", { name: "Formaliser" }).click();
   await expect(page.getByText("VALIDÉ")).toBeVisible();
 

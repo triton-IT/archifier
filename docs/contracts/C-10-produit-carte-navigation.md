@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Réf.** | C-10 |
-| **Version** | 1.2 — 21/11/2026 (catalogue produits, `MAP-020`) |
-| **Statut** | **ACCEPTÉ / IMPLÉMENTÉ (première tranche)** — adossé à ADR-023/024, complété par ADR-025 ; ne modifie aucun contrat gelé |
+| **Version** | 1.4 — 24/11/2026 (business unit, catalogue groupé et gestion) |
+| **Statut** | **ACCEPTÉ / IMPLÉMENTÉ (première tranche)** — adossé à ADR-023/024, complété par ADR-025/027 ; ne modifie aucun contrat gelé |
 | **Propriétaires** | Produit (ontologie), UX (catalogue et carte), Dev Navigation (routes), Dev Core (projection) |
-| **Sources** | ADR-023, ADR-024, ADR-025 ; `functional-specifications.md` § « Cible v0.4 », FR-055..081 ; `docs/ui-spec.md` v2.2 |
+| **Sources** | ADR-023, ADR-024, ADR-025, ADR-027 ; `functional-specifications.md` § « Cible v0.4 », FR-055..083 ; `docs/ui-spec.md` v2.2 |
 | **Dépend de** | C-01 (`ViewCommand`), C-02 (layout), C-03 (`ViewIntent`, conservé), C-06 (routes), C-08 (codes), C-09 (dépôt) |
 | **Compatible** | Oui : ajouts only. Aucun champ de C-01..C-09 n'est retiré ni renommé. |
 
@@ -32,6 +32,7 @@ Il ne fixe pas l'algorithme de placement, le rendu SVG, ni le stockage physique.
 | **Étape de value stream** | `ValueStreamStage` | Étape ordonnée du flux, avec la valeur produite. | Une tâche BPMN. |
 | **Capacité** | `Capability` | Aptitude stable et hiérarchique de l'entreprise. | Une fonction, un processus, une application. |
 | **Portefeuille** | `Portfolio` | Regroupement de produits pour l'investissement ou la navigation. | Un value stream. |
+| **Business unit** | `BusinessUnit` | Regroupement organisationnel facultatif du portefeuille. | Une société juridique, une équipe, un domaine. |
 | **Application** | `Application` | Système logiciel déployé, composé de composants et exposant/consommant des interfaces. | Un produit. |
 | **Composant applicatif** | `ApplicationComponent` | Partie d'une application (module, service, batch, adaptateur). | Une application. |
 | **Interface** | `Interface` | Point d'accès versionné et contractualisé entre un fournisseur et des consommateurs. | Une intégration, une flèche. |
@@ -83,6 +84,7 @@ Product
   lifecycle: LifecycleState
   criticality: Criticality
   parentProductId?: ProductId          // profondeur max 3
+  businessUnitId?: BusinessUnitId      // appartenance organisationnelle, 1
   portfolioIds: PortfolioId[]
   accountableTeamId: TeamId            // exactement 1
   contributingTeamIds: TeamId[]
@@ -113,6 +115,28 @@ Règles :
 | `PRD-006` | Une application utilisée par plus d'un produit est marquée `shared=true` et exposée comme couplage. |
 | `PRD-007` | Un produit plateforme expose au moins une interface à d'autres produits, ou porte l'anomalie `PLATFORM_WITHOUT_INTERFACE`. |
 | `PRD-033` | Un produit a un **value stream principal** (ou un portefeuille de repli) qui détermine son quartier d'accueil à L0. Il n'apparaît qu'une fois sur la carte ; ses contributions aux autres value streams sont des liens de contexte, jamais des duplications. Sans value stream principal, il est placé dans « Non rattaché » et signalé. |
+| `BU-001` | Un produit appartient à **au plus une business unit**. La business unit est un axe d'organisation, pas une taxonomie : elle ne remplace ni le value stream, ni le domaine métier, ni l'équipe accountable. |
+| `BU-002` | Une business unit a un nom unique et peut avoir une business unit parente. Elle ne crée ni équipe ni domaine métier. |
+| `BU-003` | Le catalogue regroupe les produits par business unit lorsqu'il en existe ; les produits sans business unit forment le groupe « Sans business unit ». |
+| `BU-004` | Une business unit ne peut pas être sa propre parente. |
+| `BU-005` | Une fusion de business units exige une source et une cible distinctes. |
+| `BU-006` | Une business unit ne peut pas descendre de l'une de ses descendantes ; une fusion refuse une cible descendante. |
+
+### 4.1.1 `BusinessUnit`
+
+```text
+BusinessUnit
+  id
+  name
+  description?
+  parentId?: BusinessUnitId
+  revision
+```
+
+- Axe **organisationnel** du portefeuille, distinct de la société juridique et du domaine métier.
+- Un produit y est rattaché au plus une fois (`BU-001`).
+- Le catalogue peut grouper par business unit ; la carte L0 conserve les value streams comme quartiers et utilise la business unit comme filtre/lentille dans un premier temps.
+- Le cycle de vie (renommage, déplacement, fusion, suppression) est exposé par `#/business-units`. Une suppression détache les produits et replace les sous-unités ; une fusion déplace produits et sous-unités avant de supprimer la source.
 
 ### 4.2 `Team`
 
@@ -497,9 +521,10 @@ MapEdge
 | **INFRASTRUCTURE** | nœuds, environnements, réseaux, applications déployées, interfaces techniques | criticité, obsolescence | composants métier |
 
 > **Première tranche.** Les quartiers effectivement projetés à L0 sont les value streams,
-> les plateformes partagées et « Non rattaché ». Le quartier **portefeuille** et le quartier
-> **unité d'organisation** restent des cibles : le premier n'est pas encore construit par
-> `project_enterprise`, le second dépend d'`OrganizationUnit` (ADR-024 §5).
+> les plateformes partagées et « Non rattaché ». La **business unit** est un axe
+> d'organisation du catalogue ; elle ne déplace pas encore la géographie L0. Le quartier
+> **portefeuille** reste une cible : il n'est pas encore construit par
+> `project_enterprise`.
 
 ### 6.5 Catalogue produits (`/`, ADR-025)
 
@@ -512,6 +537,7 @@ ProductQuery
   kinds: ProductKind[]
   lifecycles: LifecycleState[]
   criticalities: Criticality[]
+  businessUnitIds: BusinessUnitId[]
   valueStreamIds: ValueStreamId[]
   capabilityIds: CapabilityId[]
   applicationIds: ApplicationId[]
@@ -523,6 +549,7 @@ ProductQuery
 ProductCard
   id, name, kind, lifecycle, criticality, valueProposition
   teamId?, teamName?
+  businessUnitId?, businessUnitName?
   valueStreamId?, valueStreamName?
   capabilityCount, applicationCount
   exposedInterfaceCount, consumedInterfaceCount
@@ -532,6 +559,10 @@ ProductCard
 Règles :
 
 - Les filtres se combinent en **OU dans une facette** et **ET entre facettes**.
+- Le catalogue **groupe par business unit** s'il en existe ; sinon il reste une grille plate
+  avec une invitation à créer une business unit. Les produits sans business unit forment
+  le groupe « Sans business unit ».
+- Un filtre business unit porte sur l'appartenance directe du produit (`BU-001`).
 - Un filtre value stream couvre le VS principal **et** les étapes auxquelles le produit
   contribue.
 - Un filtre capacité/application porte sur les relations réelles du produit.
@@ -733,6 +764,14 @@ Règles :
 | `map_products_are_the_only_nodes_at_l0` | À L0, les nœuds de carte sont des produits ; les quartiers sont le contexte. |
 | `catalog_lists_all_products` | Le catalogue liste tous les produits du référentiel. |
 | `catalog_filters_by_team` / `catalog_filters_by_value_stream` | Les filtres relationnels équipe et value stream fonctionnent. |
+| `catalog_filters_by_business_unit` | Le filtre business unit porte sur l'appartenance directe (`BU-001`). |
+| `catalog_groups_by_business_unit` | Le catalogue groupe par business unit et isole « Sans business unit » (`BU-003`). |
+| `product_has_at_most_one_business_unit` | Un produit a 0..1 business unit (`BU-001`). |
+| `business_unit_names_are_unique` | Le nom d'une business unit est unique (`BU-002`). |
+| `business_unit_can_have_a_parent` | Une unité peut avoir une parente (`BU-002`). |
+| `business_unit_update_renames_moves_and_rejects_cycles` | Une modification refuse l'auto-parenté et les cycles (`BU-004`, `BU-006`). |
+| `business_unit_delete_detaches_products_and_reparents_children` | Une suppression ne perd aucun produit (`BU-001`). |
+| `business_unit_merge_moves_products_and_children` | Une fusion déplace puis supprime la source (`BU-005`, `BU-006`). |
 | `catalog_filters_by_capability` / `catalog_filters_by_application` | Les filtres capacité et application fonctionnent. |
 | `catalog_filter_or_within_facet` / `catalog_filter_and_across_facets` | Combinaison OU/ET des facettes (ADR-025). |
 | `catalog_gap_without_value_stream` | Le filtre de complétude signale un produit sans value stream. |

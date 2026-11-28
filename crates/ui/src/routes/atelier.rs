@@ -1,16 +1,40 @@
 //! `/atelier` — Atelier : dernière vue éditée, sinon écran « Nouvelle vue » (VD-01).
 
 use crate::design::commands;
+use crate::design::SubjectPicker;
 use crate::i18n::t;
 use crate::router::{Route, ViewLink};
-use crate::state::{clear_last_view, input_value, read_last_view, repo, App};
+use crate::state::{clear_last_view, read_last_view, repo, App};
 use archifier_core::{ObjectId, ViewIntent};
 use leptos::prelude::*;
 
+const ONBOARDING_KEY: &str = "archifier:atelier_onboarding_seen";
+
+fn onboarding_seen() -> bool {
+    web_sys::window()
+        .and_then(|window| window.local_storage().ok().flatten())
+        .and_then(|storage| storage.get_item(ONBOARDING_KEY).ok().flatten())
+        .as_deref()
+        == Some("1")
+}
+
+fn remember_onboarding() {
+    if let Some(storage) =
+        web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    {
+        let _ = storage.set_item(ONBOARDING_KEY, "1");
+    }
+}
+
 #[component]
-pub fn Atelier(app: App, initial_intent: Option<ViewIntent>) -> impl IntoView {
+pub fn Atelier(
+    app: App,
+    initial_intent: Option<ViewIntent>,
+    initial_subject: Option<ObjectId>,
+) -> impl IntoView {
+    let force_new = initial_intent.is_some() || initial_subject.is_some();
     let last = read_last_view();
-    let resume = if initial_intent.is_some() {
+    let resume = if force_new {
         None
     } else {
         last.as_ref()
@@ -18,7 +42,7 @@ pub fn Atelier(app: App, initial_intent: Option<ViewIntent>) -> impl IntoView {
             .cloned()
     };
 
-    if last.is_some() && resume.is_none() {
+    if last.is_some() && resume.is_none() && !force_new {
         clear_last_view();
     }
 
@@ -45,44 +69,39 @@ pub fn Atelier(app: App, initial_intent: Option<ViewIntent>) -> impl IntoView {
         }
     });
 
-    let domains = RwSignal::new(repo().domains());
-    let initial_domain = domains.get_untracked().first().map(|d| d.id);
-    let domain_signal = RwSignal::new(initial_domain);
     let intent = RwSignal::new(initial_intent.unwrap_or(ViewIntent::ApplicationLandscape));
-    let (new_domain_name, set_new_domain_name) = signal(String::new());
+    let subject_value = RwSignal::new(initial_subject);
+    let subjects = commands::subject_options(initial_subject);
 
-    let create_domain = move |_| {
-        let name = new_domain_name.get();
-        if name.trim().is_empty() {
-            app.notify(t("atelier.domain_name_required"));
-            return;
-        }
-        if app.run(repo().create_domain(&name, "")).is_some() {
-            let next = repo().domains();
-            domain_signal.set(next.first().map(|d| d.id));
-            domains.set(next);
-            set_new_domain_name.set(String::new());
-            app.notify(t("atelier.domain_created"));
-        }
-    };
-
-    let create = move |_| {
-        let Some(domain_id) = domain_signal.get_untracked() else {
-            return;
-        };
-        match commands::create_view(intent.get_untracked(), domain_id) {
-            Ok(id) => app.navigate(Route::ViewEditor {
-                id,
-                link: ViewLink::default(),
-            }),
+    let create =
+        move |_| match commands::create_view(intent.get_untracked(), subject_value.get_untracked())
+        {
+            Ok(id) => {
+                remember_onboarding();
+                app.navigate(Route::ViewEditor {
+                    id,
+                    link: ViewLink::default(),
+                })
+            }
             Err(error) => app.fail(&error),
-        }
+        };
+
+    let live_title = move || {
+        format!(
+            "{} — {}",
+            crate::templates::title(intent.get()),
+            commands::subject_label(subject_value.get())
+        )
     };
 
     let resume_href = resume
         .as_ref()
         .map(|entry| format!("#/design/{}", entry.view_id));
-    let show_onboarding = RwSignal::new(resume.is_none());
+    let show_onboarding = RwSignal::new(resume.is_none() && !force_new && !onboarding_seen());
+    let dismiss_onboarding = move |_| {
+        show_onboarding.set(false);
+        remember_onboarding();
+    };
     let resume_title = resume
         .as_ref()
         .and_then(|entry| repo().diagram_detail(entry.view_id))
@@ -118,7 +137,7 @@ pub fn Atelier(app: App, initial_intent: Option<ViewIntent>) -> impl IntoView {
                             <li>{t("onboarding.step4")}</li>
                         </ol>
                     </div>
-                    <button class="btn ghost small" on:click=move |_| show_onboarding.set(false)>
+                    <button class="btn ghost small" on:click=dismiss_onboarding>
                         {t("onboarding.skip")}
                     </button>
                 </section>
@@ -146,64 +165,39 @@ pub fn Atelier(app: App, initial_intent: Option<ViewIntent>) -> impl IntoView {
                 <section class="intent-preview" aria-label=t("atelier.preview")>
                     {move || {
                         let selected = intent.get();
-                        let domain = domain_signal.get().unwrap_or_else(|| ObjectId::from_parts(0, 0));
-                        preview(selected, domain)
+                        preview(selected, ObjectId::from_parts(0, 0))
                     }}
-                    <div class="intent-footer">
-                        <p>{move || t(&intent.get().label_key().replace(".label", ".empty"))}</p>
-                        <div class="intent-actions">
-                            {move || if domains.get().is_empty() {
-                                view! {
-                                    <>
-                                        <label class="field inline">
-                                            <span>{t("atelier.first_domain")}</span>
-                                            <input
-                                                type="text"
-                                                placeholder=t("atelier.first_domain_placeholder")
-                                                prop:value=move || new_domain_name.get()
-                                                on:input=move |ev| set_new_domain_name.set(input_value(&ev))
-                                            />
-                                        </label>
-                                        <button class="btn primary" on:click=create_domain>
-                                            {t("atelier.create_domain")}
-                                        </button>
-                                    </>
-                                }.into_any()
-                            } else {
-                                view! {
-                                    <>
-                                        <label class="field inline">
-                                            <span>{t("atelier.choose_domain")}</span>
-                                            <select
-                                                on:change=move |ev| {
-                                                    domain_signal.set(crate::state::parse_object_id(&input_value(&ev)));
-                                                }
-                                            >
-                                                {move || domains.get().into_iter().map(|domain| view! {
-                                                    <option value=domain.id.to_string() selected=domain_signal.get() == Some(domain.id)>
-                                                        {domain.name.clone()}
-                                                    </option>
-                                                }).collect_view()}
-                                            </select>
-                                        </label>
-                                        <button class="btn primary" on:click=create>
-                                            {t("atelier.create")}
-                                        </button>
-                                    </>
-                                }.into_any()
-                            }}
-                        </div>
-                        {move || domains.get().is_empty().then(|| view! {
-                            <p class="callout warn">{t("atelier.no_domain")}</p>
-                        })}
-                    </div>
+                    <p class="intent-empty">
+                        {move || t(&intent.get().label_key().replace(".label", ".empty"))}
+                    </p>
                 </section>
             </div>
 
             <footer class="atelier-foot">
                 <a class="btn ghost" href="#/control/exports">{t("atelier.import")}</a>
-                <span class="muted small">{t("atelier.resume_hint")}</span>
+                <button class="btn ghost small" on:click=move |_| show_onboarding.set(true)>
+                    {t("onboarding.show")}
+                </button>
+                <span class="muted small">{t("atelier.subject_hint")}</span>
             </footer>
+
+            <section class="atelier-create-bar" aria-label=t("atelier.create_bar")>
+                <div class="atelier-create-preview">
+                    <span class="small caps">{t("atelier.create_preview")}</span>
+                    <strong>{live_title}</strong>
+                </div>
+                <div class="field inline">
+                    <span>{t("atelier.subject")}</span>
+                    <SubjectPicker
+                        value=subject_value
+                        choices=subjects
+                        aria_label=t("atelier.subject")
+                    />
+                </div>
+                <button class="btn primary" on:click=create>
+                    {t("atelier.create")}
+                </button>
+            </section>
         </main>
     }
 }

@@ -262,10 +262,10 @@ mod tests {
     #[test]
     fn review_comparison_shows_filter_and_window_diff() {
         let repo = seeded();
-        let pay = domain_id(&repo, "Paiements");
-        let ord = domain_id(&repo, "Commande");
-        let from = review_in(&repo, pay, "Paiements — départ");
-        let to = review_in(&repo, ord, "Commande — arrivée");
+        let pay = domain_id(&repo, "Conception Pneu");
+        let ord = domain_id(&repo, "Industrialisation");
+        let from = review_in(&repo, pay, "Conception Pneu — départ");
+        let to = review_in(&repo, ord, "Industrialisation — arrivée");
 
         let start = datetime!(2026-10-01 0:00 UTC);
         let end = datetime!(2026-12-31 0:00 UTC);
@@ -292,12 +292,12 @@ mod tests {
 
         assert_eq!(
             names(&comparison.exposed_removed),
-            vec!["Payment API", "Refund API"]
+            vec!["Conception Pneu API", "Prototypage API"]
         );
         assert!(comparison.exposed_added.is_empty());
         assert_eq!(
             names(&comparison.consumed_added),
-            vec!["Payment API", "Refund API"]
+            vec!["Conception Pneu API", "Prototypage API"]
         );
         assert!(comparison.consumed_removed.is_empty());
     }
@@ -305,11 +305,11 @@ mod tests {
     #[test]
     fn review_comparison_lists_anomalies() {
         let repo = seeded();
-        let pay = domain_id(&repo, "Paiements");
-        let ord = domain_id(&repo, "Commande");
-        let from = review_in(&repo, pay, "Paiements");
-        let to = review_in(&repo, ord, "Commande");
-        let refund = interface_id(&repo, "Refund API");
+        let pay = domain_id(&repo, "Conception Pneu");
+        let ord = domain_id(&repo, "Industrialisation");
+        let from = review_in(&repo, pay, "Conception Pneu");
+        let to = review_in(&repo, ord, "Industrialisation");
+        let refund = interface_id(&repo, "Prototypage API");
 
         let comparison = repo.compare_reviews(from, to).expect("comparaison");
         assert_eq!(comparison.anomalies_added.len(), 1);
@@ -332,7 +332,7 @@ mod tests {
     #[test]
     fn review_comparison_rejects_unknown_review() {
         let repo = seeded();
-        let pay = domain_id(&repo, "Paiements");
+        let pay = domain_id(&repo, "Conception Pneu");
         let known = review_in(&repo, pay, "Connue");
         let unknown = ObjectId::from_parts(1, 9);
 
@@ -350,8 +350,8 @@ mod tests {
     #[test]
     fn same_review_is_empty_and_reverse_is_allowed() {
         let repo = seeded();
-        let pay = domain_id(&repo, "Paiements");
-        let ord = domain_id(&repo, "Commande");
+        let pay = domain_id(&repo, "Conception Pneu");
+        let ord = domain_id(&repo, "Industrialisation");
         let first = review_in(&repo, pay, "Première");
         let second = review_in(&repo, ord, "Seconde");
 
@@ -402,8 +402,8 @@ mod tests {
     #[test]
     fn comparison_rows_are_sorted_by_name() {
         let repo = seeded();
-        let pay = domain_id(&repo, "Paiements");
-        let ord = domain_id(&repo, "Commande");
+        let pay = domain_id(&repo, "Conception Pneu");
+        let ord = domain_id(&repo, "Industrialisation");
         let from = review_in(&repo, pay, "Départ");
         let to = review_in(&repo, ord, "Arrivée");
         let comparison = repo.compare_reviews(from, to).expect("comparaison");

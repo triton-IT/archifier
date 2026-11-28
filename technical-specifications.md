@@ -1809,7 +1809,7 @@ Contraintes DOIVENT :
 ### 15.4 Écrans clés, comportement attendu
 
 **Portefeuille — accueil (`/`)**
-- Applique `ProductQuery::home()` : catalogue de cartes produit, sans carte ni inventaire (ADR-025).
+- Applique `ProductQuery::home()` : catalogue de cartes produit, sans carte ni inventaire (ADR-025). Le catalogue **groupe par business unit** lorsqu’il en existe ; sinon il reste une grille plate avec une invitation à en créer une (ADR-027).
 - Filtres : recherche, équipe, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude. OU dans une facette, ET entre facettes ; état dans l’URL (`#/?team=…&lifecycle=…`).
 - Chaque carte montre équipe accountable, value stream, compteurs de capacités/applications/interfaces, signaux et manques ; actions « Ouvrir la fiche » et « Voir sur la carte ».
 - Le premier lancement propose d’abord un **produit**, puis son **équipe responsable**, puis un value stream facultatif. Aucune intention, aucun domaine, aucun formulaire modal.
@@ -1821,6 +1821,9 @@ Contraintes DOIVENT :
 **Atelier — accueil (`/atelier`)**
 - Ouvre la dernière vue éditée, sinon un écran « Nouvelle vue » qui n’est pas une page blanche : sept intentions de vue (contexte, applicatif, processus, déploiement, capacité, migration, revue d’interface), chacune avec une vignette et un exemple.
 - Propose aussi « Reprendre une vue », « Importer (OpenAPI, snapshot) » et « Explorer la démonstration ». Aucune carte de domaine n’est l’action principale.
+- La création ne demande **aucun périmètre** : un sélecteur de **sujet facultatif** (produit, capacité ou value stream) et l’option « Aucun — vue libre » suffisent (ADR-026). L’espace interne `vues-libres` est créé à la demande et filtré de la Bibliothèque.
+- Une **barre de création collante** affiche le titre vivant de la vue à créer, une **combobox recherchable** de sujet (groupée par type) et « Créer cette vue » ; le guide de première vue n’apparaît qu’au premier lancement.
+- Les fiches produit, capacité et value stream listent leurs vues authored et proposent `#/design/new?subject=<id>`.
 - Le premier lancement de l’Atelier déclenche une vue guidée : une forme déposée, une relation tirée, une formalisation, un partage. Objectif : première valeur en moins de trois minutes (FR-054).
 
 **Atelier — posture conception (`/design/:id`)**
@@ -2021,7 +2024,7 @@ Correspondance obligatoire :
 
 Elles sont jouées par un test E2E unique `e2e/acceptance-chains.spec.ts`, en cinq `test()` séquentiels partageant une base réinitialisée :
 
-1. **Conception** — l’Atelier s’ouvre sur une nouvelle vue « Applicatif d’un domaine » ; trois composants sont déposés et reliés ; une frontière reçoit deux ports et deux interfaces ; les croquis sont formalisés ; `DSG-002` puis `DSG-001` sont provoqués ; le curseur temporel lit la migration ; la vue est publiée et son lien restitue le cadrage. Aucun écran d’inventaire n’est ouvert.
+1. **Conception** — l’Atelier s’ouvre sur une nouvelle vue « Paysage applicatif » ; trois composants sont déposés et reliés ; une frontière reçoit deux ports et deux interfaces ; les croquis sont formalisés ; `DSG-002` puis `DSG-001` sont provoqués ; le curseur temporel lit la migration ; la vue est publiée et son lien restitue le cadrage. Aucun écran d’inventaire n’est ouvert.
 2. **Domaine et interface** — Paiements publie v1 (1 janv.–30 sept.) puis v2 (à partir du 1 juil.) ; Commande réutilise par ID et déclare la consommation ; la revue montre v1, v2, consommateurs et la fenêtre de migration.
 3. **Multi-notation** — un `BusinessProcess` ArchiMate raffiné par un `Process` BPMN ; une `ServiceTask` liée à un `ApplicationService` ; réalisé par un `Component` UML et une interface HTTP ; navigation bidirectionnelle, objets jamais fusionnés.
 4. **Documentaire** — une Story traverse trois diagrammes, cite deux interfaces, exporte un bundle Markdown dont **tous** les liens relatifs résolvent (test de validité des liens sur le ZIP extrait).
@@ -2282,6 +2285,7 @@ DOIVENT être respectées par tout agent travaillant sur un lot :
 | ADR-023 | Produit, carte et zoom | La Carte de l’entreprise est une surface de navigation (`/map`) ; depuis ADR-025, l’accueil est le portefeuille de produits. Produit/équipe/value stream/capacité sont des objets de premier rang ; cinq niveaux de zoom et lentilles ; ArchiMate socle, BPMN/UML contextuels |
 | ADR-024 | Produit pivot, pas centre | Le produit est le pivot de navigation et de responsabilité, pas la clé primaire du référentiel ; capacités, applications, interfaces et données gardent une lecture autonome ; la société/groupe reste une dimension à modéliser |
 | ADR-025 | Accueil portefeuille | L’accueil est le portefeuille de produits filtrable (`ProductQuery::home()`) ; la carte reste `/map` (`MapQuery::map_default()`) |
+| ADR-027 | Business unit | Axe d’organisation facultatif du portefeuille : `BusinessUnit`, `Product.businessUnitId` (0..1), filtre `bu` et regroupement du catalogue. La carte L0 conserve les value streams comme quartiers. |
 
 ---
 

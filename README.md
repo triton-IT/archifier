@@ -25,7 +25,8 @@ classification et regroupement.
 
 La cible v0.4 renverse le parcours (ADR-023) :
 
-1. `/` ouvre le **portefeuille de produits** filtrable (ADR-025) ; la carte est sur `#/map` ;
+1. `/` ouvre le **portefeuille de produits** filtrable (ADR-025), groupé par **business
+   unit** lorsqu'il en existe (ADR-027) ; la carte est sur `#/map` ;
 2. on zoome sur un **value stream**, un **produit**, une **application**, puis une
    **infrastructure** ;
 3. les **interfaces** sont visibles à chaque niveau, avec fournisseur, consommateurs,
@@ -87,6 +88,10 @@ L0  Entreprise        quartiers = value streams / portefeuilles
   pas le centre du référentiel.
 - `docs/adr/ADR-025-accueil-portefeuille-produits.md` — l'accueil est le portefeuille de
   produits filtrable ; la carte reste `#/map`.
+- `docs/adr/ADR-026-sujet-de-vue.md` — la vue porte un **sujet facultatif**, jamais un
+  périmètre obligatoire ; « Vue libre » est un état normal.
+- `docs/adr/ADR-027-business-unit.md` — la **business unit** est un axe d'organisation
+  facultatif du portefeuille ; le catalogue groupe par business unit.
 - `functional-specifications.md` § « Cible v0.4 — Le produit, la carte et le zoom » —
   ontologie, règles `PRD-*`, portefeuille, carte, lentilles, pages, interfaces, migration,
   FR-055..082, scénarios d'acceptation, trajectoire.
@@ -131,7 +136,8 @@ reste la surface d'édition des vues authored.
   capacité, nœud ;
 - pages d'objet : produit, équipe, value stream, étape, capacité, application,
   composant, interface, infrastructure, domaine métier ;
-- bouton « Charger un exemple » pour un référentiel de démonstration (assurance),
+- bouton « Charger un exemple » pour un référentiel de démonstration (recherche,
+  développement et industrialisation d'un manufacturier de pneumatiques),
   jamais chargé automatiquement et jamais destructif.
 
 Preuves : `cargo test -p archifier-core map::`,
@@ -141,6 +147,11 @@ Décisions et écarts : `docs/v0.4/decision-log.md`,
 
 ### L'Atelier (`#/atelier`, `#/design/:id`)
 
+- **Création sans périmètre** : sept intentions, un **sujet facultatif** (produit, capacité
+  ou value stream) et « Vue libre », dans une barre de création collante. Le sujet est
+  modifiable dans l'en-tête de la vue ; les fiches produit, capacité et value stream listent
+  leurs vues authored. L'espace interne `vues-libres` est créé à la demande ; aucun
+  formulaire de domaine ne précède la première vue (ADR-026).
 - Bus de commandes (`ViewCommand`) validé par `archifier-core` avant projection : pose de
   croquis, objet existant, renommage, formalisation, connexion, reconnexion, déplacement,
   redimensionnement, zone, cadrage, curseur temporel, publication, suppression de
@@ -166,8 +177,8 @@ Décisions et écarts : `docs/v0.4/decision-log.md`,
 
 ### Espaces secondaires
 
-- **Bibliothèque** (`#/library`) : couvertures de vues, filtres, recherche, synthèse de
-  domaine.
+- **Bibliothèque** (`#/library`) : couvertures de vues, filtres, recherche, synthèse
+  d'espace de vues.
 - **Contrôle** (`#/control`) : anomalies cliquables, inventaire assumé, couverture des
   métamodèles, exports.
 - **Fiches** : élément, relation, interface, version, Story, Revue — atteintes depuis une

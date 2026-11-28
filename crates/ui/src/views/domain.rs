@@ -241,7 +241,7 @@ pub fn DomainView(app: App, id: ObjectId) -> impl IntoView {
                                             <input
                                                 prop:value=move || if_name.get()
                                                 on:input=move |ev| set_if_name.set(input_value(&ev))
-                                                placeholder="Payment API"
+                                                placeholder="Formulation API"
                                             />
                                         </label>
                                         <label class="field">

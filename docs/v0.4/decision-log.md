@@ -70,7 +70,8 @@ PRD-007 (il doit exposer une interface).
 ### D-007 — L'exemple est un choix explicite, jamais un seed silencieux
 
 Le premier lancement reste vide. Un bouton « Charger un exemple » crée un référentiel
-lisible (assurance) et ne s'exécute que si la carte est vide : aucune donnée utilisateur
+lisible (recherche, développement et industrialisation d'un manufacturier de
+pneumatiques) et ne s'exécute que si la carte est vide : aucune donnée utilisateur
 n'est écrasée.
 
 ### D-008 — Création inline non modale
@@ -89,6 +90,24 @@ pas sur une capture. Le détail est dans `docs/v0.4/implementation-report.md`.
 `/` rend le catalogue produits filtrable (`ProductQuery::home()`) ; `/map` rend la carte
 (`MapQuery::map_default()`). Le value stream reste un quartier de carte et une facette de
 filtre, pas le sommaire du portefeuille. Décision : ADR-025.
+
+### D-011 — La vue a un sujet facultatif, pas un périmètre obligatoire
+
+`/atelier` crée directement une vue. `Diagram.subject_id` référence un produit, une capacité
+ou un value stream ; `None` est une **vue libre**. Le sujet est modifiable dans l'en-tête de
+la vue et les fiches objet listent leurs vues authored. L'ancien domaine d'atelier devient
+l'espace interne `vues-libres`, créé à la demande et filtré de la Bibliothèque.
+Décision : ADR-026. Preuve : `view_subject_acceptance`,
+`atelier_does_not_require_a_perimeter`, `object_pages_list_authored_views`.
+
+### D-012 — La business unit est un axe d'organisation du portefeuille
+
+`BusinessUnit` est un objet natif facultatif ; `Product.businessUnitId` est 0..1. Le
+catalogue d'accueil groupe les produits par business unit dès qu'il en existe, avec un
+groupe « Sans business unit ». Le filtre `bu` est sérialisé dans l'URL. La carte L0 conserve
+les value streams comme quartiers ; la business unit ne déplace pas la géographie.
+Décision : ADR-027. Preuve : `catalog_filters_by_business_unit`,
+`catalog_groups_by_business_unit`, `product_has_at_most_one_business_unit`.
 
 ## Questions ouvertes (non bloquantes)
 

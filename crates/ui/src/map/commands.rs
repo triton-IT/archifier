@@ -100,7 +100,7 @@ pub fn create_at(app: App, kind: CreateKind, query: &MapQuery, x: f64, y: f64) -
             provider_team_id: team,
             ..Default::default()
         }),
-        CreateKind::ValueStream | CreateKind::Interface => {
+        CreateKind::ValueStream | CreateKind::BusinessUnit | CreateKind::Interface => {
             app.notify("Ce type se crée depuis le panneau Créer.");
             return None;
         }

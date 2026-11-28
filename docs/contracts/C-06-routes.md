@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Réf.** | C-06 |
-| **Version** | 1.0 — figé G0, 18/11/2026 |
+| **Version** | 1.3 — 24/11/2026 (ADR-027 : page `#/business-units`) |
 | **Propriétaire** | Dev « Navigation & espaces » — `crates/ui/src/router.rs` |
-| **Sources** | §15.2, §15.4 ; FR-040, FR-048, FR-051 ; VD-01, VD-13, VD-18, VD-19 ; ADR-012 |
+| **Sources** | §15.2, §15.4 ; FR-040, FR-048, FR-051 ; VD-01, VD-13, VD-18, VD-19 ; ADR-012, ADR-026, ADR-027 |
 | **Dépend de** | C-03 (`ViewIntent`), C-02 (`ViewFraming`) |
 
-> **Avenant ADR-023 (18/11/2026), ADR-024 et ADR-025 (21/11/2026).** Le chemin `/` décrit ci-dessous comme « Atelier » devient le **portefeuille de produits** (`ProductQuery::home()`, ADR-025). La carte est servie par `/map` avec `MapQuery::map_default()` (scope et niveau Entreprise, lentille primaire `PRODUCT`). L'Atelier reste accessible par `/atelier`, `/design/:id` et `/view/diagrams/:id`. Les routes de la carte (`/map`, `/products/:id`, `/teams/:id`, `/value-streams/:id`, `/capabilities/:id`, `/applications/:id`, `/infrastructure/:id`, `/business-domains/:id`, `/portfolios/:id`) et leurs paramètres sont fixés par **C-10**. Les alias de domaine restent résolvables. Aucune route existante n'est supprimée.
+> **Avenant ADR-023 (18/11/2026), ADR-024, ADR-025 et ADR-027 (23/11/2026).** Le chemin `/` décrit ci-dessous comme « Atelier » devient le **portefeuille de produits** (`ProductQuery::home()`, ADR-025). La carte est servie par `/map` avec `MapQuery::map_default()` (scope et niveau Entreprise, lentille primaire `PRODUCT`). L'Atelier reste accessible par `/atelier`, `/design/:id` et `/view/diagrams/:id`. Les routes de la carte (`/map`, `/products/:id`, `/teams/:id`, `/value-streams/:id`, `/capabilities/:id`, `/applications/:id`, `/infrastructure/:id`, `/business-domains/:id`, `/portfolios/:id`) et leurs paramètres sont fixés par **C-10**. La page `/business-units` gère l'axe organisationnel du portefeuille et accepte `?focus=<id>` pour ouvrir une unité. Les alias de domaine restent résolvables. Aucune route existante n'est supprimée.
 
 ## 1. Décision de transport : routage par fragment (inchangé)
 
@@ -34,9 +34,10 @@ Conséquences :
 |---|---|---|---|---|
 | `/` | `#/` | **Portefeuille de produits**, filtrable (`ProductQuery::home()`) | lecture | C-10, ADR-025 |
 | `/products` | `#/products` | Alias du portefeuille de produits | lecture | C-10, ADR-025 |
+| `/business-units?focus=` | `#/business-units?focus=<id>` | **Gestion des business units** : création, hiérarchie, fusion, suppression, rattachement | lecture/écriture | ADR-027, C-09 |
 | `/map` | `#/map` | **Carte de l'entreprise** (`MapQuery::map_default()`) | lecture | C-10, ADR-023/024 |
 | `/atelier` | `#/atelier` | Atelier : dernière vue éditée, sinon « Nouvelle vue » | conception | `localStorage: archifier:last_view` |
-| `/design/new?intent=` | `#/design/new?intent=APPLICATION_LANDSCAPE` | Création depuis une intention (ou les 7 si absente) | conception | C-03, C-05 |
+| `/design/new?intent=&subject=` | `#/design/new?subject=<id>` | Création depuis une intention et/ou un sujet (produit, capacité, value stream) | conception | C-03, C-05, ADR-026 |
 | `/design/:id` | `#/design/:id` | Atelier, édition | **conception** | C-01, C-02 |
 | `/view/diagrams/:id` | `#/view/diagrams/:id` | Atelier, lecture partagée | **lecture** | C-01, C-02 |
 | `/model/diagrams/:id` | `#/model/diagrams/:id` | **alias** de `/design/:id` | conception | §15.2 |
@@ -70,7 +71,10 @@ déplace sur `#/map`. L'Atelier se déplace sur `#/atelier` et conserve `#/desig
 ```rust
 pub enum Route {
     Atelier,
-    ViewNew { intent: Option<ViewIntent> },
+    ViewNew {
+        intent: Option<ViewIntent>,
+        subject: Option<ObjectId>,
+    },
     ViewEditor { id: ObjectId, link: Option<ViewLink> },
     ViewReader { id: ObjectId, link: Option<ViewLink> },
     Library { tab: LibraryTab, query: LibraryQuery },
@@ -183,7 +187,7 @@ déterministes (test `share_link_is_reproducible`).
 | Test | Prouve |
 |---|---|
 | `home_opens_product_catalog` | ADR-025 : `/` ouvre le portefeuille de produits, pas l'Atelier ni un inventaire |
-| `home_deep_link_restores_product_filters` | ADR-025 : `#/?team=…&lifecycle=…&sort=…` restaure les filtres |
+| `home_deep_link_restores_product_filters` | ADR-025 : `#/?team=…&bu=…&lifecycle=…&sort=…` restaure les filtres |
 | `map_opens_enterprise_map` | ADR-023/025 : `/map` ouvre la carte en lecture Produits |
 | `design_route_parses` / `design_new_route_parses` | VD-01 |
 | `model_diagrams_alias_maps_to_design` | VD-01 |

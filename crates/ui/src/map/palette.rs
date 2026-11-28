@@ -8,6 +8,7 @@ use crate::map::create::CreateKind;
 use crate::map::viewport::{MapSelection, MapViewport};
 use crate::state::{input_value, repo, App};
 use archifier_core::map::*;
+use archifier_core::ObjectId;
 use leptos::html::Input;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -18,7 +19,11 @@ const CARD_H: f64 = 64.0;
 fn quick_create_kinds(level: MapLevel) -> Vec<CreateKind> {
     match level {
         MapLevel::Enterprise | MapLevel::Portfolio => {
-            vec![CreateKind::Product, CreateKind::Team]
+            vec![
+                CreateKind::Product,
+                CreateKind::Team,
+                CreateKind::BusinessUnit,
+            ]
         }
         MapLevel::Product => vec![CreateKind::Application, CreateKind::Team],
         MapLevel::Application => vec![CreateKind::Team],
@@ -34,6 +39,7 @@ fn creation_title(kind: CreateKind) -> &'static str {
         CreateKind::Capability => "Créer une capacité",
         CreateKind::Node => "Créer un nœud",
         CreateKind::ValueStream => "Créer un value stream",
+        CreateKind::BusinessUnit => "Créer une business unit",
         CreateKind::Interface => "Créer une interface",
     }
 }
@@ -46,19 +52,32 @@ fn creation_detail(kind: CreateKind) -> &'static str {
         CreateKind::Capability => "Ce que l'entreprise sait faire.",
         CreateKind::Node => "Où cela tourne.",
         CreateKind::ValueStream => "Un parcours de bout en bout.",
+        CreateKind::BusinessUnit => "Un regroupement organisationnel du portefeuille.",
         CreateKind::Interface => "Passez par « Relier » sur deux cartes.",
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn create_from_palette(
     app: App,
     query: &MapQuery,
     viewport: RwSignal<MapViewport>,
     selected: RwSignal<Option<MapSelection>>,
     focus_title: RwSignal<bool>,
+    open: RwSignal<bool>,
+    create_kind: RwSignal<CreateKind>,
+    business_unit: RwSignal<Option<ObjectId>>,
     kind: CreateKind,
 ) {
     app.map_palette.set(false);
+    // Les business units ne sont pas posées sur la carte : le panneau Créer
+    // porte le formulaire (nom, description, parente).
+    if kind == CreateKind::BusinessUnit {
+        create_kind.set(CreateKind::BusinessUnit);
+        business_unit.set(None);
+        open.set(true);
+        return;
+    }
     let viewport = viewport.get_untracked();
     let x = viewport.x + viewport.w / 2.0 - CARD_W / 2.0;
     let y = viewport.y + viewport.h / 2.0 - CARD_H / 2.0;
@@ -106,6 +125,9 @@ pub fn MapPalette(
     viewport: RwSignal<MapViewport>,
     selected: RwSignal<Option<MapSelection>>,
     focus_title: RwSignal<bool>,
+    open: RwSignal<bool>,
+    create_kind: RwSignal<CreateKind>,
+    business_unit: RwSignal<Option<ObjectId>>,
 ) -> impl IntoView {
     let text = RwSignal::new(String::new());
     let input_ref: NodeRef<Input> = NodeRef::new();
@@ -193,7 +215,17 @@ pub fn MapPalette(
                                     class="map-palette-item"
                                     type="button"
                                     on:click=move |_| {
-                                        create_from_palette(app, &q, viewport, selected, focus_title, kind)
+                                        create_from_palette(
+                                            app,
+                                            &q,
+                                            viewport,
+                                            selected,
+                                            focus_title,
+                                            open,
+                                            create_kind,
+                                            business_unit,
+                                            kind,
+                                        )
                                     }
                                 >
                                     <span class="map-palette-icon" aria-hidden="true">"＋"</span>

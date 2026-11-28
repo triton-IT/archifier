@@ -186,10 +186,10 @@ mod tests {
             .iter()
             .find(|diagnostic| diagnostic.link.status == LinkStatus::Broken)
             .expect("lien cassé du jeu de démonstration attendu");
-        assert_eq!(broken.source.name, "Payment API");
+        assert_eq!(broken.source.name, "Conception Pneu API");
         let owner = broken.owner.as_ref().expect("domaine propriétaire");
         assert_eq!(owner.object_type, ObjectType::Domain);
-        assert_eq!(owner.name, "Paiements");
+        assert_eq!(owner.name, "Conception Pneu");
         assert!(broken.target.is_none());
         assert!(!broken.context.is_empty(), "contexte documentaire attendu");
         assert!(
@@ -203,7 +203,7 @@ mod tests {
     #[test]
     fn broken_link_diagnostic_includes_archived() {
         let repo = seeded();
-        let pricing = id_by_name(&repo, "Pricing Service");
+        let pricing = id_by_name(&repo, "Simulation Pneu");
         repo.archive(pricing).expect("archivage");
         let diagnostics = repo.broken_links();
         let archived = diagnostics
@@ -215,7 +215,7 @@ mod tests {
             Some(pricing)
         );
         assert!(
-            archived.context.contains("Pricing Service"),
+            archived.context.contains("Simulation Pneu"),
             "{}",
             archived.context
         );

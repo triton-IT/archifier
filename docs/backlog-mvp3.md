@@ -12,7 +12,9 @@
 > **Statut historique.** Ce backlog décrit le MVP3 livré sous ADR-022. Depuis ADR-023/024/025,
 > `/` est le **portefeuille de produits**, `/map` est la Carte de l'entreprise, et l'Atelier
 > n'est plus l'accueil (`/atelier`, `/design/:id`). Les lignes VD-01 et VD-17 décrivent
-> l'état MVP3, pas la cible courante.
+> l'état MVP3, pas la cible courante. **ADR-026** supprime en outre le périmètre obligatoire :
+> une vue porte un sujet facultatif, ou reste une vue libre. **ADR-027** ajoute la business
+> unit comme axe d'organisation du portefeuille et regroupe l'accueil par business unit.
 
 ## Comment ce backlog est utilisé
 

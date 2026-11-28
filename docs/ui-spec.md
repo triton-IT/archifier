@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Document** | Grammaire visuelle, navigation, lentilles et pages produit/équipe/value stream/application/infrastructure |
-| **Version** | 2.2 — 21 novembre 2026 (accueil portefeuille de produits) |
-| **Statut** | **v2.2 — cible produit ; remplace le point d'entrée d'ADR-022 par ADR-023/024/025** |
-| **Sources** | `functional-specifications.md` § « Cible v0.4 », FR-040..081, NFR-021..036 ; `docs/contracts/C-10-produit-carte-navigation.md` ; ADR-023, ADR-024, ADR-025 ; ADR-022 (Atelier) ; `docs/contracts/*` |
+| **Version** | 2.4 — 23 novembre 2026 (gestion complète des business units) |
+| **Statut** | **v2.3 — cible produit ; remplace le point d'entrée d'ADR-022 par ADR-023/024/025/027** |
+| **Sources** | `functional-specifications.md` § « Cible v0.4 », FR-040..083, NFR-021..036 ; `docs/contracts/C-10-produit-carte-navigation.md` ; ADR-023, ADR-024, ADR-025, ADR-027 ; ADR-022 (Atelier) ; `docs/contracts/*` |
 | **Opposable en revue** | Oui. Une violation est un motif de NO-GO (voir §16). |
 
 Ce document décrit **trois surfaces complémentaires** : le **portefeuille de produits**,
@@ -218,7 +218,7 @@ dimension. Les lentilles se **superposent**.
 | **Valeur** | Quel parcours, quelles étapes, quels produits ? | quartiers = value streams, bandes = étapes | L0, L1, L2 |
 | **Capacité** | Quelles capacités, couvertes par quoi ? | chaleur de couverture/maturité | L0, L1, L2 |
 | **Produit** | Quel portefeuille, quel cycle de vie ? | couleur = lifecycle/criticality | L0, L1, L2 |
-| **Organisation** | Qui possède quoi, où sont les dépendances ? | couleur = équipe, frontières d'équipe | L0, L1, L2 |
+| **Organisation** | Qui possède quoi, où sont les dépendances ? | couleur = équipe / business unit, frontières | L0, L1, L2 |
 | **Applicatif** | Quelles applications, quels composants ? | couleur = type/âge | L1, L2, L3 |
 | **Interface** | Qui expose/consomme quoi, quelles versions ? | ports + routes | Tous |
 | **Technologie** | Quelles plateformes, quelle obsolescence ? | couleur = type/âge/environnement | L2, L3, L4 |
@@ -237,7 +237,7 @@ Règles :
 - Les sept intentions de l'Atelier deviennent des **lentilles ou des actions** :
   Contexte → Valeur ; Applicatif → Applicatif ; Processus → BPMN d'une étape ; Déploiement
   → Technologie ; Capacité → Capacité ; Migration → Temps ; Revue d'interface → Interface.
-  Elles ne sont plus un préalable à la création d'un domaine.
+  Elles ne sont plus un préalable à la création d'une vue.
 
 ### 10.1 Les sept intentions de l'Atelier (conservées pour les vues authored)
 
@@ -309,29 +309,72 @@ carte ni dans l'Atelier.
 ├──────────────────────────────────────────────────────────────────────────┤
 │ Produits                          [Carte de l'entreprise] [+ Créer]      │
 │ 12 produits · 7 affichés · 2 filtres actifs                             │
-│ ┌ Rechercher ─────┐ ┌ Équipe ─┐ ┌ Type ─┐ ┌ Cycle ─┐ ┌ Capacité ─┐ …  │
-│ ┌ Parcours Souscription ─────────┐ ┌ Hub Paiements ────────────────┐    │
-│ │ Client · Découverte · Élevée   │ │ Plateforme · Run · Haute      │    │
-│ │ Équipe Paiements · Souscrire   │ │ Équipe Paiements · Hors VS   │    │
-│ │ 3 capacités · 4 applis · 6 API │ │ 1 capacité · 2 applis · 2 API│    │
-│ └ Voir sur la carte · Ouvrir ────┘ └ Voir sur la carte · Ouvrir ───┘    │
+│ ┌ Rechercher ─────┐ ┌ Business unit ┐ ┌ Équipe ─┐ ┌ Type ─┐ …          │
+│ ┌ R&D Pneu ──────────────────────────────────────────────────────────┐  │
+│ │ ┌ Parcours Souscription ─────────┐ ┌ Hub Paiements ────────────────┐ │  │
+│ │ │ Client · Découverte · Élevée   │ │ Plateforme · Run · Haute      │ │  │
+│ │ │ R&D Pneu · Paiements · Souscrire│ │ R&D Pneu · Paiements · Hors VS│ │  │
+│ │ │ 3 capacités · 4 applis · 6 API │ │ 1 capacité · 2 applis · 2 API│ │  │
+│ │ └ Voir sur la carte · Ouvrir ────┘ └ Voir sur la carte · Ouvrir ───┘ │  │
+│ └────────────────────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
 - Le contenu principal est le **portefeuille de produits**, pas la carte et pas un
   inventaire. Les compteurs restent une ligne de statut.
 - La requête d'accueil est `ProductQuery::home()` ; elle est sérialisée dans l'URL
-  (`#/?team=…&lifecycle=…&capability=…`) et reste partageable.
-- Filtres : recherche, équipe, type, cycle de vie, criticité, value stream, capacité,
-  application, niveau d'interface, exposition, complétude, tri. Combinaison **OU dans une
-  facette, ET entre facettes** (ADR-025).
+  (`#/?team=…&bu=…&lifecycle=…&capability=…`) et reste partageable.
+- Le catalogue **groupe par business unit** dès qu'il en existe : un en-tête par business
+  unit, puis la grille de cards. Les produits sans business unit forment « Sans business
+  unit ». Sans aucune business unit, la grille reste plate et propose d'en créer une.
+- L'en-tête garde une entrée **permanente** : menu « ＋ Créer » (produit, business unit,
+  équipe, value stream, capacité, application, nœud, interface) et lien « Business units ».
+  L'invitation de l'état vide n'est jamais le seul chemin de création.
+- Chaque groupe propose **« ＋ Produit »** (business unit présélectionnée) et **« Gérer »**
+  (ouvre la page d'organisation sur l'unité). Le groupe « Sans business unit » n'affiche
+  que « ＋ Produit ».
+- Filtres : recherche, équipe, **business unit**, type, cycle de vie, criticité, value stream,
+  capacité, application, niveau d'interface, exposition, complétude, tri. Combinaison **OU
+  dans une facette, ET entre facettes** (ADR-025, ADR-027).
 - Chaque carte produit montre : nom, type, cycle de vie, criticité, équipe accountable,
-  value stream, nombre de capacités/applications/interfaces, signaux et manques. Actions :
-  ouvrir la fiche, voir sur la carte.
+  **business unit**, value stream, nombre de capacités/applications/interfaces, signaux et
+  manques. Actions : ouvrir la fiche, voir sur la carte.
 - État vide : « Votre portefeuille est vide » + créer un produit, charger l'exemple, ouvrir
   la carte.
 - Le premier lancement propose d'abord un **premier produit**, puis l'**équipe
   responsable** (§13.13). Aucun formulaire de domaine, aucune galerie d'intentions.
+
+### 13.1.1 `#/business-units` — Gestion des business units
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ Business units                            [Portefeuille] [Carte]        │
+│ 4 business units · 9 produits rattachés · 3 sans business unit          │
+├──────────────────────────────────────────────┬───────────────────────────┤
+│ Groupe                                      │ Nouvelle business unit    │
+│ › R&D            3 produits  · Modifier …   │ Nom · Parente · Desc.     │
+│   › Matériaux    2 produits  · Modifier …   │ [Créer la business unit]  │
+│ Industrie        4 produits  · Modifier …   ├───────────────────────────┤
+│                                              │ Produits à rattacher      │
+│                                              │ Produit X  [BU ▾] [Ratt.]│
+└──────────────────────────────────────────────┴───────────────────────────┘
+```
+
+- Page de gestion de l'axe organisationnel, pas un second catalogue : les produits
+  restent accessibles par leur fiche et le portefeuille.
+- Création : nom (unique, insensible à la casse), description, parente facultative.
+  L'erreur de doublon est affichée **avant** la soumission.
+- Chaque unité expose : renommage, description, déplacement dans la hiérarchie,
+  **fusion** dans une autre unité, **suppression**. Les cibles de fusion et de
+  déplacement excluent l'unité et ses descendantes.
+- Suppression : les produits sont **détachés** (jamais supprimés) et les sous-unités
+  remontent à la parente ou à la racine.
+- Fusion : produits et sous-unités sont déplacés vers la cible, puis la source est
+  supprimée. Le message indique les compteurs déplacés.
+- Le panneau latéral liste les **produits sans business unit** avec un rattachement
+  direct, et la création d'une unité reste accessible en permanence.
+- `?focus=<id>` ouvre l'unité concernée (édition dépliée), utilisé par « Gérer » depuis
+  un groupe du catalogue.
 
 ### 13.2 `/map` — Carte de l'entreprise (L0)
 
@@ -370,8 +413,8 @@ carte ni dans l'Atelier.
 
 ### 13.3 `/products/:id` — Page produit (L2)
 
-- **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, value streams,
-  domaine métier, complétude.
+- **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, **business unit**,
+  value streams, domaine métier, complétude.
 - **Carte** : frontière du produit, ports d'interfaces exposées, applications à
   l'intérieur, produits/applications externes atténués, socle technique en bas.
 - **Panneau** : valeur, utilisateurs, objectifs, capacités, applications, interfaces,
@@ -380,7 +423,8 @@ carte ni dans l'Atelier.
   Données · Équipe & organisation · Cycle de vie & roadmap · Risques & conformité ·
   Vues, Stories, décisions.
 - **Actions** : ajouter une application, exposer une interface, rattacher une capacité,
-  changer le cycle de vie, ouvrir une vue authored, lancer une analyse d'impact.
+  rattacher une business unit, changer le cycle de vie, ouvrir une vue authored, lancer une
+  analyse d'impact.
 - **État vide** : « Ce produit n'a pas encore d'application. Ajoutez la première, ou
   rattachez-en une existante. »
 
@@ -446,16 +490,41 @@ carte ni dans l'Atelier.
 - L'onglet Contrat affiche « Aucun contrat OpenAPI » pour une interface non HTTP, sans
   proposer d'export factice.
 
-### 13.10 `/design/:id` — Atelier (conception)
+### 13.10 `/atelier` et `/design/:id` — Atelier
+
+**`/atelier` — Nouvelle vue**
+
+- Dernière vue éditée, sinon sept intentions avec vignette et aperçu.
+- Une **barre de création collante** en bas reste visible : titre vivant de la vue,
+  **combobox recherchable** **« Rattacher à (facultatif) »** — produit, capacité ou value
+  stream, groupée par type — et bouton « Créer cette vue ». « Aucun — vue libre » est le
+  défaut.
+- Le guide de première vue ne s'affiche qu'au **premier lancement** (mémorisé) et peut être
+  rouvert depuis le pied de page.
+- Aucun champ de périmètre, aucun formulaire préalable. L'espace interne `vues-libres` est
+  créé à la demande et n'est pas présenté comme un domaine.
+- Une équipe n'est pas proposée comme sujet : c'est un propriétaire, pas ce que la vue
+  documente.
+
+**`/design/:id` — Conception**
 
 - Palette à gauche (repliable), canevas au centre, inspecteur à droite (repliable).
 - Barre d'outils : titre de vue éditable, intention (badge, cliquable pour changer avec
-  avertissement), outils, curseur temporel, bascule lecture, menu de vue.
+  avertissement), sélecteur de **sujet** (produit, capacité, value stream, vue libre),
+  outils, curseur temporel, bascule lecture, menu de vue.
 - Barre d'état : `Enregistré · révision N`, nombre de croquis, alerte de conflit, légende
   temporelle, zoom.
 - Aucun bouton « Enregistrer » principal ; `Ctrl/Cmd+S` est un secours discret.
 - L'Atelier est atteint depuis le portefeuille, la carte, la Bibliothèque ou un lien
   authored ; il n'est plus le point d'entrée.
+
+**Fiches produit, capacité et value stream**
+
+- Une carte **« Vues authored »** liste les vues dont le sujet est l'objet, avec leur
+  intention.
+- L'action **« Créer une vue »** ouvre `/design/new?subject=<id>` et présélectionne le
+  sujet dans la barre de création.
+- L'état vide ne crée pas d'anomalie : une fiche sans vue est normale.
 
 ### 13.11 `/view/diagrams/:id` — Atelier (lecture)
 

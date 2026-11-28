@@ -201,7 +201,14 @@ fn draft_panel(
     let domains: Vec<(String, String)> = repo()
         .domains()
         .into_iter()
-        .map(|d| (d.id.to_string(), d.name))
+        .map(|d| {
+            let label = if d.slug == archifier_repo::FREE_VIEW_DOMAIN_SLUG {
+                format!("{} · espace interne", d.name)
+            } else {
+                d.name
+            };
+            (d.id.to_string(), label)
+        })
         .collect();
     let is_port = draft.shape == ShapeKind::Port;
     let draft_defaults = draft.clone();

@@ -1851,6 +1851,7 @@ mod tests {
             description: "Vue de la chaîne.".to_string(),
             publication_status: crate::model::PublicationStatus::Draft,
             published_at: None,
+            subject_id: None,
             layout: DiagramLayout {
                 schema: 1,
                 viewport: Viewport::default(),

@@ -156,9 +156,145 @@ fn repository_surface_is_frozen() {
         "pub fn set_diagram_publication",
         "pub fn interface_of_version",
         "pub fn update_relationship_endpoints",
+        "pub fn create_diagram_with_subject",
+        "pub fn set_diagram_subject",
+        "pub fn ensure_free_view_domain",
+        "pub fn views_for_subject",
     ] {
         assert!(text.contains(method), "m?thode additive absente : {method}");
     }
+}
+
+#[test]
+fn atelier_does_not_require_a_perimeter() {
+    let atelier = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes/atelier.rs");
+    let text = source(&atelier);
+    assert!(
+        !text.contains("create_domain") && !text.contains("atelier.first_domain"),
+        "l'Atelier ne doit plus demander de créer un périmètre"
+    );
+    assert!(
+        text.contains("atelier.subject") && text.contains("SubjectPicker"),
+        "l'Atelier doit proposer un sujet facultatif et une vue libre"
+    );
+    assert!(
+        text.contains("atelier-create-bar"),
+        "l'action de création doit rester visible dans une barre collante"
+    );
+    assert!(
+        text.contains("onboarding_seen"),
+        "le guide ne doit s'afficher qu'au premier lancement"
+    );
+}
+
+#[test]
+fn view_subject_is_editable_from_the_design_header() {
+    let design = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes/design.rs");
+    let text = source(&design);
+    assert!(
+        text.contains("set_diagram_subject") && text.contains("SubjectPicker"),
+        "le sujet doit être modifiable depuis l'en-tête de la vue"
+    );
+}
+
+#[test]
+fn subject_picker_is_searchable_and_grouped() {
+    let picker = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/design/subject_picker.rs");
+    let text = source(&picker);
+    for needle in ["role=\"combobox\"", "subject-group", "to_lowercase"] {
+        assert!(
+            text.contains(needle),
+            "le sélecteur de sujet doit être recherchable et groupé : {needle}"
+        );
+    }
+}
+
+#[test]
+fn object_pages_list_authored_views() {
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/pages.rs");
+    let text = source(&pages);
+    assert!(
+        text.contains("views_for_subject") && text.contains("map.views.title"),
+        "les fiches produit, capacité et value stream doivent lister leurs vues authored"
+    );
+}
+
+#[test]
+fn home_groups_by_business_unit() {
+    let catalog = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/catalog.rs");
+    let text = source(&catalog);
+    assert!(
+        text.contains("catalog-group") && text.contains("business_units"),
+        "l'accueil doit grouper les produits par business unit"
+    );
+    assert!(
+        text.contains("bu=") || text.contains("business_unit_ids"),
+        "le filtre business unit doit être exposé"
+    );
+}
+
+#[test]
+fn home_has_a_permanent_create_entry_and_group_actions() {
+    let catalog = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/catalog.rs");
+    let text = source(&catalog);
+    for needle in [
+        "quick-create",
+        "CreateKind::BusinessUnit",
+        "catalog-group-actions",
+        "Route::BusinessUnits",
+        "business_unit=create_bu",
+    ] {
+        assert!(
+            text.contains(needle),
+            "l'accueil doit garder une création de business unit visible : {needle}"
+        );
+    }
+}
+
+#[test]
+fn business_units_page_manages_the_full_lifecycle() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/business_units.rs");
+    let text = source(&page);
+    for needle in [
+        "map_create_business_unit",
+        "map_update_business_unit",
+        "map_delete_business_unit",
+        "map_merge_business_units",
+        "map_set_product_business_unit",
+        "field-error",
+        "Business unit parente",
+    ] {
+        assert!(
+            text.contains(needle),
+            "la page business units doit couvrir le cycle de vie : {needle}"
+        );
+    }
+}
+
+#[test]
+fn product_page_creates_and_detaches_business_unit() {
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/pages.rs");
+    let text = source(&pages);
+    for needle in [
+        "BusinessUnitCreate",
+        "Sans business unit",
+        "map_set_product_business_unit",
+    ] {
+        assert!(
+            text.contains(needle),
+            "la fiche produit doit créer et détacher une business unit : {needle}"
+        );
+    }
+}
+
+#[test]
+fn map_palette_opens_the_business_unit_form() {
+    let palette = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/palette.rs");
+    let text = source(&palette);
+    assert!(
+        text.contains("CreateKind::BusinessUnit") && text.contains("open.set(true)"),
+        "la palette de la carte doit ouvrir le formulaire business unit"
+    );
 }
 
 #[test]
