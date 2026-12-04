@@ -583,12 +583,16 @@ impl MapFilter {
                     }
                 }
                 "external" => {
-                    filter.include_external =
-                        !matches!(raw.to_ascii_lowercase().as_str(), "false" | "0" | "no" | "exclude");
+                    filter.include_external = !matches!(
+                        raw.to_ascii_lowercase().as_str(),
+                        "false" | "0" | "no" | "exclude"
+                    );
                 }
                 "expired" => {
-                    filter.include_expired =
-                        matches!(raw.to_ascii_lowercase().as_str(), "true" | "1" | "yes" | "include");
+                    filter.include_expired = matches!(
+                        raw.to_ascii_lowercase().as_str(),
+                        "true" | "1" | "yes" | "include"
+                    );
                 }
                 _ => {}
             }
@@ -2161,7 +2165,10 @@ fn consumption_active_at(consumption: &InterfaceConsumption, date: &str) -> bool
     if date.is_empty() {
         return true;
     }
-    consumption.since.as_deref().is_none_or(|since| since <= date)
+    consumption
+        .since
+        .as_deref()
+        .is_none_or(|since| since <= date)
         && consumption
             .until
             .as_deref()
@@ -2657,10 +2664,7 @@ fn overlay_marks(
         .iter()
         .skip(1)
         .filter_map(|lens| {
-            lens_mark(data, *lens, kind, id).map(|label| MapLensMark {
-                lens: *lens,
-                label,
-            })
+            lens_mark(data, *lens, kind, id).map(|label| MapLensMark { lens: *lens, label })
         })
         .collect()
 }
@@ -2688,8 +2692,9 @@ fn lens_mark(
             let count = data.product(id).map(|p| p.capability_ids.len())?;
             Some(count_label(count, "capacité", "capacités"))
         }
-        MapLens::Product | MapLens::Time => lifecycle_of(data, kind, id)
-            .map(|lifecycle| lifecycle.label().to_string()),
+        MapLens::Product | MapLens::Time => {
+            lifecycle_of(data, kind, id).map(|lifecycle| lifecycle.label().to_string())
+        }
         MapLens::Organization => {
             let team_id = match kind {
                 MapObjectKind::Product => data.product(id).and_then(|p| p.accountable_team_id),
@@ -2710,9 +2715,9 @@ fn lens_mark(
             MapObjectKind::Application => data
                 .application(id)
                 .map(|application| application.kind.label().to_string()),
-            MapObjectKind::Product => data
-                .product(id)
-                .map(|product| count_label(product.application_ids.len(), "application", "applications")),
+            MapObjectKind::Product => data.product(id).map(|product| {
+                count_label(product.application_ids.len(), "application", "applications")
+            }),
             _ => None,
         },
         MapLens::Interface => {
@@ -2766,22 +2771,20 @@ fn lens_mark(
         }
         MapLens::Risk => match kind {
             MapObjectKind::Product => data.product(id).map(|p| p.criticality.label().to_string()),
-            MapObjectKind::Application => {
-                data.application(id).map(|a| a.criticality.label().to_string())
-            }
+            MapObjectKind::Application => data
+                .application(id)
+                .map(|a| a.criticality.label().to_string()),
             _ => None,
         },
     }
 }
 
-fn lifecycle_of(
-    data: &MapDataset,
-    kind: MapObjectKind,
-    id: ObjectId,
-) -> Option<LifecycleState> {
+fn lifecycle_of(data: &MapDataset, kind: MapObjectKind, id: ObjectId) -> Option<LifecycleState> {
     match kind {
         MapObjectKind::Product => data.product(id).map(|product| product.lifecycle),
-        MapObjectKind::Application => data.application(id).map(|application| application.lifecycle),
+        MapObjectKind::Application => data
+            .application(id)
+            .map(|application| application.lifecycle),
         MapObjectKind::Node => data.node(id).map(|node| node.lifecycle),
         _ => None,
     }
@@ -3131,7 +3134,8 @@ fn node_limit(level: MapLevel) -> usize {
     }
 }
 
-fn visible_products<'a>(data: &'a MapDataset, filter: &MapFilter) -> Vec<&'a Product> {    let mut products: Vec<&Product> = data
+fn visible_products<'a>(data: &'a MapDataset, filter: &MapFilter) -> Vec<&'a Product> {
+    let mut products: Vec<&Product> = data
         .products
         .iter()
         .filter(|product| filter.accepts_product(product))
@@ -4628,8 +4632,7 @@ mod tests {
         assert!(node
             .overlay_marks
             .iter()
-            .any(|mark| mark.lens == MapLens::Organization
-                && mark.label == "Équipe Souscription"));
+            .any(|mark| mark.lens == MapLens::Organization && mark.label == "Équipe Souscription"));
     }
 
     #[test]

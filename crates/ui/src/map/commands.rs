@@ -49,12 +49,7 @@ pub fn clear_anchor(app: App, object_id: ObjectId, level: MapLevel) {
 }
 
 /// Crée un groupe visuel authored ; retourne `true` si l'écriture a réussi.
-pub fn create_group(
-    app: App,
-    name: &str,
-    level: MapLevel,
-    object_ids: &[ObjectId],
-) -> bool {
+pub fn create_group(app: App, name: &str, level: MapLevel, object_ids: &[ObjectId]) -> bool {
     match repo().map_create_group(name, level, object_ids) {
         Ok(_) => {
             app.refresh();
