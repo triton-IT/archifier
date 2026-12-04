@@ -66,3 +66,45 @@ jobs:
 
       - name: Vérifier le bundle
         run: test -s pkg/archifier_ui_bg.wasm
+
+  e2e:
+    name: E2E Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Rust et la cible wasm
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: wasm32-unknown-unknown
+          cache: true
+
+      - name: Installer wasm-bindgen-cli 0.2.130
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+
+      - name: Compiler le front wasm
+        run: cargo build -p archifier-ui --target wasm32-unknown-unknown --release --locked
+
+      - name: Générer le bundle web
+        run: >
+          wasm-bindgen --target web --no-typescript --out-dir pkg
+          target/wasm32-unknown-unknown/release/archifier_ui.wasm
+
+      - name: Installer Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances E2E
+        run: npm ci
+
+      - name: Installer Chromium Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Lancer les E2E
+        run: npm run test:e2e

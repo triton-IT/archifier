@@ -2,6 +2,8 @@
 /pkg
 /.sqlx
 node_modules/
+test-results/
+playwright-report/
 *.log
 .env
 .DS_Store

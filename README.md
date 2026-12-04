@@ -213,15 +213,16 @@ Prérequis : Rust ≥ 1.88 (toolchain épinglée), cible `wasm32-unknown-unknown
 node scripts\serve.mjs 4173
 ```
 
-Puis <http://127.0.0.1:4173/>. Le premier lancement ouvre la **carte de l'entreprise**
-sur un référentiel **vide**, en lecture **Produits** : créez un produit (son équipe
-responsable est demandée juste après), ou chargez l'exemple. Aucun formulaire de domaine
-n'est demandé.
+Puis <http://127.0.0.1:4173/>. Le premier lancement ouvre le **portail Enterprise
+Architecture** sur un référentiel **vide** : chargez l'exemple, ou commencez par le
+portefeuille de produits. Aucun formulaire de domaine n'est demandé.
 
 ```powershell
-cargo test --workspace                      # suite MVP3
-cargo check -p archifier-ui --target wasm32-unknown-unknown
-node tests\e2e\run.mjs                      # si Playwright est installé
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+npm ci
+npx playwright install chromium
+npm run test:e2e
 ```
 
 ## Architecture
@@ -248,14 +249,12 @@ géométrie stable (C-10 §6 et §10).
 
 ## Limites assumées
 
-- **Ancres manuelles** : la commande et la persistance existent, le glisser-déposer
-  n'est pas encore exposé dans la carte.
-- **Lentilles superposées** : la projection accepte plusieurs lentilles, l'UI applique
-  une lentille primaire ; l'encodage cumulé complet reste à raffiner.
 - **Groupe multi-sociétés** : aucune `OrganizationUnit` native n'est encore projetée ;
   une société n'est pas un périmètre de carte à ce jour (D-024 §5).
-- **E2E Playwright non exécuté dans cet environnement** : `npm` est bloqué par la
-  politique PowerShell. Le parcours a été rejoué dans le navigateur intégré.
+- **Géographie et état d'architecture** : non modélisés (D-029) ; ils restent affichés
+  comme contexte de référence, sans filtre.
+- **E2E Playwright** : la suite portail / contexte / carte / impact tourne en CI ; la
+  chaîne historique de l'Atelier reste en `fixme` jusqu'à sa réécriture.
 - **Budgets de performance non mesurés** : les fixtures 200/500 formes existent, le
   protocole est décrit, la mesure instrumentée reste à exécuter (VD-20).
 - **i18n partielle sur les écrans historiques** : l'Atelier, la Bibliothèque, le Contrôle,

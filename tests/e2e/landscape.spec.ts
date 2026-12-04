@@ -1,0 +1,80 @@
+import { test, expect } from "@playwright/test";
+
+const BASE = process.env.ARCHIFIER_URL ?? "http://127.0.0.1:4173";
+
+async function loadDemo(page) {
+  await page.goto(BASE + "/#/");
+  await expect(
+    page.locator(".landscape-empty, #enterprise-landscape-title"),
+  ).toBeVisible({ timeout: 15_000 });
+  const load = page.getByRole("button", {
+    name: /Charger le référentiel d'exemple/i,
+  });
+  if ((await load.count()) > 0) {
+    await load.click();
+  }
+  await expect(page.locator("#enterprise-landscape-title")).toBeVisible({
+    timeout: 15_000,
+  });
+}
+
+test("le portail mène au portefeuille de produits", async ({ page }) => {
+  await loadDemo(page);
+  await expect(page.getByText(/Référentiel ·/)).toBeVisible();
+  await page.getByRole("link", { name: "Portefeuille produits" }).click();
+  await expect(page).toHaveURL(/#\/products/);
+  await expect(page.getByRole("heading", { name: "Produits" })).toBeVisible();
+});
+
+test("le contexte d'architecture persiste après rechargement", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.locator("summary.context-trigger").click();
+  const panel = page.locator(".context-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByLabel("Date de référence").fill("2027-07-01");
+  await panel.getByLabel("Date de référence").press("Tab");
+
+  await page.reload();
+  await page.locator("summary.context-trigger").click();
+  await expect(
+    page.locator(".context-panel").getByLabel("Date de référence"),
+  ).toHaveValue("2027-07-01");
+});
+
+test("la carte expose les filtres et la superposition de lentilles", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/map");
+  await expect(
+    page.getByRole("heading", { name: "Carte de l'entreprise" }),
+  ).toBeVisible();
+  await page.locator("summary.map-chip", { hasText: "Calques" }).click();
+  await expect(page.getByLabel("Type de produit")).toBeVisible();
+  await page.getByLabel("Type de produit").selectOption("PLATFORM");
+  await expect(page).toHaveURL(/filter=kind/);
+
+  await page.locator("summary.map-chip", { hasText: "Calques" }).click();
+  await expect(
+    page.locator(".map-lens-toggle", { hasText: "Équipe" }),
+  ).toBeVisible();
+  await page
+    .locator(".map-lens-toggle", { hasText: "Équipe" })
+    .locator("input")
+    .check();
+  await expect(page).toHaveURL(/lens=/);
+});
+
+test("un produit expose son analyse d'impact", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/map");
+  const node = page.locator(".map-node").first();
+  await expect(node).toBeVisible();
+  await node.click();
+  const impact = page.getByRole("button", { name: "Impact" });
+  await expect(impact).toBeVisible();
+  await impact.click();
+  await expect(page.getByText(/Impact au/)).toBeVisible();
+});

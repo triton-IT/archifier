@@ -10,26 +10,27 @@ est un signalement.
 
 ```powershell
 .\scripts\build.cmd
-node scripts\serve.mjs 4173
-npx playwright test tests/e2e
+npm ci
+npx playwright install chromium
+npm run test:e2e
 ```
 
-`npx` doit pouvoir installer Playwright ; sur un poste où l'exécution des scripts
-npm est désactivée, utiliser un interpréteur Node avec Playwright installé
-globalement, ou exécuter la chaîne manuellement (voir ci-dessous).
+Le serveur statique est démarré automatiquement par `playwright.config.ts`
+(`webServer`). En local, un serveur déjà lancé sur `4173` est réutilisé.
 
 ## Scénarios couverts
 
 | Scénario | Fichier | Points |
 |---|---|---|
-| `/` ouvre le portail Enterprise Architecture, `#/products` le portefeuille, pas l'Atelier ni un inventaire | `design-chain.spec.ts` | D-028 |
-| Déposer, nommer, formaliser, relier, frontière, port | idem | VD-02..VD-11 |
-| Curseur temporel lisible sans fiche | idem | VD-12 |
-| Publier, partager, rouvrir le lien | idem | VD-13 |
-| Bibliothèque et Contrôle secondaires | idem | VD-15, VD-16 |
-| `DSG-001` : formalisation incomplète | idem | VD-07 |
-| `DSG-003` : publication avec croquis | idem | C-04 |
-| `arch://` non cassé | idem | VD-01 |
+| `/` ouvre le portail Enterprise Architecture, `#/products` le portefeuille | `design-chain.spec.ts`, `landscape.spec.ts` | D-028 |
+| Charger l'exemple, lire le paysage, ouvrir le portefeuille | `landscape.spec.ts` | D-028 |
+| Contexte BU / domaine / date persisté après rechargement | `landscape.spec.ts` | D-029 |
+| Filtres de carte et superposition de lentilles | `landscape.spec.ts` | C-10, `MAP-016` |
+| Analyse d'impact depuis l'inspecteur | `landscape.spec.ts` | FR-072 |
+| Déposer, nommer, formaliser, publier (chaîne Atelier historique) | `design-chain.spec.ts` | **fixme** — à réécrire |
+| `DSG-001` : formalisation incomplète | `design-chain.spec.ts` | VD-07 |
+| `DSG-003` : publication avec croquis | `design-chain.spec.ts` | C-04 |
+| Routes `arch://` non cassées | `design-chain.spec.ts` | VD-01 |
 
 ## Exécution manuelle équivalente (vérifiée le 18/11/2026)
 
@@ -50,6 +51,10 @@ globalement, ou exécuter la chaîne manuellement (voir ci-dessous).
 
 ## Limite connue
 
-Le binaire Playwright n'est pas installé dans l'environnement de développement
-courant (`npm` bloqué par la politique d'exécution PowerShell). Les scénarios
-ci-dessus ont été rejoués dans le navigateur intégré, avec les mêmes sélecteurs.
+La chaîne complète de l'Atelier (`chaîne de conception`) est marquée `fixme` :
+ses sélecteurs historiques ne correspondent plus au comportement actuel de
+l'éditeur. Les tests `DSG-001`, `DSG-003`, les routes `arch://` et les parcours
+portail / contexte / carte / impact sont exécutés en CI.
+
+Les scénarios manuels ci-dessus restent la référence fonctionnelle de l'Atelier
+jusqu'à la réécriture de ce test.
