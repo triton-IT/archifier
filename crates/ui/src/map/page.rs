@@ -151,6 +151,24 @@ fn map_header(
     let selected_kind = filter.product_kinds.first().copied();
     let selected_lifecycle = filter.lifecycles.first().copied();
     let selected_criticality = filter.criticalities.first().copied();
+    let selected_interface_level = filter.interface_levels.first().copied();
+    let selected_interface_kind = filter.interface_kinds.first().copied();
+    let selected_exposure = filter.exposures.first().copied();
+    let include_external = filter.include_external;
+    let include_expired = filter.include_expired;
+    let risk_filter_active = filter.criticalities.len() == 2
+        && filter.criticalities.contains(&Criticality::Critical)
+        && filter.criticalities.contains(&Criticality::High);
+    let risk_lens_active = query
+        .lenses
+        .iter()
+        .skip(1)
+        .any(|lens| *lens == MapLens::Risk);
+    let interface_lens_active = query
+        .lenses
+        .iter()
+        .skip(1)
+        .any(|lens| *lens == MapLens::Interface);
     let selected_team = filter
         .team_ids
         .first()
@@ -194,7 +212,15 @@ fn map_header(
     let query_filter_lifecycle = query.clone();
     let query_filter_criticality = query.clone();
     let query_filter_team = query.clone();
+    let query_filter_interface_level = query.clone();
+    let query_filter_interface_kind = query.clone();
+    let query_filter_exposure = query.clone();
+    let query_filter_external = query.clone();
+    let query_filter_expired = query.clone();
+    let query_filter_lens_expired = query.clone();
+    let query_filter_risk = query.clone();
     let query_filter_reset = query.clone();
+    let groups = projection.groups.clone();
     let enterprise = MapScope::enterprise();
     // La carte n'est plus l'accueil (D-025). La lentille suit la lecture,
     // mais le titre reste celui de la carte.
@@ -454,7 +480,146 @@ fn map_header(
                                                 }).collect_view()}
                                             </select>
                                         </label>
+                                        <label class="map-field">
+                                            <span>"Niveau d'interface"</span>
+                                            <select
+                                                on:change=move |ev| {
+                                                    let value = input_value(&ev);
+                                                    selected.set(None);
+                                                    let mut next = query_filter_interface_level.clone();
+                                                    next.filters.interface_levels =
+                                                        InterfaceLevel::parse(&value).into_iter().collect();
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            >
+                                                <option value="" selected=selected_interface_level.is_none()>"Tous"</option>
+                                                {InterfaceLevel::ALL.iter().copied().map(|candidate| view! {
+                                                    <option
+                                                        value=candidate.as_str()
+                                                        selected=selected_interface_level == Some(candidate)
+                                                    >
+                                                        {candidate.label()}
+                                                    </option>
+                                                }).collect_view()}
+                                            </select>
+                                        </label>
+                                        <label class="map-field">
+                                            <span>"Type d'interface"</span>
+                                            <select
+                                                on:change=move |ev| {
+                                                    let value = input_value(&ev);
+                                                    selected.set(None);
+                                                    let mut next = query_filter_interface_kind.clone();
+                                                    next.filters.interface_kinds =
+                                                        InterfaceKind::parse(&value).into_iter().collect();
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            >
+                                                <option value="" selected=selected_interface_kind.is_none()>"Tous"</option>
+                                                {InterfaceKind::ALL.iter().copied().map(|candidate| view! {
+                                                    <option
+                                                        value=candidate.as_str()
+                                                        selected=selected_interface_kind == Some(candidate)
+                                                    >
+                                                        {candidate.label()}
+                                                    </option>
+                                                }).collect_view()}
+                                            </select>
+                                        </label>
+                                        <label class="map-field">
+                                            <span>"Exposition"</span>
+                                            <select
+                                                on:change=move |ev| {
+                                                    let value = input_value(&ev);
+                                                    selected.set(None);
+                                                    let mut next = query_filter_exposure.clone();
+                                                    next.filters.exposures =
+                                                        InterfaceExposure::parse(&value).into_iter().collect();
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            >
+                                                <option value="" selected=selected_exposure.is_none()>"Toutes"</option>
+                                                {InterfaceExposure::ALL.iter().copied().map(|candidate| view! {
+                                                    <option
+                                                        value=candidate.as_str()
+                                                        selected=selected_exposure == Some(candidate)
+                                                    >
+                                                        {candidate.label()}
+                                                    </option>
+                                                }).collect_view()}
+                                            </select>
+                                        </label>
                                     </div>
+                                    <div class="map-filter-flags">
+                                        <label>
+                                            <input
+                                                type="checkbox"
+                                                prop:checked=include_external
+                                                on:change=move |ev| {
+                                                    selected.set(None);
+                                                    let mut next = query_filter_external.clone();
+                                                    next.filters.include_external = is_checked(&ev);
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            />
+                                            <span>"Inclure les objets externes"</span>
+                                        </label>
+                                        <label>
+                                            <input
+                                                type="checkbox"
+                                                prop:checked=include_expired
+                                                on:change=move |ev| {
+                                                    selected.set(None);
+                                                    let mut next = query_filter_expired.clone();
+                                                    next.filters.include_expired = is_checked(&ev);
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            />
+                                            <span>"Inclure les interfaces expirées"</span>
+                                        </label>
+                                    </div>
+                                    {(risk_lens_active || interface_lens_active).then(|| view! {
+                                        <div class="map-lens-filters">
+                                            {risk_lens_active.then(|| view! {
+                                                <button
+                                                    class="btn ghost small"
+                                                    class:active=risk_filter_active
+                                                    type="button"
+                                                    on:click=move |_| {
+                                                        selected.set(None);
+                                                        let mut next = query_filter_risk.clone();
+                                                        next.filters.criticalities = if risk_filter_active {
+                                                            Vec::new()
+                                                        } else {
+                                                            vec![Criticality::Critical, Criticality::High]
+                                                        };
+                                                        app.navigate(Route::Map(next));
+                                                    }
+                                                >
+                                                    "Risque : critique et élevé"
+                                                </button>
+                                            })}
+                                            {interface_lens_active.then(|| view! {
+                                                <button
+                                                    class="btn ghost small"
+                                                    class:active=include_expired
+                                                    type="button"
+                                                    on:click=move |_| {
+                                                        selected.set(None);
+                                                        let mut next = query_filter_lens_expired.clone();
+                                                        next.filters.include_expired = !include_expired;
+                                                        app.navigate(Route::Map(next));
+                                                    }
+                                                >
+                                                    {if include_expired {
+                                                        "Masquer les interfaces expirées"
+                                                    } else {
+                                                        "Inclure les interfaces expirées"
+                                                    }}
+                                                </button>
+                                            })}
+                                        </div>
+                                    })}
                                     <button
                                         class="btn ghost small"
                                         type="button"
@@ -477,6 +642,44 @@ fn map_header(
                                         "Effacer les filtres"
                                     </button>
                                 </section>
+
+                                {(!groups.is_empty()).then(|| view! {
+                                    <section class="map-pop-section">
+                                        <span class="map-pop-title">"Groupes"</span>
+                                        <ul class="map-group-list">
+                                            {groups.into_iter().map(|group| {
+                                                let id = group.id;
+                                                let name = group.name.clone();
+                                                view! {
+                                                    <li class="map-group-row">
+                                                        <input
+                                                            class="map-group-name"
+                                                            type="text"
+                                                            aria-label="Nom du groupe"
+                                                            prop:value=name
+                                                            on:change=move |ev| {
+                                                                commands::rename_group(
+                                                                    app,
+                                                                    id,
+                                                                    &input_value(&ev),
+                                                                );
+                                                            }
+                                                        />
+                                                        <button
+                                                            class="icon-btn"
+                                                            type="button"
+                                                            aria-label="Supprimer le groupe"
+                                                            title="Supprimer le groupe"
+                                                            on:click=move |_| commands::delete_group(app, id)
+                                                        >
+                                                            "×"
+                                                        </button>
+                                                    </li>
+                                                }
+                                            }).collect_view()}
+                                        </ul>
+                                    </section>
+                                })}
 
                                 <section class="map-pop-section">
                                     <span class="map-pop-title">"Panneaux"</span>

@@ -387,6 +387,60 @@
   font: inherit;
 }
 
+.map-filter-flags {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 6px;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.map-filter-flags label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-lens-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.map-lens-filters .btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.map-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-group-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.map-group-name {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
 .map-layers-pop .map-pop button {
   padding: 7px 8px;
 }

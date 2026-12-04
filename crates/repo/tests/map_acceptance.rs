@@ -338,6 +338,11 @@ fn map_groups_are_persisted_and_projected_without_moving_nodes() {
     assert!(node.x + node.w <= group_view.x + group_view.w);
     assert!(node.y + node.h <= group_view.y + group_view.h);
 
+    repo.map_rename_group(group, "Groupe paiement renommé")
+        .unwrap();
+    let projection = repo.map_projection(&MapQuery::enterprise());
+    assert_eq!(projection.groups[0].name, "Groupe paiement renommé");
+
     repo.map_delete_group(group).unwrap();
     assert!(repo.map_data().groups.is_empty());
 }

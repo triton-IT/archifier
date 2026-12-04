@@ -1461,6 +1461,20 @@ impl Repository {
         })
     }
 
+    pub fn map_rename_group(&self, id: ObjectId, name: &str) -> RepoResult<()> {
+        let name = require_name(name)?;
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            let Some(group) = data.groups.iter_mut().find(|group| group.id == id) else {
+                return Err(RepoError::new("MAP-406", "Groupe introuvable."));
+            };
+            group.name = name;
+            group.revision += 1;
+            data.revision += 1;
+            Ok(())
+        })
+    }
+
     /// Charge un référentiel de démonstration lisible. Sans effet si la carte
     /// contient déjà des objets : aucune donnée utilisateur n'est écrasée.
     pub fn load_demo_map(&self) -> RepoResult<bool> {

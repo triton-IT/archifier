@@ -75,6 +75,17 @@ pub fn delete_group(app: App, id: ObjectId) {
     }
 }
 
+pub fn rename_group(app: App, id: ObjectId, name: &str) {
+    match repo().map_rename_group(id, name) {
+        Ok(()) => {
+            app.refresh();
+            app.publish_write();
+            app.notify("Groupe renommé.");
+        }
+        Err(error) => app.fail(&error),
+    }
+}
+
 /// Renomme un objet natif depuis le panneau de sélection.
 pub fn rename_object(app: App, object_id: ObjectId, name: &str) {
     match repo().map_rename_object(object_id, name) {

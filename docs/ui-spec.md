@@ -455,11 +455,14 @@ carte ni dans l'Atelier.
 - Paramètres : `scope`, `level`, `lens`, `date`, `focus`, `filter`, `mode`, `caption`
   (C-10 §9). Un scope inconnu retombe sur l'entreprise avec `MAP-001`, sans perdre le lien.
   Un niveau incompatible est corrigé vers le niveau le plus proche avec `MAP-002`.
-- Les **filtres de carte** (type de produit, cycle de vie, criticité, équipe accountable)
-  sont exposés dans « Calques » ; ils s'appliquent aux produits de la projection et sont
-  sérialisés dans le lien profond par `filter=kind:…,lifecycle:…,criticality:…,team:…`.
-  Les filtres de contexte (BU, domaine) restent appliqués en amont et ne sont pas effaçables
-  depuis ce panneau.
+- Les **filtres de carte** (type de produit, cycle de vie, criticité, équipe accountable,
+  niveau/type/exposition d'interface, objets externes, interfaces expirées) sont exposés dans
+  « Calques » ; ils sont sérialisés dans le lien profond par `filter=…`. Les filtres de
+  contexte (BU, domaine) restent appliqués en amont et ne sont pas effaçables depuis ce
+  panneau.
+- Quand une lentille secondaire **Risque** ou **Interface** est active, un filtre rapide
+  associé apparaît : « Risque : critique et élevé » ou « Inclure les interfaces expirées ».
+- La section **Groupes** liste les groupes authored : renommage en place et suppression.
 - Au-delà du seuil du niveau (500 à L0/L1, 200 à L2, 150 à L3/L4), la carte émet `MAP-003`,
   affiche un bandeau « Trop de nœuds visibles » et invite à filtrer. Elle ne masque jamais
   silencieusement des objets.
