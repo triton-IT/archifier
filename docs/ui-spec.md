@@ -621,7 +621,7 @@ carte ni dans l'Atelier.
 
 - **Bibliothèque** : recherche transversale (produits, équipes, value streams, capacités,
   applications, interfaces, vues, Stories, Revues), filtres par type, équipe, cycle de vie,
-  lentille, état temporel.
+  lentille, état temporel, **état d'architecture** (`As-Is`, `Transition`, `To-Be`).
 - Les produits et applications sont présentés comme des **couvertures** (nom, équipe,
   cycle de vie, vignette de carte), pas comme des lignes de table.
 - **Contrôle** : onglets Anomalies · Inventaire · Couverture · Exports. L'inventaire est

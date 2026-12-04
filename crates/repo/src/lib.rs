@@ -2588,6 +2588,12 @@ impl Repository {
             })
             .filter(|d| {
                 filter
+                    .architecture_state
+                    .map(|state| d.architecture_state == state)
+                    .unwrap_or(true)
+            })
+            .filter(|d| {
+                filter
                     .owner
                     .as_ref()
                     .map(|owner| &d.object.updated_by == owner)
@@ -2638,6 +2644,7 @@ impl Repository {
                     node_count: d.layout.nodes.len(),
                     draft_count: d.layout.drafts.len(),
                     publication_status: d.publication_status,
+                    architecture_state: d.architecture_state,
                     owner: d.object.updated_by.clone(),
                     updated_at: d.object.updated_at,
                     framing: d.layout.framing.clone(),

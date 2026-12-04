@@ -2,7 +2,8 @@
 //! rename_interface, set_diagram_publication, interface_of_version).
 
 use archifier_core::{
-    DiagramLayout, DiagramNotation, InterfaceCategory, PublicationStatus, ViewIntent, ViewScope,
+    ArchitectureState, DiagramLayout, DiagramNotation, InterfaceCategory, PublicationStatus,
+    ViewIntent, ViewScope,
 };
 use archifier_repo::{MemoryStore, Repository, ViewFilter};
 use std::rc::Rc;
@@ -154,6 +155,25 @@ fn interface_of_version_resolves_owner() {
         repository.interface_of_version(archifier_core::ObjectId::from_parts(1, 9)),
         None
     );
+}
+
+#[test]
+fn view_cards_filter_architecture_state() {
+    let (repository, diagram) = setup();
+    repository
+        .set_diagram_architecture_state(diagram, ArchitectureState::ToBe)
+        .unwrap();
+    let cards = repository.view_cards(&ViewFilter {
+        architecture_state: Some(ArchitectureState::ToBe),
+        ..Default::default()
+    });
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].architecture_state, ArchitectureState::ToBe);
+    let none = repository.view_cards(&ViewFilter {
+        architecture_state: Some(ArchitectureState::AsIs),
+        ..Default::default()
+    });
+    assert!(none.is_empty());
 }
 
 #[test]

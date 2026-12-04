@@ -26,6 +26,7 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
     let intent = RwSignal::new(None::<archifier_core::ViewIntent>);
     let notation = RwSignal::new(None::<archifier_core::DiagramNotation>);
     let publication = RwSignal::new(None::<archifier_core::PublicationStatus>);
+    let architecture_state = RwSignal::new(None::<archifier_core::ArchitectureState>);
     let (new_space, set_new_space) = signal(String::new());
     let create_space = move |_| {
         let name = new_space.get();
@@ -92,6 +93,14 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                         <option value="DRAFT">"Brouillons"</option>
                         <option value="WITHDRAWN">"Retirées"</option>
                     </select>
+                    <select aria-label="État d'architecture" on:change=move |ev| {
+                        architecture_state.set(archifier_core::ArchitectureState::parse(&input_value(&ev)));
+                    }>
+                        <option value="">"Tous les états"</option>
+                        {archifier_core::ArchitectureState::ALL.iter().copied().map(|state| view! {
+                            <option value=state.as_str()>{state.label()}</option>
+                        }).collect_view()}
+                    </select>
                 </div>
             })}
             {match tab {
@@ -103,6 +112,7 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                                 intent: intent.get(),
                                 notation: notation.get(),
                                 publication: publication.get(),
+                                architecture_state: architecture_state.get(),
                                 owner: None,
                                 query: Some(query.get()),
                             };
@@ -131,6 +141,7 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                                         </a>
                                         <div class="cover-meta">
                                             <span class="badge">{t(card.intent.label_key())}</span>
+                                            <span class="badge ghost">{card.architecture_state.label()}</span>
                                             <span class="muted small">{subject_label}</span>
                                             <span class="muted small">
                                                 {t("library.cover.nodes").replace("{count}", &card.node_count.to_string())}

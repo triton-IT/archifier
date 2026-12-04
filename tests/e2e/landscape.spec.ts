@@ -76,6 +76,12 @@ test("une vue porte son état d'architecture", async ({ page }) => {
   await state.selectOption("TO_BE");
   await page.reload();
   await expect(page.getByLabel("État d'architecture")).toHaveValue("TO_BE");
+  await page.goto(BASE + "/#/library/views");
+  await page.getByLabel("État d'architecture").selectOption("TO_BE");
+  await expect(page.locator(".cover").first()).toBeVisible();
+  await expect(
+    page.locator(".cover .badge", { hasText: "To-Be" }).first(),
+  ).toBeVisible();
 });
 
 test("une géographie se crée et apparaît dans le contexte", async ({ page }) => {

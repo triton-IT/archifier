@@ -7,8 +7,8 @@ les applications et les interfaces.
 | | |
 |---|---|
 | **Cible produit** | v0.4 — portail Enterprise Architecture à l'accueil, portefeuille `#/products`, carte `#/map`, contexte transversal, fiches domaine (D-023/024/025/027/028/029) |
-| **Implémentation présente** | v0.4 : portail Enterprise Landscape, portefeuille filtrable, carte L0–L4, contexte BU/domaine/date, fiches domaine, ontologie native, création inline ; Atelier MVP3 conservé |
-| **Statut de ce dépôt** | **Le portail et la carte produit sont implémentés et testés** ; géographie et état d'architecture ne sont pas encore modélisés. |
+| **Implémentation présente** | v0.4 : portail Enterprise Landscape, portefeuille filtrable, carte L0–L4, contexte BU/domaine/géographie/date, géographies et état d'architecture, fiches domaine, ontologie native, création inline ; Atelier MVP3 conservé |
+| **Statut de ce dépôt** | **Le portail, la carte produit et le contexte géographique sont implémentés et testés** ; les roadmaps/versions d'architecture restent à modéliser. |
 | **Front** | Rust + Leptos 0.8 → WebAssembly |
 | **Moteur** | `archifier-core` : règles, temporalité, `arch://`, bus `ViewCommand` |
 | **Métamodèles** | profils TOML externes (ArchiMate 3.2, BPMN 2.0 Core, UML 2.5.1, natif) |
@@ -257,6 +257,8 @@ géométrie stable (C-10 §6 et §10).
   jamais par le produit.
 - **E2E Playwright** : la suite portail / contexte / carte / impact tourne en CI ; la
   chaîne historique de l'Atelier reste en `fixme` jusqu'à sa réécriture.
+- **État d'architecture** : porté par les vues, filtrable dans la Bibliothèque. Les
+  roadmaps et versions d'architecture restent à modéliser.
 - **Budgets de performance non mesurés** : les fixtures 200/500 formes existent, le
   protocole est décrit, la mesure instrumentée reste à exécuter (VD-20).
 - **i18n partielle sur les écrans historiques** : l'Atelier, la Bibliothèque, le Contrôle,

@@ -537,6 +537,7 @@ pub struct ViewFilter {
     pub intent: Option<ViewIntent>,
     pub notation: Option<DiagramNotation>,
     pub publication: Option<PublicationStatus>,
+    pub architecture_state: Option<archifier_core::ArchitectureState>,
     pub owner: Option<String>,
     pub query: Option<String>,
 }
@@ -566,6 +567,7 @@ pub struct ViewCard {
     pub node_count: usize,
     pub draft_count: usize,
     pub publication_status: PublicationStatus,
+    pub architecture_state: archifier_core::ArchitectureState,
     pub owner: String,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: time::OffsetDateTime,

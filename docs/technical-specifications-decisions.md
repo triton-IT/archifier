@@ -3158,7 +3158,8 @@ versions d'architecture sans devenir un attribut global des produits.
 - Les filtres de contexte sont réels pour BU, domaine, géographie et date.
 - Un produit est dans une géographie par sa BU ou par un nœud de déploiement de ses
   applications.
-- L'état d'architecture est visible et persisté au niveau de la vue, pas du produit.
+- L'état d'architecture est visible, filtrable dans la Bibliothèque et persisté au
+  niveau de la vue, pas du produit.
 - Les anomalies, la couverture et les exports du Contrôle restent globaux.
 - L'état d'architecture reste à étendre aux roadmaps et versions d'architecture.
 

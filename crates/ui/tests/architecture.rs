@@ -333,6 +333,22 @@ fn map_nodes_can_be_moved_with_the_keyboard() {
 }
 
 #[test]
+fn library_filters_and_shows_architecture_state() {
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes/library.rs");
+    let text = source(&library);
+    for needle in [
+        "architecture_state",
+        "État d'architecture",
+        "card.architecture_state.label()",
+    ] {
+        assert!(
+            text.contains(needle),
+            "la Bibliothèque doit filtrer et afficher l'état d'architecture : {needle}"
+        );
+    }
+}
+
+#[test]
 fn geography_is_a_first_class_entity() {
     let sites = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sites.rs");
     let text = source(&sites);
