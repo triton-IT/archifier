@@ -863,10 +863,7 @@ impl MapQuery {
     ) -> Self {
         let scope = MapScope::parse(scope).unwrap_or_default();
         let level = MapLevel::parse(level).unwrap_or_else(|| MapLevel::closest_for(scope.kind));
-        let lenses: Vec<MapLens> = lens
-            .split(',')
-            .filter_map(|value| MapLens::parse(value))
-            .collect();
+        let lenses: Vec<MapLens> = lens.split(',').filter_map(MapLens::parse).collect();
         let lenses = if lenses.is_empty() {
             vec![MapLens::default_for(level)]
         } else {
@@ -2346,6 +2343,7 @@ struct Layout {
     districts: Vec<MapDistrict>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_node(
     layout: &mut Layout,
     district: &mut MapDistrict,
@@ -2580,7 +2578,7 @@ fn object_route(kind: MapObjectKind, id: ObjectId) -> String {
         MapObjectKind::Node => format!("#/infrastructure/{id}"),
         MapObjectKind::Capability => format!("#/capabilities/{id}"),
         MapObjectKind::Team => format!("#/teams/{id}"),
-        MapObjectKind::Stage => format!("#/map"),
+        MapObjectKind::Stage => "#/map".to_string(),
         MapObjectKind::Interface => format!("#/interfaces/{id}"),
     }
 }
@@ -3070,10 +3068,10 @@ fn resolve_anchor_conflicts(nodes: &mut [MapNode]) {
             let x = base_x + 24.0 * shift as f64;
             let y = base_y + 24.0 * shift as f64;
             let key = (x.to_bits(), y.to_bits());
-            if !seen.contains_key(&key) {
+            if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(key) {
                 node.x = x;
                 node.y = y;
-                seen.insert(key, node.id.clone());
+                e.insert(node.id.clone());
                 break;
             }
             shift += 1;
@@ -3358,18 +3356,15 @@ fn project_product(data: &MapDataset, query: &MapQuery, layout: &mut Layout) {
         };
         let provider = data.application_of_object(interface.provider_object_id);
         let consumer = data.application_of_object(consumption.consumer_object_id);
-        match (provider, consumer) {
-            (Some(provider), Some(consumer)) => {
-                let provider_inside = own_applications.contains(&provider.id);
-                let consumer_inside = own_applications.contains(&consumer.id);
-                if provider_inside && !consumer_inside && !external.contains(&consumer) {
-                    external.push(consumer);
-                }
-                if consumer_inside && !provider_inside && !external.contains(&provider) {
-                    external.push(provider);
-                }
+        if let (Some(provider), Some(consumer)) = (provider, consumer) {
+            let provider_inside = own_applications.contains(&provider.id);
+            let consumer_inside = own_applications.contains(&consumer.id);
+            if provider_inside && !consumer_inside && !external.contains(&consumer) {
+                external.push(consumer);
             }
-            _ => {}
+            if consumer_inside && !provider_inside && !external.contains(&provider) {
+                external.push(provider);
+            }
         }
     }
     external.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
@@ -3391,10 +3386,10 @@ fn project_product(data: &MapDataset, query: &MapQuery, layout: &mut Layout) {
             0,
         );
         layout.districts[index] = district;
-        layout.nodes.last_mut().map(|node| {
+        if let Some(node) = layout.nodes.last_mut() {
             node.expandable = false;
             node.color_key = "none".into();
-        });
+        };
     } else {
         for (i, application) in applications.iter().enumerate() {
             let mut district = layout.districts[index].clone();
@@ -4375,8 +4370,10 @@ mod tests {
     #[test]
     fn map_filter_filters_by_business_unit_and_domain() {
         let data = fixture();
-        let mut filter = MapFilter::default();
-        filter.business_unit_ids = vec![id(20)];
+        let mut filter = MapFilter {
+            business_unit_ids: vec![id(20)],
+            ..Default::default()
+        };
         let products = visible_products(&data, &filter);
         assert_eq!(products.len(), 1);
         assert_eq!(products[0].name, "Parcours Souscription");

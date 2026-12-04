@@ -298,20 +298,19 @@ pub fn InterfaceView(app: App, id: ObjectId) -> impl IntoView {
                         around_legend: Some("Objet lié".into()),
                     });
                     let consumer_count = view_model.consumers.len();
-                    let context_summary = format!(
-                        "{} · {} · {}",
-                        if version_count <= 1 {
-                            format!("{version_count} version")
-                        } else {
-                            format!("{version_count} versions")
-                        },
-                        if consumer_count <= 1 {
-                            format!("{consumer_count} consommateur")
-                        } else {
-                            format!("{consumer_count} consommateurs")
-                        },
-                        format!("{} vue(s)", view_model.diagrams.len())
-                    );
+                    let version_label = if version_count <= 1 {
+                        format!("{version_count} version")
+                    } else {
+                        format!("{version_count} versions")
+                    };
+                    let consumer_label = if consumer_count <= 1 {
+                        format!("{consumer_count} consommateur")
+                    } else {
+                        format!("{consumer_count} consommateurs")
+                    };
+                    let view_count = view_model.diagrams.len();
+                    let context_summary =
+                        format!("{version_label} · {consumer_label} · {view_count} vue(s)");
                     let context_card = focus_context_card(
                         context_summary,
                         context,

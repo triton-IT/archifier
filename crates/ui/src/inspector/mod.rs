@@ -105,7 +105,7 @@ pub fn Inspector(designer: Designer) -> impl IntoView {
         if designer_focus.focus_name.get() {
             if let Some(input) = focus_ref.get() {
                 let _ = input.focus();
-                let _ = input.select();
+                input.select();
             }
             designer_focus.focus_name.set(false);
         }
@@ -138,7 +138,7 @@ pub fn Inspector(designer: Designer) -> impl IntoView {
                     Selection::Node(id) => {
                         let node = designer.layout.get().nodes.iter().find(|n| n.id == id).cloned();
                         match node {
-                            Some(node) => node_panel(designer.clone(), node, name_value, doc_value, focus_ref.clone()).into_any(),
+                            Some(node) => node_panel(designer.clone(), node, name_value, doc_value, focus_ref).into_any(),
                             None => view! { <p class="muted small">{t("design.inspector.empty")}</p> }.into_any(),
                         }
                     }

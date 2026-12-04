@@ -798,6 +798,7 @@ pub fn logical_key(label: &str, id: ObjectId) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn connect(
     world: &dyn ViewWorld,
     layout: &mut DiagramLayout,

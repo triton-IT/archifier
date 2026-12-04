@@ -16,18 +16,13 @@ use crate::map::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
 pub enum ProductSort {
+    #[default]
     Name,
     Criticality,
     Lifecycle,
     Team,
-}
-
-impl Default for ProductSort {
-    fn default() -> Self {
-        Self::Name
-    }
 }
 
 impl ProductSort {

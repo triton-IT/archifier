@@ -241,11 +241,11 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
                 .products
                 .iter()
                 .filter(|product| {
-                    business_unit.map_or(true, |id| product.business_unit_id == Some(id))
+                    business_unit.is_none_or(|id| product.business_unit_id == Some(id))
                 })
                 .filter(|product| {
                     business_domain
-                        .map_or(true, |id| product.business_domain_ids.contains(&id))
+                        .is_none_or(|id| product.business_domain_ids.contains(&id))
                 })
                 .collect();
             let has_context = business_unit.is_some() || business_domain.is_some();
@@ -575,10 +575,10 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
             let exposed_rows = overview.exposed_interfaces;
             let consumed_rows = overview.consumed_interfaces;
             let context_summary = format!(
-                "{} · {} · {}",
-                format!("{} interface(s) exposée(s)", exposed_rows.len()),
-                format!("{} interface(s) consommée(s)", consumed_rows.len()),
-                format!("{} vue(s) publiée(s)", overview.published_diagrams.len())
+                "{} interface(s) exposée(s) · {} interface(s) consommée(s) · {} vue(s) publiée(s)",
+                exposed_rows.len(),
+                consumed_rows.len(),
+                overview.published_diagrams.len()
             );
             let context_card = focus_context_card(context_summary, context, None);
 

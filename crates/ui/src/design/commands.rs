@@ -891,7 +891,7 @@ pub fn palette(intent: ViewIntent, notation: Notation) -> Vec<archifier_metamode
         .map(|(id, _, _)| id)
         .collect::<HashSet<_>>();
     repo()
-        .palette(&archifier_core::default_profile_for(notation))
+        .palette(archifier_core::default_profile_for(notation))
         .into_iter()
         .filter(|group| allowed.contains(group.layer_id.as_str()))
         .collect()

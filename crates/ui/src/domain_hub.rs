@@ -33,7 +33,7 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
         .filter(|product| {
             app.context_bu
                 .get()
-                .map_or(true, |bu| product.business_unit_id == Some(bu))
+                .is_none_or(|bu| product.business_unit_id == Some(bu))
         })
         .collect();
     let product_ids: BTreeSet<ObjectId> = products.iter().map(|product| product.id).collect();
@@ -502,10 +502,10 @@ fn interface_active_on(data: &MapDataset, interface_id: ObjectId, date: &str) ->
             version
                 .available_from
                 .as_deref()
-                .map_or(true, |from| from <= date)
+                .is_none_or(|from| from <= date)
                 && version
                     .available_until
                     .as_deref()
-                    .map_or(true, |until| until >= date)
+                    .is_none_or(|until| until >= date)
         })
 }

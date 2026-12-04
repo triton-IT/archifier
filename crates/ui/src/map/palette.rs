@@ -157,8 +157,8 @@ pub fn MapPalette(
             if let Some(window) = web_sys::window() {
                 if let Some(document) = window.document() {
                     if let Ok(Some(item)) = document.query_selector(".map-palette-item") {
-                        if let Some(button) = item.dyn_into::<web_sys::HtmlElement>().ok() {
-                            let _ = button.click();
+                        if let Ok(button) = item.dyn_into::<web_sys::HtmlElement>() {
+                            button.click();
                         }
                     }
                 }

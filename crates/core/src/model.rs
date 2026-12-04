@@ -236,18 +236,13 @@ pub struct NotationBinding {
 }
 
 /// Statut éditorial. Orthogonal au statut temporel (BR-007).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum PublicationStatus {
+    #[default]
     Draft,
     Published,
     Withdrawn,
-}
-
-impl Default for PublicationStatus {
-    fn default() -> Self {
-        Self::Draft
-    }
 }
 
 impl PublicationStatus {
@@ -473,18 +468,13 @@ impl ViewIntent {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ScopeKind {
+    #[default]
     Global,
     Domain,
     MultiDomain,
-}
-
-impl Default for ScopeKind {
-    fn default() -> Self {
-        Self::Global
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -607,18 +597,13 @@ pub enum ShapeKind {
     Boundary,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DraftStatus {
+    #[default]
     Sketch,
     Formalized,
     Valid,
-}
-
-impl Default for DraftStatus {
-    fn default() -> Self {
-        Self::Sketch
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -730,17 +715,12 @@ pub struct DiagramNode {
     pub style_override: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum EdgeRouting {
+    #[default]
     Orthogonal,
     Straight,
-}
-
-impl Default for EdgeRouting {
-    fn default() -> Self {
-        Self::Orthogonal
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

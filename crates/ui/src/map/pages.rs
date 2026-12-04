@@ -1266,6 +1266,8 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
 // Value stream et étape
 // ---------------------------------------------------------------------------
 
+type StageRow = (ObjectId, String, u32, String, Vec<String>, Vec<String>);
+
 #[component]
 pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
     let _ = app.version.get();
@@ -1274,7 +1276,7 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
         return object_not_found("Value stream");
     };
     let stages = data.stages_of(id);
-    let stage_rows: Vec<(ObjectId, String, u32, String, Vec<String>, Vec<String>)> = stages
+    let stage_rows: Vec<StageRow> = stages
         .iter()
         .map(|stage| {
             let products: Vec<String> = stage

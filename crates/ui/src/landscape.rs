@@ -772,9 +772,9 @@ fn build_value_streams(
                 .iter()
                 .filter(|product| product.primary_value_stream_id == Some(stream.id))
                 .filter(|product| {
-                    business_unit.map_or(true, |id| product.business_unit_id == Some(id))
+                    business_unit.is_none_or(|id| product.business_unit_id == Some(id))
                         && business_domain
-                            .map_or(true, |id| product.business_domain_ids.contains(&id))
+                            .is_none_or(|id| product.business_domain_ids.contains(&id))
                 })
                 .collect();
             let text_match =
@@ -835,7 +835,7 @@ fn build_organisation(
 ) -> Vec<OrganisationEntry> {
     data.business_units
         .iter()
-        .filter(|unit| business_unit.map_or(true, |id| id == unit.id))
+        .filter(|unit| business_unit.is_none_or(|id| id == unit.id))
         .filter_map(|unit| {
             let text_match =
                 text_matches(&unit.name, query) || text_matches(&unit.description, query);
@@ -844,7 +844,7 @@ fn build_organisation(
                 .iter()
                 .filter(|product| product.business_unit_id == Some(unit.id))
                 .filter(|product| {
-                    business_domain.map_or(true, |id| product.business_domain_ids.contains(&id))
+                    business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
                 })
                 .filter(|product| {
                     text_match || query.is_empty() || product_matches(data, product, query)
@@ -892,7 +892,7 @@ fn build_business_domains(
 ) -> Vec<BusinessDomainEntry> {
     data.domains
         .iter()
-        .filter(|domain| business_domain.map_or(true, |id| id == domain.id))
+        .filter(|domain| business_domain.is_none_or(|id| id == domain.id))
         .filter_map(|domain| {
             let text_match =
                 text_matches(&domain.name, query) || text_matches(&domain.description, query);
@@ -901,7 +901,7 @@ fn build_business_domains(
                 .iter()
                 .filter(|product| product.business_domain_ids.contains(&domain.id))
                 .filter(|product| {
-                    business_unit.map_or(true, |id| product.business_unit_id == Some(id))
+                    business_unit.is_none_or(|id| product.business_unit_id == Some(id))
                 })
                 .filter(|product| {
                     text_match || query.is_empty() || product_matches(data, product, query)
@@ -936,18 +936,18 @@ fn build_business_domains(
         .collect()
 }
 
-fn filtered_products<'a>(
-    data: &'a MapDataset,
+fn filtered_products(
+    data: &MapDataset,
     capability_id: ObjectId,
     business_unit: Option<ObjectId>,
     business_domain: Option<ObjectId>,
-) -> Vec<&'a Product> {
+) -> Vec<&Product> {
     data.products
         .iter()
         .filter(|product| product.capability_ids.contains(&capability_id))
-        .filter(|product| business_unit.map_or(true, |id| product.business_unit_id == Some(id)))
+        .filter(|product| business_unit.is_none_or(|id| product.business_unit_id == Some(id)))
         .filter(|product| {
-            business_domain.map_or(true, |id| product.business_domain_ids.contains(&id))
+            business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
         })
         .collect()
 }
@@ -1293,10 +1293,10 @@ fn interface_active_on(data: &MapDataset, interface_id: ObjectId, date: &str) ->
             version
                 .available_from
                 .as_deref()
-                .map_or(true, |from| from <= date)
+                .is_none_or(|from| from <= date)
                 && version
                     .available_until
                     .as_deref()
-                    .map_or(true, |until| until >= date)
+                    .is_none_or(|until| until >= date)
         })
 }

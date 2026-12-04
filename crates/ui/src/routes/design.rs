@@ -285,12 +285,9 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
                     {if !reading {
                         view! {
                             <button class="btn primary small" on:click=move |_| {
-                                match designer_publish.apply(ViewCommandBody::PublishView {
+                                if let Ok(()) = designer_publish.apply(ViewCommandBody::PublishView {
                                     visibility: commands::publish_visibility(),
-                                }) {
-                                    Ok(()) => designer_publish.app.notify(t("design.status.published")),
-                                    Err(_) => {}
-                                }
+                                }) { designer_publish.app.notify(t("design.status.published")) }
                             }>{t("design.publish")}</button>
                         }.into_any()
                     } else { ().into_any() }}

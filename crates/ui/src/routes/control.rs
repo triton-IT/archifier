@@ -33,9 +33,9 @@ fn context_sets(
     let products: Vec<&archifier_core::map::Product> = data
         .products
         .iter()
-        .filter(|product| business_unit.map_or(true, |id| product.business_unit_id == Some(id)))
+        .filter(|product| business_unit.is_none_or(|id| product.business_unit_id == Some(id)))
         .filter(|product| {
-            business_domain.map_or(true, |id| product.business_domain_ids.contains(&id))
+            business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
         })
         .collect();
 
@@ -113,11 +113,11 @@ fn interface_active_on(data: &MapDataset, interface_id: ObjectId, date: &str) ->
             version
                 .available_from
                 .as_deref()
-                .map_or(true, |from| from <= date)
+                .is_none_or(|from| from <= date)
                 && version
                     .available_until
                     .as_deref()
-                    .map_or(true, |until| until >= date)
+                    .is_none_or(|until| until >= date)
         })
 }
 

@@ -555,6 +555,7 @@ fn open_drawer(
     drawer.set(Some(kind));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn map_workspace(
     app: App,
     projection: MapProjection,
@@ -769,7 +770,7 @@ fn node_inspector(
         if focus.get() {
             if let Some(input) = name_ref.get() {
                 let _ = input.focus();
-                let _ = input.select();
+                input.select();
             }
             focus.set(false);
         }
@@ -1479,6 +1480,7 @@ fn scope_empty_state(projection: &MapProjection) -> AnyView {
     .into_any()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn map_canvas(
     app: App,
     projection: MapProjection,
@@ -1885,6 +1887,7 @@ fn map_canvas(
     .into_any()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn map_node_view(
     app: App,
     node: MapNode,

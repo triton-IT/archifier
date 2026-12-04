@@ -184,22 +184,19 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                         inside_legend: None,
                         around_legend: Some("Objet lié".into()),
                     });
+                    let relations_summary = if relation_count <= 1 {
+                        format!("{relation_count} relation")
+                    } else {
+                        format!("{relation_count} relations")
+                    };
+                    let usage_label = if usage_count <= 1 {
+                        format!("{usage_count} usage")
+                    } else {
+                        format!("{usage_count} usages")
+                    };
+                    let linked_count = context.around_count();
                     let context_summary = format!(
-                        "{} · {} · {}",
-                        if relation_count <= 1 {
-                            format!("{relation_count} relation")
-                        } else {
-                            format!("{relation_count} relations")
-                        },
-                        if usage_count <= 1 {
-                            format!("{usage_count} usage")
-                        } else {
-                            format!("{usage_count} usages")
-                        },
-                        format!(
-                            "{} élément(s) lié(s)",
-                            context.around_count()
-                        )
+                        "{relations_summary} · {usage_label} · {linked_count} élément(s) lié(s)"
                     );
                     let context_card = focus_context_card(
                         context_summary,

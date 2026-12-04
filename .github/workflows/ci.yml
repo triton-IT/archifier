@@ -25,11 +25,14 @@ jobs:
       - name: Installer Rust (toolchain épinglée)
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          components: rustfmt
+          components: rustfmt, clippy
           cache: true
 
       - name: Vérifier le formatage
         run: cargo fmt --all -- --check
+
+      - name: Vérifier Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Tester le workspace
         run: cargo test --workspace --locked

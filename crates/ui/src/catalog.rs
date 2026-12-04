@@ -660,13 +660,13 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
 }
 
 /// Construit un bouton de filtre actif, retirable d'un seul geste.
-fn filter_chip(label: String, mut remove: impl FnMut(web_sys::MouseEvent) + 'static) -> AnyView {
+fn filter_chip(label: String, remove: impl FnMut(web_sys::MouseEvent) + 'static) -> AnyView {
     view! {
         <button
             class="filter-chip"
             type="button"
             title="Retirer ce filtre"
-            on:click=move |event| remove(event)
+            on:click=remove
         >
             {label}
             <span class="filter-chip-x" aria-hidden="true">"×"</span>
@@ -697,6 +697,7 @@ fn short(value: &str, max: usize) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn active_filter_chips(
     app: App,
     query: &ProductQuery,
