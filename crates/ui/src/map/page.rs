@@ -12,7 +12,7 @@ use crate::map::commands;
 use crate::map::create::{CreateKind, CreateTray};
 use crate::map::palette::MapPalette;
 use crate::map::viewport::{
-    MapGesture, MapLinkSource, MapNodeDrag, MapPan, MapSelection, MapViewport,
+    MapGesture, MapGroupResize, MapLinkSource, MapNodeDrag, MapPan, MapSelection, MapViewport,
 };
 use crate::router::Route;
 use crate::state::{fmt_iso_date, input_value, is_checked, repo, App};
@@ -650,6 +650,7 @@ fn map_header(
                                             {groups.into_iter().map(|group| {
                                                 let id = group.id;
                                                 let name = group.name.clone();
+                                                let manual_bounds = group.manual_bounds;
                                                 view! {
                                                     <li class="map-group-row">
                                                         <input
@@ -665,6 +666,17 @@ fn map_header(
                                                                 );
                                                             }
                                                         />
+                                                        {manual_bounds.then(|| view! {
+                                                            <button
+                                                                class="icon-btn"
+                                                                type="button"
+                                                                aria-label="Rétablir la taille automatique"
+                                                                title="Rétablir la taille automatique"
+                                                                on:click=move |_| commands::reset_group_size(app, id)
+                                                            >
+                                                                "↺"
+                                                            </button>
+                                                        })}
                                                         <button
                                                             class="icon-btn"
                                                             type="button"
@@ -1815,6 +1827,13 @@ fn map_canvas(
                 drag.y = drag.origin_y + dy;
                 gesture.set(Some(MapGesture::Node(drag)));
             }
+            MapGesture::GroupResize(mut resize) => {
+                let dx = (ev.client_x() as f64 - resize.start_client_x) / resize.scale;
+                let dy = (ev.client_y() as f64 - resize.start_client_y) / resize.scale;
+                resize.w = (resize.origin_w + dx).max(80.0);
+                resize.h = (resize.origin_h + dy).max(48.0);
+                gesture.set(Some(MapGesture::GroupResize(resize)));
+            }
         }
     };
 
@@ -1845,10 +1864,25 @@ fn map_canvas(
         if let Some(svg) = svg_from_target(ev.current_target()) {
             let _ = svg.release_pointer_capture(ev.pointer_id());
         }
-        if let MapGesture::Node(drag) = current {
-            if drag.moved {
-                commands::move_anchor(app, drag.object_id, drag.level, drag.x, drag.y);
+        match current {
+            MapGesture::Node(drag) => {
+                if drag.moved {
+                    commands::move_anchor(app, drag.object_id, drag.level, drag.x, drag.y);
+                }
             }
+            MapGesture::GroupResize(resize) => {
+                commands::resize_group(
+                    app,
+                    resize.group_id,
+                    MapGroupBounds {
+                        x: resize.origin_x,
+                        y: resize.origin_y,
+                        w: resize.w,
+                        h: resize.h,
+                    },
+                );
+            }
+            MapGesture::Pan(_) => {}
         }
     };
 
@@ -1973,18 +2007,68 @@ fn map_canvas(
                     }
                 }).collect_view()}
 
-                {groups.into_iter().map(|group| view! {
-                    <g class="map-group" aria-hidden="true">
-                        <rect
-                            x=group.x
-                            y=group.y
-                            width=group.w
-                            height=group.h
-                            rx="16"
-                        ></rect>
-                        <text x=group.x + 12.0 y=group.y + 18.0>{group.name}</text>
-                    </g>
-                }).collect_view()}
+                {move || {
+                    let resize = match gesture.get() {
+                        Some(MapGesture::GroupResize(resize)) => Some(resize),
+                        _ => None,
+                    };
+                    groups.iter().map(|group| {
+                        let (w, h) = resize
+                            .as_ref()
+                            .filter(|resize| resize.group_id == group.id)
+                            .map(|resize| (resize.w, resize.h))
+                            .unwrap_or((group.w, group.h));
+                        let group_id = group.id;
+                        let origin_x = group.x;
+                        let origin_y = group.y;
+                        let origin_w = group.w;
+                        let origin_h = group.h;
+                        let handle_x = group.x + w;
+                        let handle_y = group.y + h;
+                        let name = group.name.clone();
+                        view! {
+                            <g class="map-group" aria-hidden="true">
+                                <rect
+                                    x=group.x
+                                    y=group.y
+                                    width=w
+                                    height=h
+                                    rx="16"
+                                ></rect>
+                                <text x=group.x + 12.0 y=group.y + 18.0>{name}</text>
+                                <circle
+                                    class="map-group-resize"
+                                    cx=handle_x
+                                    cy=handle_y
+                                    r="7"
+                                    on:pointerdown=move |ev: web_sys::PointerEvent| {
+                                        ev.stop_propagation();
+                                        ev.prevent_default();
+                                        let Some(svg) = svg_from_target(ev.current_target()) else {
+                                            return;
+                                        };
+                                        let rect = svg.get_bounding_client_rect();
+                                        let current = viewport.get_untracked();
+                                        let scale = current.scale_in(rect.width(), rect.height());
+                                        let _ = svg.set_pointer_capture(ev.pointer_id());
+                                        gesture.set(Some(MapGesture::GroupResize(MapGroupResize {
+                                            group_id,
+                                            start_client_x: ev.client_x() as f64,
+                                            start_client_y: ev.client_y() as f64,
+                                            origin_x,
+                                            origin_y,
+                                            origin_w,
+                                            origin_h,
+                                            scale,
+                                            w: origin_w,
+                                            h: origin_h,
+                                        })));
+                                    }
+                                ></circle>
+                            </g>
+                        }
+                    }).collect_view()
+                }}
 
                 {move || lasso.get().map(|selection| {
                     let (x, y, w, h) = selection.bounds();

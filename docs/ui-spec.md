@@ -462,7 +462,9 @@ carte ni dans l'Atelier.
   panneau.
 - Quand une lentille secondaire **Risque** ou **Interface** est active, un filtre rapide
   associé apparaît : « Risque : critique et élevé » ou « Inclure les interfaces expirées ».
-- La section **Groupes** liste les groupes authored : renommage en place et suppression.
+- La section **Groupes** liste les groupes authored : renommage en place, suppression et
+  bouton de retour à la taille automatique. Le cadre se redimensionne par sa poignée
+  bas-droit ; sa taille est persistée et respectée par la projection.
 - Au-delà du seuil du niveau (500 à L0/L1, 200 à L2, 150 à L3/L4), la carte émet `MAP-003`,
   affiche un bandeau « Trop de nœuds visibles » et invite à filtrer. Elle ne masque jamais
   silencieusement des objets.

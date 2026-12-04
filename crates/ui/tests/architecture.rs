@@ -343,6 +343,9 @@ fn map_finishes_interface_and_group_controls() {
         "Inclure les objets externes",
         "Risque : critique et élevé",
         "map-group-list",
+        "map-group-resize",
+        "resize_group",
+        "reset_group_size",
         "rename_group",
         "delete_group",
     ] {

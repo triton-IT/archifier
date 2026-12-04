@@ -1440,6 +1440,7 @@ impl Repository {
                 name,
                 level,
                 object_ids: unique.into_iter().collect(),
+                bounds: None,
                 revision: 1,
             });
             data.revision += 1;
@@ -1469,6 +1470,38 @@ impl Repository {
                 return Err(RepoError::new("MAP-406", "Groupe introuvable."));
             };
             group.name = name;
+            group.revision += 1;
+            data.revision += 1;
+            Ok(())
+        })
+    }
+
+    pub fn map_set_group_bounds(&self, id: ObjectId, bounds: MapGroupBounds) -> RepoResult<()> {
+        if bounds.w < 80.0 || bounds.h < 48.0 {
+            return Err(RepoError::new(
+                "MAP-407",
+                "Le cadre d'un groupe doit mesurer au moins 80 × 48.",
+            ));
+        }
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            let Some(group) = data.groups.iter_mut().find(|group| group.id == id) else {
+                return Err(RepoError::new("MAP-406", "Groupe introuvable."));
+            };
+            group.bounds = Some(bounds);
+            group.revision += 1;
+            data.revision += 1;
+            Ok(())
+        })
+    }
+
+    pub fn map_clear_group_bounds(&self, id: ObjectId) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            let Some(group) = data.groups.iter_mut().find(|group| group.id == id) else {
+                return Err(RepoError::new("MAP-406", "Groupe introuvable."));
+            };
+            group.bounds = None;
             group.revision += 1;
             data.revision += 1;
             Ok(())

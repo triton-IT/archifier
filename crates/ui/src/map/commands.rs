@@ -86,6 +86,27 @@ pub fn rename_group(app: App, id: ObjectId, name: &str) {
     }
 }
 
+pub fn resize_group(app: App, id: ObjectId, bounds: MapGroupBounds) {
+    match repo().map_set_group_bounds(id, bounds) {
+        Ok(()) => {
+            app.refresh();
+            app.publish_write();
+        }
+        Err(error) => app.fail(&error),
+    }
+}
+
+pub fn reset_group_size(app: App, id: ObjectId) {
+    match repo().map_clear_group_bounds(id) {
+        Ok(()) => {
+            app.refresh();
+            app.publish_write();
+            app.notify("Taille automatique rétablie.");
+        }
+        Err(error) => app.fail(&error),
+    }
+}
+
 /// Renomme un objet natif depuis le panneau de sélection.
 pub fn rename_object(app: App, object_id: ObjectId, name: &str) {
     match repo().map_rename_object(object_id, name) {

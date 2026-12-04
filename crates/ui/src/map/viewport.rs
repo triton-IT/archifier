@@ -208,10 +208,26 @@ pub struct MapPan {
     pub scale: f64,
 }
 
+/// Redimensionnement du cadre d'un groupe authored depuis son coin bas-droit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MapGroupResize {
+    pub group_id: ObjectId,
+    pub start_client_x: f64,
+    pub start_client_y: f64,
+    pub origin_x: f64,
+    pub origin_y: f64,
+    pub origin_w: f64,
+    pub origin_h: f64,
+    pub scale: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum MapGesture {
     Node(MapNodeDrag),
     Pan(MapPan),
+    GroupResize(MapGroupResize),
 }
 
 #[cfg(test)]

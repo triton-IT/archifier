@@ -1200,16 +1200,28 @@ pub struct MapAnchor {
     pub revision: u64,
 }
 
+/// Cadre manuel d'un groupe authored, exprimé en coordonnées de carte.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MapGroupBounds {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 /// Groupe visuel authored : un nom et des objets à encadrer au même niveau.
 ///
 /// Le groupe ne déplace aucun nœud et ne remplace pas les quartiers dérivés :
-/// la projection calcule une boîte englobante autour des nœuds visibles.
+/// la projection calcule une boîte englobante autour des nœuds visibles, ou
+/// utilise le cadre manuel persisté si l'utilisateur l'a redimensionné.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MapGroup {
     pub id: ObjectId,
     pub name: String,
     pub level: MapLevel,
     pub object_ids: Vec<ObjectId>,
+    #[serde(default)]
+    pub bounds: Option<MapGroupBounds>,
     pub revision: u64,
 }
 
@@ -2270,6 +2282,7 @@ pub struct MapGroupView {
     pub name: String,
     pub level: MapLevel,
     pub node_ids: Vec<String>,
+    pub manual_bounds: bool,
     pub x: f64,
     pub y: f64,
     pub w: f64,
@@ -3092,6 +3105,19 @@ fn group_views(data: &MapDataset, query: &MapQuery, nodes: &[MapNode]) -> Vec<Ma
             if members.is_empty() {
                 return None;
             }
+            if let Some(bounds) = group.bounds {
+                return Some(MapGroupView {
+                    id: group.id,
+                    name: group.name.clone(),
+                    level: group.level,
+                    node_ids: members.iter().map(|node| node.id.clone()).collect(),
+                    manual_bounds: true,
+                    x: bounds.x,
+                    y: bounds.y,
+                    w: bounds.w,
+                    h: bounds.h,
+                });
+            }
             let min_x = members
                 .iter()
                 .map(|node| node.x)
@@ -3113,6 +3139,7 @@ fn group_views(data: &MapDataset, query: &MapQuery, nodes: &[MapNode]) -> Vec<Ma
                 name: group.name.clone(),
                 level: group.level,
                 node_ids: members.iter().map(|node| node.id.clone()).collect(),
+                manual_bounds: false,
                 x: min_x - 12.0,
                 y: min_y - 30.0,
                 w: max_x - min_x + 24.0,
@@ -5003,6 +5030,30 @@ mod tests {
     }
 
     #[test]
+    fn group_manual_bounds_override_the_automatic_box() {
+        let mut data = fixture();
+        data.groups.push(MapGroup {
+            id: id(40),
+            name: "Paiement".into(),
+            level: MapLevel::Enterprise,
+            object_ids: vec![id(6), id(12)],
+            bounds: Some(MapGroupBounds {
+                x: 10.0,
+                y: 20.0,
+                w: 300.0,
+                h: 200.0,
+            }),
+            revision: 2,
+        });
+        let projection = project(&data, &MapQuery::enterprise());
+        let group = &projection.groups[0];
+        assert_eq!(
+            (group.x, group.y, group.w, group.h),
+            (10.0, 20.0, 300.0, 200.0)
+        );
+    }
+
+    #[test]
     fn anchor_conflicts_are_offset_visually_without_writing_data() {
         let mut data = fixture();
         for object_id in [id(6), id(12)] {
@@ -5041,6 +5092,7 @@ mod tests {
             name: "Paiement".into(),
             level: MapLevel::Enterprise,
             object_ids: vec![id(6), id(12)],
+            bounds: None,
             revision: 1,
         });
         let base = project(&fixture(), &MapQuery::enterprise());

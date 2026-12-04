@@ -978,6 +978,13 @@
   font-weight: 600;
 }
 
+.map-group-resize {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  cursor: nwse-resize;
+}
+
 .map-lasso {
   fill: rgba(47, 111, 235, 0.08);
   stroke: var(--accent);

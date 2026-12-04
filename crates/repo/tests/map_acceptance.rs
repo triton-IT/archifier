@@ -343,6 +343,29 @@ fn map_groups_are_persisted_and_projected_without_moving_nodes() {
     let projection = repo.map_projection(&MapQuery::enterprise());
     assert_eq!(projection.groups[0].name, "Groupe paiement renommé");
 
+    repo.map_set_group_bounds(
+        group,
+        MapGroupBounds {
+            x: 10.0,
+            y: 20.0,
+            w: 300.0,
+            h: 200.0,
+        },
+    )
+    .unwrap();
+    let projection = repo.map_projection(&MapQuery::enterprise());
+    assert_eq!(
+        (
+            projection.groups[0].x,
+            projection.groups[0].y,
+            projection.groups[0].w,
+            projection.groups[0].h
+        ),
+        (10.0, 20.0, 300.0, 200.0)
+    );
+    repo.map_clear_group_bounds(group).unwrap();
+    assert!(repo.map_data().groups[0].bounds.is_none());
+
     repo.map_delete_group(group).unwrap();
     assert!(repo.map_data().groups.is_empty());
 }
