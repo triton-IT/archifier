@@ -38,7 +38,7 @@ fn context_sets(
         .filter(|product| {
             business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
         })
-        .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
+        .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
         .collect();
 
     let mut sets = ContextSets {

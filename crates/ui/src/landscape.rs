@@ -778,7 +778,7 @@ fn build_value_streams(
                     business_unit.is_none_or(|id| product.business_unit_id == Some(id))
                         && business_domain
                             .is_none_or(|id| product.business_domain_ids.contains(&id))
-                        && site.is_none_or(|id| data.product_site(product) == Some(id))
+                        && site.is_none_or(|id| data.product_has_site(product, id))
                 })
                 .collect();
             let text_match =
@@ -852,7 +852,7 @@ fn build_organisation(
                 .filter(|product| {
                     business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
                 })
-                .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
+                .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
                 .filter(|product| {
                     text_match || query.is_empty() || product_matches(data, product, query)
                 })
@@ -911,7 +911,7 @@ fn build_business_domains(
                 .filter(|product| {
                     business_unit.is_none_or(|id| product.business_unit_id == Some(id))
                 })
-                .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
+                .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
                 .filter(|product| {
                     text_match || query.is_empty() || product_matches(data, product, query)
                 })
@@ -959,7 +959,7 @@ fn filtered_products(
         .filter(|product| {
             business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
         })
-        .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
+        .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
         .collect()
 }
 

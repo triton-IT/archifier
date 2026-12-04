@@ -390,6 +390,19 @@ fn geography_filters_products_through_business_units() {
         .unwrap();
     repo.map_assign_business_unit_site(business_unit, Some(site))
         .unwrap();
+    let node = repo
+        .map_create_node(NewNode {
+            name: "Datacenter Paris".into(),
+            kind: TechnologyNodeKind::Cluster,
+            environment: Environment::Prod,
+            provider_team_id: Some(team),
+            site_id: Some(site),
+        })
+        .unwrap();
+    assert_eq!(repo.map_data().node(node).unwrap().site_id, Some(site));
+    repo.map_set_node_site(node, None).unwrap();
+    assert_eq!(repo.map_data().node(node).unwrap().site_id, None);
+    repo.map_set_node_site(node, Some(site)).unwrap();
     let product = repo
         .map_create_product(NewProduct {
             name: "Produit Europe".into(),
@@ -539,6 +552,7 @@ fn native_inventory_covers_capabilities_and_nodes() {
             kind: TechnologyNodeKind::Cluster,
             environment: Environment::Prod,
             provider_team_id: Some(team),
+            site_id: None,
         })
         .unwrap();
 

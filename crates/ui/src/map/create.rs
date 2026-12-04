@@ -814,6 +814,7 @@ fn node_form(app: App, teams: Vec<(String, String)>, open: RwSignal<bool>) -> An
             kind: TechnologyNodeKind::parse(&kind.get()).unwrap_or_default(),
             environment: Environment::parse(&environment.get()).unwrap_or_default(),
             provider_team_id: crate::state::parse_object_id(&team.get()),
+            site_id: None,
         };
         if app.run(repo().map_create_node(input)).is_some() {
             name.set(String::new());
@@ -1599,6 +1600,7 @@ pub fn NodeCreate(
             kind: TechnologyNodeKind::parse(&kind.get()).unwrap_or_default(),
             environment: Environment::parse(&environment.get()).unwrap_or_default(),
             provider_team_id: parse_object_id(&team_choice.get()).or(team),
+            site_id: None,
         };
         let Some(node_id) = app.run(repo().map_create_node(input)) else {
             return;

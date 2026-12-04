@@ -3142,11 +3142,11 @@ sélecteur de l'Atelier). Il n'est pas un attribut des produits et n'est pas enc
 filtre global de contexte.
 
 La **géographie** est une entité native `Site` (`Région`, `Pays`, `Ville`, `Site`,
-`Datacenter`, `Cloud`) rattachée aux **business units** par `BusinessUnitSite`.
-Les produits héritent de la géographie de leur business unit. Le contexte de
-géographie filtre le portail, le portefeuille, la Carte, la Bibliothèque, le
-Contrôle, les fiches domaine et les inventaires. Les déploiements par application
-ou nœud restent à relier dans une tranche ultérieure.
+`Datacenter`, `Cloud`) rattachée aux **business units** par `BusinessUnitSite` et aux
+**nœuds de déploiement** par `TechnologyNode.site_id`. Les produits héritent de la
+géographie de leur business unit et des sites des nœuds où leurs applications sont
+déployées. Le contexte de géographie filtre le portail, le portefeuille, la Carte, la
+Bibliothèque, le Contrôle, les fiches domaine et les inventaires.
 
 Une géographie ne doit pas être une chaîne libre ajoutée aux produits.
 
@@ -3156,9 +3156,11 @@ versions d'architecture sans devenir un attribut global des produits.
 ### Conséquences
 
 - Les filtres de contexte sont réels pour BU, domaine, géographie et date.
+- Un produit est dans une géographie par sa BU ou par un nœud de déploiement de ses
+  applications.
 - L'état d'architecture est visible et persisté au niveau de la vue, pas du produit.
 - Les anomalies, la couverture et les exports du Contrôle restent globaux.
-- Les déploiements par application ou nœud restent à rattacher à une géographie.
+- L'état d'architecture reste à étendre aux roadmaps et versions d'architecture.
 
 ---
 

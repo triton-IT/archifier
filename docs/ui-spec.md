@@ -554,10 +554,10 @@ carte ni dans l'Atelier.
 
 ### 13.8 `/infrastructure/:id` — Page infrastructure (L4)
 
-- **Bandeau** : nom, type, environnement, équipe, cycle de vie, criticité.
+- **Bandeau** : nom, type, environnement, équipe, cycle de vie, criticité, **géographie**.
 - **Carte** : nœuds, réseaux, environnements, applications déployées, interfaces techniques.
-- **Sections** : Nœuds · Applications déployées · Interfaces techniques · Résilience ·
-  Obsolescence · Coûts · Incidents.
+- **Sections** : Nœuds · Applications déployées · Interfaces techniques · **Géographie du
+  déploiement** · Résilience · Obsolescence · Coûts · Incidents.
 - **Usage** : répondre à « qu'est-ce qui tourne où ? », « qui dépend de ce nœud ? »,
   « qu'est-ce qui est obsolète ? ».
 

@@ -388,11 +388,7 @@ fn matches_query(
     {
         return false;
     }
-    if !query.site_ids.is_empty()
-        && !data
-            .product_site(product)
-            .is_some_and(|id| query.site_ids.contains(&id))
-    {
+    if !query.site_ids.is_empty() && !data.product_in_sites(product, &query.site_ids) {
         return false;
     }
     if !query.value_stream_ids.is_empty()

@@ -175,6 +175,7 @@ pub struct NewNode {
     pub kind: TechnologyNodeKind,
     pub environment: Environment,
     pub provider_team_id: Option<ObjectId>,
+    pub site_id: Option<ObjectId>,
 }
 
 #[derive(Debug, Clone)]
@@ -1313,6 +1314,11 @@ impl Repository {
                     return Err(RepoError::new("TEAM-404", "Équipe introuvable."));
                 }
             }
+            if let Some(site_id) = input.site_id {
+                if data.site(site_id).is_none() {
+                    return Err(RepoError::new("SITE-404", "Géographie introuvable."));
+                }
+            }
             data.nodes.push(TechnologyNode {
                 id,
                 name,
@@ -1320,12 +1326,39 @@ impl Repository {
                 environment: Some(input.environment),
                 provider_team_id: input.provider_team_id,
                 parent_node_id: None,
+                site_id: input.site_id,
                 application_ids: vec![],
                 lifecycle: LifecycleState::Run,
                 revision: 1,
             });
             data.revision += 1;
             Ok(id)
+        })
+    }
+
+    pub fn map_set_node_site(
+        &self,
+        node_id: ObjectId,
+        site_id: Option<ObjectId>,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if let Some(site_id) = site_id {
+                if data.site(site_id).is_none() {
+                    return Err(RepoError::new("SITE-404", "Géographie introuvable."));
+                }
+            }
+            let node = data
+                .nodes
+                .iter_mut()
+                .find(|node| node.id == node_id)
+                .ok_or_else(|| RepoError::new("PRD-022", "Nœud introuvable."))?;
+            if node.site_id != site_id {
+                node.site_id = site_id;
+                node.revision += 1;
+                data.revision += 1;
+            }
+            Ok(())
         })
     }
 
@@ -2581,6 +2614,7 @@ impl Repository {
                 environment: Some(environment),
                 provider_team_id: Some(provider_team),
                 parent_node_id: None,
+                site_id: None,
                 application_ids: vec![],
                 lifecycle: LifecycleState::Run,
                 revision: 1,

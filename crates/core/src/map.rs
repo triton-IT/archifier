@@ -671,10 +671,7 @@ impl MapFilter {
                     .business_domain_ids
                     .iter()
                     .any(|id| self.business_domain_ids.contains(id)))
-            && (self.site_ids.is_empty()
-                || data
-                    .product_site(product)
-                    .is_some_and(|id| self.site_ids.contains(&id)))
+            && (self.site_ids.is_empty() || data.product_in_sites(product, &self.site_ids))
     }
 
     fn accepts_interface(&self, interface: &MapInterface) -> bool {
@@ -1153,6 +1150,8 @@ pub struct TechnologyNode {
     pub environment: Option<Environment>,
     pub provider_team_id: Option<ObjectId>,
     pub parent_node_id: Option<ObjectId>,
+    #[serde(default)]
+    pub site_id: Option<ObjectId>,
     pub application_ids: Vec<ObjectId>,
     pub lifecycle: LifecycleState,
     pub revision: u64,
@@ -1393,6 +1392,40 @@ impl MapDataset {
         product
             .business_unit_id
             .and_then(|id| self.business_unit_site(id))
+    }
+
+    /// Géographies d'un produit : celle de sa business unit et celles des
+    /// nœuds sur lesquels ses applications sont déployées.
+    pub fn product_sites(&self, product: &Product) -> BTreeSet<ObjectId> {
+        let mut sites = BTreeSet::new();
+        if let Some(site) = product
+            .business_unit_id
+            .and_then(|id| self.business_unit_site(id))
+        {
+            sites.insert(site);
+        }
+        for application_id in &product.application_ids {
+            if let Some(application) = self.application(*application_id) {
+                for node_id in &application.node_ids {
+                    if let Some(site) = self.node(*node_id).and_then(|node| node.site_id) {
+                        sites.insert(site);
+                    }
+                }
+            }
+        }
+        sites
+    }
+
+    pub fn product_has_site(&self, product: &Product, site: ObjectId) -> bool {
+        self.product_sites(product).contains(&site)
+    }
+
+    pub fn product_in_sites(&self, product: &Product, sites: &[ObjectId]) -> bool {
+        sites.is_empty()
+            || self
+                .product_sites(product)
+                .iter()
+                .any(|id| sites.contains(id))
     }
 
     /// Business units parentes, de la plus proche à la racine.
@@ -4622,6 +4655,7 @@ mod tests {
                 environment: Some(Environment::Prod),
                 provider_team_id: Some(team_b.id),
                 parent_node_id: None,
+                site_id: None,
                 application_ids: vec![id(8)],
                 lifecycle: LifecycleState::Run,
                 revision: 1,
@@ -4633,6 +4667,7 @@ mod tests {
                 environment: Some(Environment::Prod),
                 provider_team_id: Some(team_a.id),
                 parent_node_id: None,
+                site_id: None,
                 application_ids: vec![id(7)],
                 lifecycle: LifecycleState::Run,
                 revision: 1,
@@ -5507,6 +5542,34 @@ mod tests {
         let catalog = crate::catalog::product_catalog(&data, &query);
         assert_eq!(catalog.filtered, 1);
         assert_eq!(catalog.items[0].id, id(6));
+    }
+
+    #[test]
+    fn product_sites_include_deployment_nodes() {
+        let mut data = fixture();
+        data.sites.push(Site {
+            id: id(60),
+            name: "Europe".into(),
+            kind: SiteKind::Region,
+            description: String::new(),
+            revision: 1,
+        });
+        data.nodes
+            .iter_mut()
+            .find(|node| node.id == id(16))
+            .expect("nœud de la fixture")
+            .site_id = Some(id(60));
+        let product = data.product(id(6)).expect("produit de la fixture");
+        assert!(data.product_has_site(product, id(60)));
+        assert_eq!(data.product_sites(product).len(), 1);
+
+        let filter = MapFilter {
+            site_ids: vec![id(60)],
+            ..Default::default()
+        };
+        let products = visible_products(&data, &filter);
+        assert_eq!(products.len(), 1);
+        assert_eq!(products[0].id, id(6));
     }
 
     #[test]

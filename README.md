@@ -251,8 +251,8 @@ géométrie stable (C-10 §6 et §10).
 
 - **Groupe multi-sociétés** : aucune `OrganizationUnit` native n'est encore projetée ;
   une société n'est pas un périmètre de carte à ce jour (D-024 §5).
-- **Géographie** : entité `Site` rattachée aux business units et filtrée par le contexte.
-  Le rattachement direct des applications et des nœuds de déploiement reste à faire.
+- **Géographie** : entité `Site` rattachée aux business units et aux nœuds de déploiement.
+  Un produit est géolocalisé par sa BU ou par les nœuds où ses applications sont déployées.
   L'état d'architecture As-Is / Transition / To-Be est porté par chaque vue authored,
   jamais par le produit.
 - **E2E Playwright** : la suite portail / contexte / carte / impact tourne en CI ; la

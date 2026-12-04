@@ -19,7 +19,7 @@ use crate::map::create::{
     ValueStreamCreate,
 };
 use crate::router::Route;
-use crate::state::{input_value, repo, App};
+use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::map::*;
 use archifier_core::ObjectId;
 use leptos::prelude::*;
@@ -3213,6 +3213,13 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
     });
     let application_count = application_rows.len();
     let interface_count = interface_rows.len();
+    let site_name = node
+        .site_id
+        .and_then(|site_id| data.site(site_id))
+        .map(|site| site.name.clone())
+        .unwrap_or_else(|| "Non rattaché".into());
+    let site_options = data.sites.clone();
+    let current_site = node.site_id;
     let context_summary = format!(
         "{} · {} · {}",
         plural(application_count, "application", "applications"),
@@ -3234,6 +3241,7 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
                 <dl class="facts">
                     {fact("Équipe fournisseur", team_name)}
                     {fact("Applications déployées", application_count.to_string())}
+                    {fact("Géographie", site_name)}
                 </dl>
             }
             .into_any(),
@@ -3253,6 +3261,32 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
                 }
                 .into_any()
             },
+        ),
+        panel(
+            "Géographie du déploiement",
+            view! {
+                <label class="map-field">
+                    <span>"Site"</span>
+                    <select
+                        aria-label="Géographie du nœud"
+                        prop:value=current_site.map(|id| id.to_string()).unwrap_or_default()
+                        on:change=move |ev| {
+                            app.run(repo().map_set_node_site(
+                                id,
+                                parse_object_id(&input_value(&ev)),
+                            ));
+                        }
+                    >
+                        <option value="">"Non rattaché"</option>
+                        {site_options.into_iter().map(|site| view! {
+                            <option value=site.id.to_string() selected=Some(site.id) == current_site>
+                                {format!("{} · {}", site.name, site.kind.label())}
+                            </option>
+                        }).collect_view()}
+                    </select>
+                </label>
+            }
+            .into_any(),
         ),
     ];
 

@@ -349,6 +349,10 @@ fn geography_is_a_first_class_entity() {
     }
     let components = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/components.rs");
     assert!(source(&components).contains("context_site"));
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/pages.rs");
+    let pages = source(&pages);
+    assert!(pages.contains("map_set_node_site"));
+    assert!(pages.contains("Géographie du nœud"));
 }
 
 #[test]

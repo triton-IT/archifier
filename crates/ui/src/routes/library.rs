@@ -248,7 +248,7 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
                     business_domain
                         .is_none_or(|id| product.business_domain_ids.contains(&id))
                 })
-                .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
+                .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
                 .collect();
             let has_context = business_unit.is_some() || business_domain.is_some() || site.is_some();
 
