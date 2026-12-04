@@ -3,14 +3,14 @@
 | | |
 |---|---|
 | **Réf.** | C-09 |
-| **Version** | 1.4 — 24/11/2026 (ADR-027 : cycle de vie des business units) |
+| **Version** | 1.4 — 24/11/2026 (D-027 : cycle de vie des business units) |
 | **Propriétaire** | Orchestrateur (gel) ; implémentation : Dev Atelier (`crates/repo`) |
-| **Sources** | ADR-016, ADR-026, `technical-specifications.md` §15.3, `crates/repo/src/lib.rs`, `crates/ui/tests/architecture.rs` ; VD-03, VD-04, VD-15 |
+| **Sources** | D-016, D-026, `technical-specifications.md` §15.3, `crates/repo/src/lib.rs`, `crates/ui/tests/architecture.rs` ; VD-03, VD-04, VD-15 |
 | **Dépend de** | C-01, C-02, C-06 |
 
 ## 1. Règle
 
-`Repository` reste le **port de dépôt unique** (ADR-016). L'Atelier ne touche jamais
+`Repository` reste le **port de dépôt unique** (D-016). L'Atelier ne touche jamais
 IndexedDB, ni `MemoryStore`, ni `SnapshotStore`. Une vue qui appelle `save_layout` ou
 `create_element` directement contourne le bus de commandes : interdit.
 
@@ -226,7 +226,7 @@ pub fn map_set_product_business_unit(
 ```
 
 - `subject_id` référence un objet natif de la carte (produit, équipe, capacité, value
-  stream) ; `None` crée une **vue libre** (ADR-026). Un identifiant inconnu est refusé
+  stream) ; `None` crée une **vue libre** (D-026). Un identifiant inconnu est refusé
   (`OBJ-004`).
 - `set_diagram_subject` incrémente la révision et écrit l'audit ; il ne touche ni au
   layout ni aux objets.
@@ -307,6 +307,6 @@ Règles :
 |---|---|---|
 | 18/11/2026 | 1.0 | `save_layout_expect`, `view_cards`, `rename_interface`, `set_diagram_publication`, `interface_of_version` approuvées à G0 |
 | 18/11/2026 | 1.1 | Ajouts additifs d'implémentation : `update_relationship_endpoints`, `relationship` (lecture). Aucun retrait, aucune signature modifiée. |
-| 22/11/2026 | 1.2 | ADR-026 : `create_diagram_with_subject`, `set_diagram_subject`, `ensure_free_view_domain`, `views_for_subject`. `create_diagram` inchangé. |
-| 23/11/2026 | 1.3 | ADR-027 : `map_create_business_unit`, `map_set_product_business_unit`. Aucun retrait. |
-| 24/11/2026 | 1.4 | ADR-027 : cycle de vie des business units (`map_update_business_unit`, `map_delete_business_unit`, `map_merge_business_units`). Aucun retrait. |
+| 22/11/2026 | 1.2 | D-026 : `create_diagram_with_subject`, `set_diagram_subject`, `ensure_free_view_domain`, `views_for_subject`. `create_diagram` inchangé. |
+| 23/11/2026 | 1.3 | D-027 : `map_create_business_unit`, `map_set_product_business_unit`. Aucun retrait. |
+| 24/11/2026 | 1.4 | D-027 : cycle de vie des business units (`map_update_business_unit`, `map_delete_business_unit`, `map_merge_business_units`). Aucun retrait. |

@@ -6,11 +6,11 @@
 | **Version** | 0.9 — 18/11/2026 : socle, grammaire, navigation, partage implémentés |
 | **Date** | 18 novembre 2026 |
 | **Statut** | **Contrats gelés** ; G0→G4 franchies, G5 partielle (E2E/perf), G6 documentée |
-| **Entrées** | `functional-specifications.md`, `technical-specifications.md` §14.4/§15, ADR-022, `docs/contracts/*`, `docs/ui-spec.md`, `backlog-mvp1.md`, `docs/backlog-mvp2.md` |
+| **Entrées** | `functional-specifications.md`, `technical-specifications.md` §14.4/§15, D-022, `docs/contracts/*`, `docs/ui-spec.md`, `backlog-mvp1.md`, `docs/backlog-mvp2.md` |
 | **Complète** | `technical-specifications.md` sans le réécrire : les écarts sont consignés au §2 |
 
-> **Statut historique.** Ce plan décrit le MVP3 livré sous ADR-022, où `/` ouvrait
-> l'Atelier. Depuis ADR-023/024/025, `/` ouvre le **portefeuille de produits**, `/map` ouvre
+> **Statut historique.** Ce plan décrit le MVP3 livré sous D-022, où `/` ouvrait
+> l'Atelier. Depuis D-023/024/025, `/` ouvre le **portefeuille de produits**, `/map` ouvre
 > la Carte de l'entreprise ; l'Atelier est accessible par `/atelier`, `/design/:id` et
 > `/view/diagrams/:id`.
 
@@ -26,9 +26,9 @@ navigation autour de trois espaces (Atelier, Bibliothèque, Contrôle).
 Ce qui ne change pas :
 
 - `archifier-core` reste pur, sans I/O.
-- `Repository` reste le port unique (ADR-016) ; évolutions additives seulement (C-09).
+- `Repository` reste le port unique (D-016) ; évolutions additives seulement (C-09).
 - Aucune migration destructive ; les snapshots existants restent lisibles.
-- Aucune nouvelle dépendance produit (layout, graphe, icônes, virtualisation) sans ADR.
+- Aucune nouvelle dépendance produit (layout, graphe, icônes, virtualisation) sans décision.
 
 ## 2. Registre des écarts
 
@@ -36,12 +36,12 @@ Chaque écart est **constaté**, **arbitré** et **tracé**. Aucun n'est corrig�
 
 | # | Écart constaté | Source | Arbitrage | Impact |
 |---|---|---|---|---|
-| E-01 | §15.1/§15.2 décrivent un routage `history` avec repli SPA ; l'application est en **fragment** (`#/…`). | ADR-012 vs §15.1 | **ADR-012 maintenu.** Les chemins de §15.2 deviennent des chemins logiques (C-06). Changer de transport casserait les liens et n'apporte rien au produit statique. | Aucun code de routage serveur ; liens partagés en `#/` |
+| E-01 | §15.1/§15.2 décrivent un routage `history` avec repli SPA ; l'application est en **fragment** (`#/…`). | D-012 vs §15.1 | **D-012 maintenu.** Les chemins de §15.2 deviennent des chemins logiques (C-06). Changer de transport casserait les liens et n'apporte rien au produit statique. | Aucun code de routage serveur ; liens partagés en `#/` |
 | E-02 | §14.4.2 ne définit ni `command_id`, ni `view_id`, ni `expected_revision`, ni les identités créées. | VD-03/VD-04 vs §14.4.2 | **Ajout additif** en C-01 : l'idempotence et le 409 exigent une identité de commande et d'objet. Aucun champ retiré. | Bus sérialisable, rejouable |
 | E-03 | §14.4.1 ne modélise **ni ports ni frontières**, alors que FR-044 et VD-10 l'exigent. | FR-044 vs §14.4.1 | **Ports = nœuds `INTERFACE` ancrés** (`node.port`), frontière = zone `DOMAIN` (`boundary`). Aucune 14e commande : `PlaceDraft`/`PlaceExisting`/`Formalize` suffisent (C-01, C-02). | Rendu et validation cohérents |
-| E-04 | Le profil `archimate:3.2` ne contient pas `Capability` (ni couche Stratégie). | C-03 §7, ADR-021 | **Aucune classe inventée.** L'intention `CAPABILITY` utilise `BusinessFunction`/`BusinessService`/`Product`/`Goal`. Ajouter la classe exige une évolution de profil versionnée. | Palette honnête, pas de « 4 » |
+| E-04 | Le profil `archimate:3.2` ne contient pas `Capability` (ni couche Stratégie). | C-03 §7, D-021 | **Aucune classe inventée.** L'intention `CAPABILITY` utilise `BusinessFunction`/`BusinessService`/`Product`/`Goal`. Ajouter la classe exige une évolution de profil versionnée. | Palette honnête, pas de « 4 » |
 | E-05 | Le layout schéma 1 n'a pas de `grid` alors que §14.1 en montre un ; `collapsed` manque aussi. | §14.1 vs `model.rs` | **Ajout additif en schéma 2** (C-02 §3), avec défauts. | Migration sans perte |
-| E-06 | L'accueil actuel affiche un bouton « Enregistrer » et un formulaire de domaine. | FR-050, ADR-022 | **Supprimés de l'Atelier** ; `Ctrl/Cmd+S` en secours ; autosave 800 ms. | VD-04 |
+| E-06 | L'accueil actuel affiche un bouton « Enregistrer » et un formulaire de domaine. | FR-050, D-022 | **Supprimés de l'Atelier** ; `Ctrl/Cmd+S` en secours ; autosave 800 ms. | VD-04 |
 | E-07 | Aucun module i18n ; toutes les chaînes sont en dur. | VD-25 | **Socle i18n créé en W3 avant les écrans**, audit bloquant en W5. | Dette mesurée, pas masquée |
 | E-08 | `arch://relationship` et `arch://version` produisent « page introuvable ». | VD-01 | **Deux routes ajoutées** (C-06 §5) + une lecture additive `interface_of_version` (C-09 §4.5). | Aucun lien cassé |
 | E-09 | Aucun E2E, aucun `tests/e2e`. | VD-22 | **Infrastructure Playwright créée en W1**, scénarios en W5. | Preuve de recette |
@@ -50,7 +50,7 @@ Chaque écart est **constaté**, **arbitré** et **tracé**. Aucun n'est corrig�
 | E-12 | Les commandes `add_node`, `set_node_position`, `add_edge`, `remove_node` écrivent le layout hors bus. | C-01 §1 | **Conservées pour compatibilité**, plus appelées par l'Atelier ; test d'architecture bloquant. | Pas de double chemin d'écriture |
 
 Un écart **nouveau** découvert en cours de vague est ajouté ici par l'orchestrateur, avec
-un ADR s'il change une décision produit ou un contrat.
+une décision s'il change une décision produit ou un contrat.
 
 ## 3. Architecture cible
 
@@ -135,7 +135,7 @@ précédente n'est pas verte. Maximum **4 agents actifs**.
 
 | Rôle | Périmètre d'écriture exclusif | Livrables |
 |---|---|---|
-| Orchestrateur | `docs/contracts/**`, `docs/backlog-mvp3.md`, `technical-specifications-lot3.md`, `docs/ui-spec.md` (base), ADR | contrats, backlog, plan, registre d'écarts |
+| Orchestrateur | `docs/contracts/**`, `docs/backlog-mvp3.md`, `technical-specifications-lot3.md`, `docs/ui-spec.md` (base), décision | contrats, backlog, plan, registre d'écarts |
 | UX | `assets/tokens.css`, `assets/app.css` (consommation), `assets/view-templates/*.json`, `crates/ui/src/components/primitives/**` | tokens, 7 modèles, primitives, maquette de `/` |
 | Analyste | `fixtures/views/*.json`, `i18n/fr.json`, `docs/acceptance/*.md` | 7 fixtures, libellés, Gherkin, jeu « chaîne de conception » |
 
@@ -303,7 +303,7 @@ navigateur. Un budget non mesuré n'est pas « tenu ».
 | Risque | Probabilité | Impact | Mitigation |
 |---|---|---|---|
 | Le bus et le layout divergent | moyenne | haut | une seule projection, tests d'architecture, aucun `save_layout` hors `design::commands` |
-| Le rendu 500 formes casse | moyenne | haut | culling ADR-020, groupes SVG séparés, mesure W1 puis W5 |
+| Le rendu 500 formes casse | moyenne | haut | culling D-020, groupes SVG séparés, mesure W1 puis W5 |
 | La migration de layout perd une forme | faible | critique | diff de géométrie, fixture `legacy-v1.json`, idempotence |
 | L'i18n arrive après les écrans | haute | moyen | socle i18n en W3 **avant** les écrans, audit bloquant W5 |
 | Les alias de routes cassent des liens | moyenne | moyen | table C-06, tests de résolution `arch://` |
@@ -320,7 +320,7 @@ navigateur. Un budget non mesuré n'est pas « tenu ».
    sont verts ; le bundle reste ≤ 3,5 Mo.
 5. Aucun modal dans un parcours de création ; aucun inventaire au lancement.
 6. `docs/ui-spec.md`, `docs/backlog-mvp3.md`, `README.md` et `docs/contracts/*` sont à jour ;
-   ADR-022 est référencé.
+   D-022 est référencé.
 7. Le relecteur a rendu un verdict **GO** pour G1 → G6.
 
 ## 13. Commandes de référence

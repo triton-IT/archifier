@@ -1,5 +1,5 @@
 //! Création inline depuis la carte : aucun modal, aucun changement de route
-//! imposé. Les formulaires restent dans le flux de la carte (ADR-023 §7).
+//! imposé. Les formulaires restent dans le flux de la carte (D-023 §7).
 
 use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::map::*;

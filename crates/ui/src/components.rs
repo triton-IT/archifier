@@ -5,7 +5,9 @@
 
 use crate::i18n::t;
 use crate::router::Route;
-use crate::state::{download_bundle, fmt_date, input_value, repo, storage_is_temporary, App};
+use crate::state::{
+    download_bundle, fmt_date, input_value, parse_object_id, repo, storage_is_temporary, App,
+};
 use archifier_core::{
     ContractDiff, DiffClass, FieldDifference, Lifecycle, Notation, ObjectId, Revision,
     TemporalStatus,
@@ -18,17 +20,33 @@ const EXTERNAL_DIFF_ROWS: usize = 100;
 
 #[component]
 pub fn Shell(app: App, children: Children) -> impl IntoView {
+    Effect::new(move |_| {
+        let _ = app.context_bu.get();
+        let _ = app.context_domain.get();
+        let _ = app.context_date.get();
+        app.save_context();
+    });
+
     view! {
         <div class="app">
+            <IconSprite />
             <header class="topbar">
-                <a class="brand" href="#/">
-                    <span class="brand-mark">"◧"</span>
-                    <span>{t("app.name")}</span>
-                </a>
-                <span class="tagline">{t("app.tagline")}</span>
-                <nav class="topnav">
+                <div class="topbar-inner">
+                    <a class="brand" href="#/">
+                        <span class="brand-mark" aria-hidden="true">
+                            <i></i><i></i><i></i>
+                        </span>
+                        <span class="brand-name">{t("app.name")}</span>
+                    </a>
+                    <span class="tagline">{t("app.tagline")}</span>
+                    <nav class="topnav" aria-label="Navigation principale">
                     <a
                         href="#/"
+                        class:active=move || app.route.get().is_landscape()
+                        aria-current=move || if app.route.get().is_landscape() { "page" } else { "false" }
+                    >"Landscape"</a>
+                    <a
+                        href="#/products"
                         class:active=move || app.route.get().is_products()
                         aria-current=move || if app.route.get().is_products() { "page" } else { "false" }
                     >{t("nav.products")}</a>
@@ -84,13 +102,236 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                         </div>
                     </details>
                 </nav>
-                <UserPicker />
+                <div class="topbar-right">
+                    <ContextMenu app=app />
+                    <a
+                        href="#/business-units"
+                        class="top-link"
+                        class:active=move || app.route.get().is_business_units()
+                        aria-current=move || if app.route.get().is_business_units() { "page" } else { "false" }
+                    >"Business units"</a>
+                    <a
+                        href="#/search"
+                        class="topbar-icon"
+                        class:active=move || matches!(app.route.get(), Route::Search { .. })
+                        aria-current=move || if matches!(app.route.get(), Route::Search { .. }) { "page" } else { "false" }
+                        title="Recherche globale (Ctrl+K)"
+                        aria-label="Recherche globale"
+                    >
+                        <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+                    </a>
+                    <span class="top-sep" aria-hidden="true"></span>
+                    <UserPicker />
+                </div>
+                </div>
             </header>
             <Banners app=app />
             <ExternalNotice app=app />
             <div class="workspace">{children()}</div>
             <ToastHost app=app />
         </div>
+    }
+}
+
+/// Jeu d'icônes local, rendu une seule fois dans la coquille.
+///
+/// Les tracés sont volontairement simples : aucune reproduction d'un jeu
+/// normatif, seulement des repères d'action lisibles.
+#[component]
+fn IconSprite() -> impl IntoView {
+    view! {
+        <svg class="icon-sprite" aria-hidden="true" focusable="false">
+            <symbol id="i-search" viewBox="0 0 16 16">
+                <circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+                <path d="M10.3 10.3 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-chevron" viewBox="0 0 16 16">
+                <path d="m4.5 6.2 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </symbol>
+            <symbol id="i-sliders" viewBox="0 0 16 16">
+                <path d="M2.5 5h11M2.5 11h11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+                <circle cx="6" cy="5" r="1.7" fill="#fff" stroke="currentColor" stroke-width="1.5"></circle>
+                <circle cx="10" cy="11" r="1.7" fill="#fff" stroke="currentColor" stroke-width="1.5"></circle>
+            </symbol>
+            <symbol id="i-map" viewBox="0 0 16 16">
+                <path d="M2.5 4.2 6 2.8l4 1.4 3.5-1.4v9L10 13.2l-4-1.4-3.5 1.4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+                <path d="M6 2.8v9M10 4.2v9" fill="none" stroke="currentColor" stroke-width="1.4"></path>
+            </symbol>
+            <symbol id="i-plus" viewBox="0 0 16 16">
+                <path d="M8 3.2v9.6M3.2 8h9.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-users" viewBox="0 0 16 16">
+                <circle cx="6.2" cy="5.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"></circle>
+                <path d="M2.5 13c0-2 1.7-3.2 3.7-3.2S9.9 11 9.9 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+                <path d="M10.5 4.2a1.8 1.8 0 0 1 0 3.5M11.3 10c1.3.2 2.2 1.2 2.2 2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-route" viewBox="0 0 16 16">
+                <circle cx="4" cy="12" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"></circle>
+                <circle cx="12" cy="4" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"></circle>
+                <path d="M5.6 12h3.1a3.2 3.2 0 0 0 3.2-3.2V5.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-alert" viewBox="0 0 16 16">
+                <path d="M8 2.6 14 13H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+                <path d="M8 6.2v3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+                <circle cx="8" cy="11.4" r=".8" fill="currentColor"></circle>
+            </symbol>
+            <symbol id="i-arrow" viewBox="0 0 16 16">
+                <path d="M3 8h9.4M9 4.4 12.6 8 9 11.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </symbol>
+            <symbol id="i-lock" viewBox="0 0 16 16">
+                <rect x="3.4" y="7" width="9.2" height="6.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <path d="M5.6 7V5.4a2.4 2.4 0 0 1 4.8 0V7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-layers" viewBox="0 0 16 16">
+                <path d="M8 2.2 14 5 8 7.8 2 5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+                <path d="M2 8.2 8 11l6-2.8M2 11.2 8 14l6-2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+            </symbol>
+            <symbol id="i-grid" viewBox="0 0 16 16">
+                <rect x="2.6" y="2.6" width="4.4" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <rect x="9" y="2.6" width="4.4" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <rect x="2.6" y="9" width="4.4" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <rect x="9" y="9" width="4.4" height="4.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+            </symbol>
+            <symbol id="i-plug" viewBox="0 0 16 16">
+                <path d="M5.4 2.4v3M10.6 2.4v3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+                <path d="M3.4 5.4h9.2v2a4.6 4.6 0 0 1-9.2 0z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+                <path d="M8 12v1.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-database" viewBox="0 0 16 16">
+                <ellipse cx="8" cy="4" rx="5" ry="2" fill="none" stroke="currentColor" stroke-width="1.4"></ellipse>
+                <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4" fill="none" stroke="currentColor" stroke-width="1.4"></path>
+                <path d="M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" fill="none" stroke="currentColor" stroke-width="1.4"></path>
+            </symbol>
+            <symbol id="i-server" viewBox="0 0 16 16">
+                <rect x="2.5" y="2.5" width="11" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <rect x="2.5" y="9" width="11" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <circle cx="5" cy="4.75" r=".8" fill="currentColor"></circle>
+                <circle cx="5" cy="11.25" r=".8" fill="currentColor"></circle>
+            </symbol>
+        </svg>
+    }
+}
+
+fn initials(name: &str) -> String {
+    let parts: Vec<&str> = name.split_whitespace().collect();
+    let mut out = String::new();
+    if let Some(first) = parts.first().and_then(|part| part.chars().next()) {
+        out.extend(first.to_uppercase());
+    }
+    if parts.len() > 1 {
+        if let Some(last) = parts.last().and_then(|part| part.chars().next()) {
+            out.extend(last.to_uppercase());
+        }
+    } else if let Some(first) = parts.first() {
+        out = first.chars().take(2).collect::<String>().to_uppercase();
+    }
+    if out.is_empty() {
+        "U".into()
+    } else {
+        out
+    }
+}
+
+#[component]
+fn ContextMenu(app: App) -> impl IntoView {
+    let label = move || {
+        if let Some(id) = app.context_bu.get() {
+            repo()
+                .map_data()
+                .business_unit(id)
+                .map(|unit| unit.name.clone())
+                .unwrap_or_else(|| "Business unit".into())
+        } else {
+            "Contexte".into()
+        }
+    };
+    let active = move || app.context_bu.get().is_some() || app.context_domain.get().is_some();
+    let reset = move |_| {
+        app.context_bu.set(None);
+        app.context_domain.set(None);
+    };
+
+    view! {
+        <details class="context-menu">
+            <summary class="context-trigger" class:active=active title="Contexte d'architecture">
+                <svg class="icon icon-xs" aria-hidden="true"><use href="#i-sliders"></use></svg>
+                <span class="context-trigger-label">{label}</span>
+                <svg class="icon context-chevron" aria-hidden="true"><use href="#i-chevron"></use></svg>
+            </summary>
+            <div class="context-panel" role="group" aria-label="Contexte d'architecture">
+                <header class="context-panel-head">
+                    <strong>"Contexte d'architecture"</strong>
+                    <button class="context-reset" type="button" on:click=reset>"Réinitialiser"</button>
+                </header>
+                <label class="context-field">
+                    <span>"Business unit"</span>
+                    <select
+                        aria-label="Business unit"
+                        prop:value=move || app.context_bu.get().map(|id| id.to_string()).unwrap_or_default()
+                        on:change=move |event| {
+                            app.context_bu.set(parse_object_id(&input_value(&event)));
+                        }
+                    >
+                        <option value="">"Toutes les BU"</option>
+                        {move || {
+                            let _ = app.version.get();
+                            let data = repo().map_data();
+                            data.business_units_in_tree_order()
+                                .iter()
+                                .map(|(unit, depth)| view! {
+                                    <option value=unit.id.to_string()>
+                                        {format!("{}{}", "— ".repeat(*depth), unit.name)}
+                                    </option>
+                                })
+                                .collect_view()
+                        }}
+                    </select>
+                </label>
+                <label class="context-field">
+                    <span>"Domaine métier"</span>
+                    <select
+                        aria-label="Domaine métier"
+                        prop:value=move || app.context_domain.get().map(|id| id.to_string()).unwrap_or_default()
+                        on:change=move |event| {
+                            app.context_domain.set(parse_object_id(&input_value(&event)));
+                        }
+                    >
+                        <option value="">"Tous les domaines"</option>
+                        {move || {
+                            let _ = app.version.get();
+                            let data = repo().map_data();
+                            data.domains
+                                .iter()
+                                .map(|domain| view! {
+                                    <option value=domain.id.to_string()>{domain.name.clone()}</option>
+                                })
+                                .collect_view()
+                        }}
+                    </select>
+                </label>
+                <label class="context-field">
+                    <span>"Date de référence"</span>
+                    <input
+                        type="date"
+                        aria-label="Date de référence"
+                        prop:value=move || app.context_date.get()
+                        on:change=move |event| {
+                            let value = input_value(&event);
+                            if !value.trim().is_empty() {
+                                app.context_date.set(value);
+                            }
+                        }
+                    />
+                </label>
+                <div class="context-facts">
+                    <span><b>"Monde"</b><small>"Géographie"</small></span>
+                    <span><b>"As-Is"</b><small>"État"</small></span>
+                </div>
+                <p class="context-note">
+                    "Le contexte s'applique au portail, au portefeuille, à la bibliothèque, à la carte, à l'inventaire du Contrôle et aux fiches domaine. La date de référence filtre les interfaces de la carte, des fiches domaine et de l'inventaire ; sur une fiche, son domaine est prioritaire."
+                </p>
+            </div>
+        </details>
     }
 }
 
@@ -103,11 +344,15 @@ fn UserPicker() -> impl IntoView {
             <span class="user-chip" title="Utilisateur courant">
                 {move || {
                     let id = current();
-                    users
+                    let name = users
                         .iter()
                         .find(|u| u.id == id)
                         .map(|u| u.display_name.clone())
-                        .unwrap_or_else(|| "Utilisateur".into())
+                        .unwrap_or_else(|| "Utilisateur".into());
+                    view! {
+                        <span class="user-avatar" aria-hidden="true">{initials(&name)}</span>
+                        <span class="user-name">{name}</span>
+                    }
                 }}
             </span>
         }

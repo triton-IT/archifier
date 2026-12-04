@@ -6,7 +6,7 @@
 | **Version** | 0.3 — G1 franchi |
 | **Date** | 18 novembre 2026 |
 | **Statut** | **G1 franchi** — contrats C-01 → C-10 figés, spike T7-00 vert |
-| **Ne remplace pas** | `functional-specifications.md`, `technical-specifications.md`, `technical-specifications-lot1-front-local.md`, ADR-011, ADR-012, ADR-013, ADR-014 |
+| **Ne remplace pas** | `functional-specifications.md`, `technical-specifications.md`, `technical-specifications-lot1-front-local.md`, D-011, D-012, D-013, D-014 |
 | **Portée** | Adaptations du modèle, schéma CRDT, transport, persistance, projection, fusion, OpenAPI/AsyncAPI, cycle de vie, migration de métamodèle, proxy, port de dépôt |
 
 ## 0. Invariants non négociables
@@ -25,7 +25,7 @@
 
 | Dépendance | Version | Usage | Justification |
 |---|---|---|---|
-| `yrs` | `0.25` | CRDT `Y.Text`, `Y.Map`, `Y.Array` | autorisée par ADR-014. Constat de compilation du 18/11/2026 : 0.27.4 et 0.28.1 échouent en E0658 (`if let` guards instables sur Rust 1.94) ; 0.25.0 compile et passe le spike T7-00. |
+| `yrs` | `0.25` | CRDT `Y.Text`, `Y.Map`, `Y.Array` | autorisée par D-014. Constat de compilation du 18/11/2026 : 0.27.4 et 0.28.1 échouent en E0658 (`if let` guards instables sur Rust 1.94) ; 0.25.0 compile et passe le spike T7-00. |
 | `sha2` | `0.10` (déjà verrouillé en 0.10.9) | empreinte canonique OpenAPI/AsyncAPI | pure Rust, déjà dans le graphe, aucune nouvelle surface transitive |
 | `serde_yaml_ng` | `0.10` | import YAML OpenAPI 3.0/3.1/3.2 et AsyncAPI 2.x/3.x | fork maintenu de `serde_yaml`, pur Rust via `unsafe-libyaml`, compatible WASM, MSRV 1.64 |
 
@@ -35,18 +35,18 @@ Alternatives écartées :
 - `yaml_serde` : maintenu par la YAML Organization, mais s'appuie sur `libyaml-rs` (binding C), moins adapté au build `wasm32-unknown-unknown`.
 - `serde-saphyr` : très bon candidat (panic-free, WASM), mais MSRV 1.89 alors que le workspace déclare `rust-version = "1.88"` ; à réévaluer si le workspace monte de MSRV.
 
-Toute autre dépendance passe par un ADR et une validation explicite. `archifier-proxy` ne doit jamais être une dépendance de `archifier-ui`.
+Toute autre dépendance passe par une décision et une validation explicite. `archifier-proxy` ne doit jamais être une dépendance de `archifier-ui`.
 
 ## 1. Écarts constatés avec l'état annoncé au 18/11/2026
 
 | Réf. | Constat vérifié | Conséquence pour le lot 2 |
 |---|---|---|
-| E-01 | `RepositoryPort` n'existe pas comme trait dans le code. `archifier-ui` utilise `archifier_repo::Repository`, type concret, via `state::repo()`. | **Décision G1, option B (ADR-016)** : le type `Repository` est le port effectif, centralisé par `state::repo()` ; aucune vue n'accède au stockage. Pas d'extraction de trait en W1. |
-| E-02 | `WriteTx` n'existe pas comme type dans le code. Le chemin d'écriture est `Repository::mutate`, privé, avec validation et persistance atomique. | Le contrat de gouvernance est conservé fonctionnellement ; le nom `WriteTx` reste celui de la cible. Ne pas renommer le chemin existant sans ADR. |
+| E-01 | `RepositoryPort` n'existe pas comme trait dans le code. `archifier-ui` utilise `archifier_repo::Repository`, type concret, via `state::repo()`. | **Décision G1, option B (D-016)** : le type `Repository` est le port effectif, centralisé par `state::repo()` ; aucune vue n'accède au stockage. Pas d'extraction de trait en W1. |
+| E-02 | `WriteTx` n'existe pas comme type dans le code. Le chemin d'écriture est `Repository::mutate`, privé, avec validation et persistance atomique. | Le contrat de gouvernance est conservé fonctionnellement ; le nom `WriteTx` reste celui de la cible. Ne pas renommer le chemin existant sans décision. |
 | E-03 | Aucun code de collaboration : ni CRDT, ni transport, ni présence. | W3/W4 partent de zéro, derrière les contrats C-01 → C-07. |
-| E-04 | `docs/adr/ADR-015-transport-synchronisation.md` était absent au début de W0 ; ADR-015 n'existait que comme ligne du tableau §20. | **Résolu le 18/11/2026** : ADR-015 créé et accepté. |
+| E-04 | `docs/technical-specifications-decisions.md` était absent au début de W0 ; D-015 n'existait que comme ligne du tableau §20. | **Résolu le 18/11/2026** : D-015 créé et accepté. |
 | E-05 | `cargo fmt --all -- --check` échoue ; `cargo clippy --workspace --all-targets -- -D warnings` échoue dès `core` (`manual_range_contains`). | Normalisation mécanique en W0, avant toute vague parallèle. |
-| E-06 | Deux `panic!` hors tests : `crates/repo/src/lib.rs:509` (profils embarqués) et `crates/ui/src/state.rs:29` (dépôt non installé). | **Résolu en W0** : profils illisibles ⇒ `MetamodelRegistry::default()` + `profile_error()` ; dépôt non installé ⇒ repli mémoire anti-panic documenté dans ADR-016. |
+| E-06 | Deux `panic!` hors tests : `crates/repo/src/lib.rs:509` (profils embarqués) et `crates/ui/src/state.rs:29` (dépôt non installé). | **Résolu en W0** : profils illisibles ⇒ `MetamodelRegistry::default()` + `profile_error()` ; dépôt non installé ⇒ repli mémoire anti-panic documenté dans D-016. |
 | E-07 | Le dépôt n'est pas un dépôt Git. Les worktrees d'isolation ne sont pas disponibles. | Isolation par périmètre de fichiers exclusif et intégration séquentielle par l'orchestrateur. |
 | E-08 | `backlog-mvp1.md` conserve 81 lignes à `⬜` alors que la synthèse en tête distingue livré / partiel / non livré. | Ne pas réécrire le backlog lot 1 ; la ventilation de tête fait foi. Le backlog MVP2 tient l'état ligne à ligne. |
 
@@ -433,7 +433,7 @@ payload    : payload_len octets
 | `InProcessTransport` | tests | canal en mémoire, ordre et partitions contrôlables | convergence, retard, perte, reconnexion |
 | `WebSocketTransport` | préparé, **non activé** | `RelaySocket` injecté (trait), relais en mémoire dans les tests | lot 3, invisible pour l'utilisateur |
 
-`archifier:collab:v1` est la seule constante de canal. Le trait de C-03 (avec `SubscriptionId`, `unsubscribe`, `peers`, `status`) est la seule signature de référence ; le tableau §21.4 et ADR-014 sont amendés par ce contrat.
+`archifier:collab:v1` est la seule constante de canal. Le trait de C-03 (avec `SubscriptionId`, `unsubscribe`, `peers`, `status`) est la seule signature de référence ; le tableau §21.4 et D-014 sont amendés par ce contrat.
 
 - `WebSocketTransport` ne doit être instancié par aucun chemin UI. Un test d'architecture vérifie que `crates/ui` ne le mentionne pas.
 - `LocalBroadcastTransport` expose ses limites dans l'UI : même origine, même profil de navigateur, aucune frontière de sécurité.
@@ -611,7 +611,7 @@ La CRDT est la source de vérité des champs collaboratifs. Les lectures UI pass
 | `Repository::story_detail(id)` / `playback(id)` | `story` CRDT si chargé, sinon `Story.structure` |
 | commentaires d'une revue / d'un objet | `comments` CRDT si chargé, sinon `Dataset.comments` |
 
-Une vue ne lit jamais directement IndexedDB. Elle ne connaît que le type `Repository`, via `state::repo()` (ADR-016).
+Une vue ne lit jamais directement IndexedDB. Elle ne connaît que le type `Repository`, via `state::repo()` (D-016).
 
 ### 8.2 Écriture : projection explicite
 
@@ -720,7 +720,7 @@ pub enum ContractFormat {
 - Migration additive : les snapshots existants désérialisent avec `None`.
 - `contract_snapshot` (normalisé) reste présent ; `contract_raw` conserve l'octet-à-octet pour l'export et la réimportation.
 - `contract_hash` est l'empreinte SHA-256 du JSON canonique (clés triées, sans espaces significatifs). Un import du même document ne crée ni version ni interface (`OAS-050`).
-- L'empreinte **exclut récursivement** le namespace `x-architecture-*` : un export enrichi puis réimporté produit la même empreinte (ADR-018).
+- L'empreinte **exclut récursivement** le namespace `x-architecture-*` : un export enrichi puis réimporté produit la même empreinte (D-018).
 - `sourceFingerprint` (spécification fonctionnelle) et `contract_hash` désignent le même champ ; le nom de code est `contract_hash`.
 - L'import accepte JSON et YAML (`serde_yaml_ng 0.10`, approuvé en G1) ; le document brut est conservé sous sa forme textuelle d'origine.
 - `sha2 0.10` est déjà verrouillé dans le graphe (0.10.9) ; aucune nouvelle surface transitive n'est introduite.
@@ -819,7 +819,7 @@ Toute évolution est additive (`serde(default)`), sans changement d'identifiant.
   - `default_policy = "preserve"` (un objet non mappé conserve son type et son identifiant).
 - Outil de diagnostic : pour chaque objet, indique `compatible`, `mapped`, `unmapped`, `requires_review`. Aucun objet n'est migré automatiquement.
 - Aucune classe `archimate:4.*` n'est déclarée dans un profil chargeable. Un test échoue si un identifiant de classe commence par `archimate:4`.
-- `docs/metamodel-coverage.md` est généré par `coverage_report()` ; à ce stade il donne les compteurs par profil. W2 l'étend aux classes, relations, couverture et lacunes (ADR-021).
+- `docs/metamodel-coverage.md` est généré par `coverage_report()` ; à ce stade il donne les compteurs par profil. W2 l'étend aux classes, relations, couverture et lacunes (D-021).
 - T3-05 : la palette et l'inspecteur lisent le profil au runtime. Ajouter une classe dans un TOML doit suffire ; un test charge un profil synthétique et vérifie la palette et les propriétés sans modification de code.
 
 ## 14. IA locale et proxy
@@ -859,12 +859,12 @@ Au 18/11/2026 :
 
 ### 15.2 Décision : le type `Repository` est le port
 
-L'arbitrage G1 retient **l'option B**, formalisée par `docs/adr/ADR-016-port-depot-type-repository.md` :
+L'arbitrage G1 retient **l'option B**, formalisée par `docs/technical-specifications-decisions.md` :
 
 1. L'API publique de `archifier_repo::Repository` **est** le contrat de dépôt du MVP2. Elle est gelée pour la durée du lot 2.
 2. `crates/ui/src/state.rs` expose `repo()` et reste le **seul** point d'accès de l'UI au dépôt.
 3. Aucune vue n'importe `Repository`, `idb`, `SnapshotStore` ou `CollabStore`.
-4. `boot.rs` est la **racine de composition normale** : c'est le seul fichier autorisé à connaître `IdbStore`, `MemoryStore` pour le démarrage réel et, au lot 2, `IdbCollabStore`. Exception anti-panic documentée : `state::repo()` peut construire un dépôt vide en mémoire si `install` n'a pas eu lieu (ADR-016 §3).
+4. `boot.rs` est la **racine de composition normale** : c'est le seul fichier autorisé à connaître `IdbStore`, `MemoryStore` pour le démarrage réel et, au lot 2, `IdbCollabStore`. Exception anti-panic documentée : `state::repo()` peut construire un dépôt vide en mémoire si `install` n'a pas eu lieu (D-016 §3).
 5. Le chemin d'écriture de gouvernance reste `Repository::mutate` ; `WriteTx` demeure une cible de nommage, pas un type du MVP2.
 6. Il n'y a **pas** d'extraction de trait en W1. Toute demande d'évolution de l'API publique passe par l'orchestrateur.
 
@@ -880,11 +880,11 @@ L'arbitrage G1 retient **l'option B**, formalisée par `docs/adr/ADR-016-port-de
 
 ### 15.4 Conséquence pour le lot 3
 
-Un futur `HttpRepository` ne sera pas substituable par simple changement de type. Il devra soit exposer la même API publique que `Repository`, soit être caché derrière une façade évaluée dans un ADR ultérieur. Cette dette est acceptée et documentée dans ADR-016.
+Un futur `HttpRepository` ne sera pas substituable par simple changement de type. Il devra soit exposer la même API publique que `Repository`, soit être caché derrière une façade évaluée dans une décision ultérieur. Cette dette est acceptée et documentée dans D-016.
 
 ## 16. Virtualisation du canvas et budgets
 
-- `ADR-020` : virtualisation du canvas.
+- `D-020` : virtualisation du canvas.
 - Rendu SVG : seuls les nœuds et arêtes **visibles** (viewport + marge) sont montés ; les nœuds sélectionnés et leurs voisins directs restent montés.
 - Les arêtes dont les deux extrémités sont hors viewport ne sont pas rendues.
 - Au-delà de 200 nœuds, un niveau de détail réduit les libellés à la sélection et au survol.
@@ -942,16 +942,16 @@ Aucun repli Automerge. Le détail et les commandes sont dans `crates/collab/READ
 
 | Réf. | Décision | Statut |
 |---|---|---|
-| D-01 | `RepositoryPort` : **option B**, le type `Repository` est le port, centralisé par `state::repo()` (ADR-016) | ✅ rendu |
+| D-01 | `RepositoryPort` : **option B**, le type `Repository` est le port, centralisé par `state::repo()` (D-016) | ✅ rendu |
 | D-02 | Normalisation `fmt` / `clippy` en W0, orchestrateur seul, aucun changement de comportement | ✅ fait |
 | D-03 | Suppression des deux `panic!` hors tests : profils illisibles + repli anti-panic | ✅ fait |
 | D-04 | Scénario « relations incompatibles » : **option A**, la seconde écriture est refusée par la gouvernance (`409`/validation), aucune relation supprimée ; `MERGE_VIOLATION` reste réservé aux vues collaboratives fusionnées | ✅ rendu |
-| D-05 | ADR-015 : matérialisé le 18/11/2026 (`docs/adr/ADR-015-transport-synchronisation.md`) | ✅ fait |
+| D-05 | D-015 : matérialisé le 18/11/2026 (`docs/technical-specifications-decisions.md`) | ✅ fait |
 | D-06 | Parseur YAML : `serde_yaml_ng = "0.10"` autorisé | ✅ rendu |
 | D-07 | `sha2 = "0.10"` autorisé (déjà verrouillé en 0.10.9) | ✅ rendu |
 | D-08 | `local_state` IndexedDB pour les acquittements de notifications : inclus dans la migration v2, jamais exporté | ✅ figé |
-| D-09 | Champs `contract_raw` / `contract_hash` / politique de cycle de vie : ajouts additifs `serde(default)`, ADR-019 | à figer W1/W5 |
-| D-10 | Virtualisation du canvas : ADR-020, culling sans dépendance | à figer W7 |
+| D-09 | Champs `contract_raw` / `contract_hash` / politique de cycle de vie : ajouts additifs `serde(default)`, D-019 | à figer W1/W5 |
+| D-10 | Virtualisation du canvas : D-020, culling sans dépendance | à figer W7 |
 | D-11 | `yrs` épinglé en `0.25` : 0.27/0.28 échouent en E0658 sur Rust 1.94, 0.25 compile et passe T7-00 | ✅ fait |
 
 ## Historique
@@ -959,5 +959,5 @@ Aucun repli Automerge. Le détail et les commandes sont dans `crates/collab/READ
 | Version | Date | Changement |
 |---|---|---|
 | 0.1 | 18/11/2026 | Squelette G1 : schéma CRDT par champ, `CollabEdit`, `SyncTransport`, présence, persistance, projection, fusion, OpenAPI/AsyncAPI, cycle de vie, migration, IA, port de dépôt. |
-| 0.2 | 18/11/2026 | Arbitrages G1 intégrés : port de dépôt = type `Repository` (ADR-016), relations incompatibles = 409 + `MERGE_VIOLATION`, `serde_yaml_ng` et `sha2` approuvés. |
-| 0.3 | 18/11/2026 | G1 franchi : schéma CRDT complété, types auxiliaires gelés, présence/wire, stores v2, projection et historique, spike T7-00 mesuré, ADR-011/012/013 matérialisés. |
+| 0.2 | 18/11/2026 | Arbitrages G1 intégrés : port de dépôt = type `Repository` (D-016), relations incompatibles = 409 + `MERGE_VIOLATION`, `serde_yaml_ng` et `sha2` approuvés. |
+| 0.3 | 18/11/2026 | G1 franchi : schéma CRDT complété, types auxiliaires gelés, présence/wire, stores v2, projection et historique, spike T7-00 mesuré, D-011/012/013 matérialisés. |

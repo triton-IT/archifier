@@ -2380,7 +2380,7 @@ impl Repository {
         self.create_diagram_with_subject(domain_id, name, notation, None)
     }
 
-    /// Crée une vue avec un sujet facultatif (C-01, ADR-026).
+    /// Crée une vue avec un sujet facultatif (C-01, D-026).
     ///
     /// `subject_id` désigne un objet natif documenté par la vue (produit,
     /// capacité, value stream…). `None` crée une **vue libre**.
@@ -2436,7 +2436,7 @@ impl Repository {
         })
     }
 
-    /// Précise ou retire le sujet d'une vue (ADR-026). Le rattachement reste
+    /// Précise ou retire le sujet d'une vue (D-026). Le rattachement reste
     /// facultatif : une vue libre peut le rester toute sa vie.
     pub fn set_diagram_subject(
         &self,

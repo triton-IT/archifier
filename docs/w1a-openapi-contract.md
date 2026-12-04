@@ -355,6 +355,6 @@ Sévérité du diff : `Breaking > Unknown > Compatible`. `requires_confirmation 
 
 - Proposition d'objets de données depuis `components.schemas` : **hors W1a**, noté pour W1b.
 - `export_openapi_raw` : W1b si le temps manque.
-- JCS RFC 8785 complet : W1a utilise un sous-ensemble documenté (clés triées, nombres sérialisés par `serde_json`) ; un ADR JCS pourra être ajouté si un besoin d'interopérabilité strict apparaît.
+- JCS RFC 8785 complet : W1a utilise un sous-ensemble documenté (clés triées, nombres sérialisés par `serde_json`) ; une décision JCS pourra être ajouté si un besoin d'interopérabilité strict apparaît.
 
 

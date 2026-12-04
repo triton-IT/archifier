@@ -1,4 +1,4 @@
-﻿# Spécifications techniques — Archifier v0.1 (MVP1)
+# Spécifications techniques — Archifier v0.1 (MVP1)
 
 | | |
 |---|---|
@@ -18,9 +18,14 @@ Ce document est **prescriptif**. Il ne discute pas les exigences fonctionnelles 
 Conventions :
 
 - **DOIT / NE DOIT PAS** : contrainte vérifiable par un test ou une revue.
-- **DEVRAIT** : choix par défaut ; toute déviation doit être consignée dans un ADR (`docs/adr/`).
+- **DEVRAIT** : choix par défaut ; toute déviation doit être consignée dans une décision (`docs/technical-specifications-decisions.md`).
 - Les identifiants entre backticks (`BR-002`, `MM-REL-001`, `WP-05`) sont des références stables et **doivent rester identiques** dans le code, les tests et les messages d'erreur.
 - Les extraits de code sont **normatifs sur la forme**, illustratifs sur les détails sans conséquence.
+
+> **État courant (D-028 / D-029, 4 décembre 2026).** L'accueil `/` est le portail
+> Enterprise Architecture ; le portefeuille de produits est sur `#/products`, la carte sur
+> `#/map`. Le contexte BU / domaine / date est partagé et persisté. Les décisions
+> d'architecture sont consolidées dans `docs/technical-specifications-decisions.md`.
 
 ### 0.1 Décisions ouvertes héritées des spécifications fonctionnelles
 
@@ -35,7 +40,7 @@ La spec fonctionnelle laisse sept arbitrages ouverts (§ « Risques et points à
 | Conventions de nommage | Unicité insensible à la casse par domaine pour les éléments, globale pour les interfaces (`logical_interface_key`) | §6.5 |
 | Profondeur d'analyse d'impact | 3 sauts par défaut, paramétrable de 1 à 6 | §10.3 |
 | Format canonique des contrats OpenAPI | JSON canonique (RFC 8785) + conservation du document source brut | §11 |
-| Point d’entrée et nature de l’UI | **Atelier de vues** : designer de vues comme surface première, posture conception/lecture sur un même canevas ; l’inventaire est un espace de contrôle secondaire | §15.0, ADR-022 |
+| Point d’entrée et nature de l’UI | **Atelier de vues** : designer de vues comme surface première, posture conception/lecture sur un même canevas ; l’inventaire est un espace de contrôle secondaire | §15.0, D-022 |
 
 ---
 
@@ -57,7 +62,7 @@ La spec fonctionnelle laisse sept arbitrages ouverts (§ « Risques et points à
 | Identifiants | `ulid` | majeure courante |
 | Tests E2E | Playwright (Node 24 déjà présent) | — |
 
-Les versions exactes DOIVENT être figées dans `Cargo.lock` au lot WP-00, et toute déviation d'API d'une dépendance DOIT produire un ADR. Ne jamais coder contre une API supposée : vérifier sur `docs.rs` avant usage.
+Les versions exactes DOIVENT être figées dans `Cargo.lock` au lot WP-00, et toute déviation d'API d'une dépendance DOIT produire une décision. Ne jamais coder contre une API supposée : vérifier sur `docs.rs` avant usage.
 
 ### 1.2 Pourquoi Rust/WASM est le bon choix **pour ce projet**
 
@@ -186,7 +191,7 @@ archifier/
 │  └─ e2e/                         # Playwright
 ├─ scripts/                        # PowerShell (dev Windows) + bash (CI)
 └─ docs/
-   ├─ adr/
+   ├─ décision/
    ├─ api-contract.md
    └─ runbook.md
 ```
@@ -390,7 +395,7 @@ impl MetamodelRegistry {
 - Au démarrage, le hash SHA-256 de chaque profil est enregistré dans `metamodel_versions`. Le hash est exposé dans `GET /api/meta/metamodels`.
 - Fichier de migration futur `profiles/mappings/archimate-3.2_to_4.x.toml` avec `[[element_map]] from/to`, `[[relation_map]] from/to`, `[unmapped] policy = "keep" | "block"`. **Aucun mapping n'est livré au MVP1** : le fichier n'existe pas et le chargeur doit refuser un identifiant de mapping inconnu.
 
-> **Amendement MVP2 (ADR-021, 18/11/2026).** Le chemin et le schéma retenus sont
+> **Amendement MVP2 (D-021, 18/11/2026).** Le chemin et le schéma retenus sont
 > `crates/metamodel/mappings/archimate-3.2-to-4.x.toml` avec `source_profile`,
 > `target_profile`, `status = "unpublished"`, `classes = []`, `relations = []` et
 > `default_policy = "preserve"`. La formulation ci-dessus est supersédée.
@@ -1673,7 +1678,7 @@ Règles :
 2. `Connect` interroge `metamodel.is_relation_allowed` **avant** de créer la relation ; un refus renvoie `DSG-002` et laisse la vue intacte.
 3. `Formalize` est la seule commande qui crée un `ModelElement` depuis un croquis ; elle exige `metaclass` et `domain_id`.
 4. `DeleteRepresentation` ne supprime que la représentation ; la suppression d’objet est une commande distincte et confirmée.
-5. Toute commande est **idempotente** par `command_id`, ce qui prépare la collaboration (ADR-014) sans l’activer.
+5. Toute commande est **idempotente** par `command_id`, ce qui prépare la collaboration (D-014) sans l’activer.
 
 #### 14.4.3 Pile d’annulation et enregistrement
 
@@ -1701,7 +1706,7 @@ L’outil actif est visible, le curseur change, et `Échap` revient toujours à 
 #### 14.4.5 Rendu et performance de l’Atelier
 
 - Le rendu reste **SVG** ; les bandes, zones et arêtes sont dans des groupes distincts pour éviter de repeindre la vue entière au déplacement.
-- Les couches et zones sont rendues avant les nœuds ; les nœuds sont virtualisés par viewport au-delà de 200 formes (ADR-020).
+- Les couches et zones sont rendues avant les nœuds ; les nœuds sont virtualisés par viewport au-delà de 200 formes (D-020).
 - Le curseur temporel ne recalcule que les styles d’état, jamais la géométrie.
 - Le cadrage applique `transform` sur le groupe racine ; le déplacement d’un nœud ne déclenche que la mise à jour de son `transform` local.
 
@@ -1711,7 +1716,7 @@ L’outil actif est visible, le curseur change, et `Échap` revient toujours à 
 
 ### 15.0 Principe directeur (MVP3, historique) : l’Atelier était le point d’entrée
 
-> Le §15.0 décrit la coque MVP3. Depuis ADR-023/024, `/` est la **Carte de l’entreprise**,
+> Le §15.0 décrit la coque MVP3. Depuis D-023/024, `/` est la **Carte de l’entreprise**,
 > en lecture Produits, et l’Atelier est une surface d’édition secondaire (`/atelier`).
 
 L’application s’ouvre sur l’**Atelier de vues**, pas sur un inventaire, un tableau de bord de domaines ou une liste d’objets. Trois espaces structurent la coque :
@@ -1726,7 +1731,7 @@ Un objet reste consultable et éditable dans une **fiche** (`/view/elements/:id`
 
 **Règle d’implémentation bloquante.** Aucun composant de création ne DOIT exiger une navigation hors de `/` ou de `/view/diagrams/:id` pour produire un objet. Les formulaires de fiche sont des vues secondaires du même contrat de commande.
 
-> **Avenant ADR-023/024/025 (21/11/2026) — l’accueil est le portefeuille, la carte est `/map`.** Le §15.0 ci-dessus décrit la coque du MVP3. La cible v0.4 ajoute un **portefeuille de produits** à `/` (`ProductQuery::home()`, ADR-025) : cartes produit et filtres relationnels sérialisés dans l’URL. La **Carte** reste une surface de navigation sur `/map` (`MapQuery::map_default()`) : projection générée du référentiel, cinq niveaux (entreprise, portefeuille, produit, application, infrastructure), lentilles et liens profonds ; à L0, les seuls nœuds sont des produits. L’Atelier reste la surface d’édition des vues authored (`/atelier`, `/design/:id`, `/view/diagrams/:id`). Les routes, objets, cardinalités, règles d’agrégation et paramètres de lien sont fixés par `docs/contracts/C-10-produit-carte-navigation.md`. Le moteur de projection ne se confond pas avec le layout d’un `DiagramLayout` (C-02), qui reste la géométrie d’une vue authored. Aucun champ de C-01..C-09 n’est retiré.
+> **Avenant D-023/024/025 (21/11/2026) — l’accueil est le portefeuille, la carte est `/map`.** Le §15.0 ci-dessus décrit la coque du MVP3. La cible v0.4 ajoute un **portefeuille de produits** à `/` (`ProductQuery::home()`, D-025) : cartes produit et filtres relationnels sérialisés dans l’URL. La **Carte** reste une surface de navigation sur `/map` (`MapQuery::map_default()`) : projection générée du référentiel, cinq niveaux (entreprise, portefeuille, produit, application, infrastructure), lentilles et liens profonds ; à L0, les seuls nœuds sont des produits. L’Atelier reste la surface d’édition des vues authored (`/atelier`, `/design/:id`, `/view/diagrams/:id`). Les routes, objets, cardinalités, règles d’agrégation et paramètres de lien sont fixés par `docs/contracts/C-10-produit-carte-navigation.md`. Le moteur de projection ne se confond pas avec le layout d’un `DiagramLayout` (C-02), qui reste la géométrie d’une vue authored. Aucun champ de C-01..C-09 n’est retiré.
 
 ### 15.1 Mode de rendu
 
@@ -1739,8 +1744,8 @@ Décision de routage : `leptos_router` en mode `history`, avec repli SPA côté 
 ```text
 /login
 
-/                                   Portefeuille de produits, filtrable (ProductQuery::home)
-/products                           Alias du portefeuille de produits
+/                                   Portail Enterprise Architecture
+/products                           Portefeuille de produits, filtrable (ProductQuery::home)
 /map                                Carte de l'entreprise (MapQuery::map_default)
 /atelier                            Atelier : dernière vue ouverte, sinon écran « Nouvelle vue »
 /design/new?intent=...              création d'une vue depuis une intention
@@ -1767,7 +1772,17 @@ Décision de routage : `leptos_router` en mode `history`, avec repli SPA côté 
 
 Compatibilité : `/model/diagrams/:id` reste un **alias** de `/design/:id`, et `/view/domains/:id` un alias de `/library/domains/:id`, pendant au moins une version. Aucun lien `arch://` existant ne doit casser.
 
-> **Avenant ADR-023/024/025.** Le plan de routes ci-dessus reste valide pour l’Atelier et les espaces secondaires. La cible v0.4 ajoute `/map`, `/products`, `/products/:id`, `/teams/:id`, `/value-streams/:id`, `/capabilities/:id`, `/applications/:id`, `/infrastructure/:id`, `/business-domains/:id`, `/portfolios/:id`. `/` est le **portefeuille de produits** (`ProductQuery::home()`) ; `/map` est la carte (`MapQuery::map_default()`). Les paramètres `scope`, `level`, `lens`, `date`, `focus`, `filter`, `mode` sont spécifiés dans C-10 §9. Les alias de domaine restent résolvables. L’Atelier n’est plus l’accueil : il conserve `/atelier`, `/design/:id` et `/view/diagrams/:id`.
+> **Avenant D-028 / D-029 (4/12/2026) — le portail est l'accueil.** `/` ouvre le portail
+> **Enterprise Architecture** (`#/`) ; le **portefeuille de produits** est sur `#/products`
+> (`ProductQuery::home()`) ; la **Carte** reste sur `#/map` (`MapQuery::map_default()`) et
+> applique le contexte. Le contexte d'architecture (business unit, domaine métier, date de
+> référence) est partagé et persisté ; il s'applique au portail, au portefeuille, aux listes
+> de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches domaine. Les fiches
+> domaine (`#/business-domains/:id`) sont des portails de lecture. Les routes `/products`,
+> `/products/:id` et `/business-domains/:id` sont les routes de référence ; `/` n'est plus le
+> catalogue. Les paramètres de carte restent fixés par C-10 §9.
+
+> **Avenant D-023/024/025.** Le plan de routes ci-dessus reste valide pour l’Atelier et les espaces secondaires. La cible v0.4 ajoute `/map`, `/products`, `/products/:id`, `/teams/:id`, `/value-streams/:id`, `/capabilities/:id`, `/applications/:id`, `/infrastructure/:id`, `/business-domains/:id`, `/portfolios/:id`. `/` est le **portefeuille de produits** (`ProductQuery::home()`) ; `/map` est la carte (`MapQuery::map_default()`). Les paramètres `scope`, `level`, `lens`, `date`, `focus`, `filter`, `mode` sont spécifiés dans C-10 §9. Les alias de domaine restent résolvables. L’Atelier n’est plus l’accueil : il conserve `/atelier`, `/design/:id` et `/view/diagrams/:id`.
 
 Le passage conception ↔ lecture est un **geste de la barre d’outils**, pas un changement d’application : il conserve la vue, le cadrage, le curseur temporel et la sélection (FR-040, FR-048).
 
@@ -1809,19 +1824,19 @@ Contraintes DOIVENT :
 ### 15.4 Écrans clés, comportement attendu
 
 **Portefeuille — accueil (`/`)**
-- Applique `ProductQuery::home()` : catalogue de cartes produit, sans carte ni inventaire (ADR-025). Le catalogue **groupe par business unit** lorsqu’il en existe ; sinon il reste une grille plate avec une invitation à en créer une (ADR-027).
+- Applique `ProductQuery::home()` : catalogue de cartes produit, sans carte ni inventaire (D-025). Le catalogue **groupe par business unit** lorsqu’il en existe ; sinon il reste une grille plate avec une invitation à en créer une (D-027).
 - Filtres : recherche, équipe, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude. OU dans une facette, ET entre facettes ; état dans l’URL (`#/?team=…&lifecycle=…`).
 - Chaque carte montre équipe accountable, value stream, compteurs de capacités/applications/interfaces, signaux et manques ; actions « Ouvrir la fiche » et « Voir sur la carte ».
 - Le premier lancement propose d’abord un **produit**, puis son **équipe responsable**, puis un value stream facultatif. Aucune intention, aucun domaine, aucun formulaire modal.
 
 **Carte (`/map`)**
-- Applique `MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire `PRODUCT`. À L0, les seuls nœuds sont des produits ; les quartiers (value streams, portefeuille en cible, plateformes, non rattaché) sont le contexte (ADR-024).
+- Applique `MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire `PRODUCT`. À L0, les seuls nœuds sont des produits ; les quartiers (value streams, portefeuille en cible, plateformes, non rattaché) sont le contexte (D-024).
 - Un lien profond `#/map?scope=…&level=…&lens=…&date=…&focus=…` restaure son contexte ; la carte ne reprend pas un cadrage de session.
 
 **Atelier — accueil (`/atelier`)**
 - Ouvre la dernière vue éditée, sinon un écran « Nouvelle vue » qui n’est pas une page blanche : sept intentions de vue (contexte, applicatif, processus, déploiement, capacité, migration, revue d’interface), chacune avec une vignette et un exemple.
 - Propose aussi « Reprendre une vue », « Importer (OpenAPI, snapshot) » et « Explorer la démonstration ». Aucune carte de domaine n’est l’action principale.
-- La création ne demande **aucun périmètre** : un sélecteur de **sujet facultatif** (produit, capacité ou value stream) et l’option « Aucun — vue libre » suffisent (ADR-026). L’espace interne `vues-libres` est créé à la demande et filtré de la Bibliothèque.
+- La création ne demande **aucun périmètre** : un sélecteur de **sujet facultatif** (produit, capacité ou value stream) et l’option « Aucun — vue libre » suffisent (D-026). L’espace interne `vues-libres` est créé à la demande et filtré de la Bibliothèque.
 - Une **barre de création collante** affiche le titre vivant de la vue à créer, une **combobox recherchable** de sujet (groupée par type) et « Créer cette vue » ; le guide de première vue n’apparaît qu’au premier lancement.
 - Les fiches produit, capacité et value stream listent leurs vues authored et proposent `#/design/new?subject=<id>`.
 - Le premier lancement de l’Atelier déclenche une vue guidée : une forme déposée, une relation tirée, une formalisation, un partage. Objectif : première valeur en moins de trois minutes (FR-054).
@@ -2199,7 +2214,7 @@ DOIVENT être respectées par tout agent travaillant sur un lot :
 | FR-013 | `reviews` + 9 vues + anomalies | WP-10, WP-22 | tests par vue |
 | FR-014 | `comments` | WP-10 | CRUD commentaires |
 | FR-015 | Bascule persistante conception/lecture dans la même vue | WP-18, WP-19 | E2E de navigation, cadrage conservé |
-| FR-040 (remplacé par ADR-023/024/025) | Route `/` = portefeuille de produits (`ProductQuery::home()`) ; `/map` = carte (`MapQuery::map_default()`) ; Atelier (`/atelier`), Bibliothèque et Contrôle séparés | WP-18, WP-26 | E2E : aucun inventaire au lancement |
+| FR-040 (remplacé par D-023/024/025 puis D-028) | Route `/` = portail Enterprise Architecture ; `#/products` = portefeuille de produits (`ProductQuery::home()`) ; `/map` = carte (`MapQuery::map_default()`) ; Atelier (`/atelier`), Bibliothèque et Contrôle séparés | WP-18, WP-26 | E2E : aucun inventaire au lancement |
 | FR-041 | `ViewCommand` de création depuis la vue (élément, relation, interface, zone) | WP-19 | test de commande par type d’objet |
 | FR-042 | Édition sur place + inspecteur non bloquant | WP-19 | E2E : aucun changement de route |
 | FR-043 | `Connect` filtré par `is_relation_allowed` | WP-19 | `DSG-002` |
@@ -2256,36 +2271,39 @@ DOIVENT être respectées par tout agent travaillant sur un lot :
 
 ---
 
-## 20. Journal des décisions d'architecture (ADR à produire)
+## 20. Journal des décisions d'architecture
 
-| ADR | Sujet | Décision |
+| Réf. | Sujet | Décision |
 |---|---|---|
-| ADR-001 | Front Rust/WASM vs Angular | Rust/WASM (§1) |
-| ADR-002 | Leptos vs Dioxus vs Yew | Leptos CSR (§15.1) |
-| ADR-003 | Queries SQL runtime vs macros `sqlx` | Runtime + `FromRow`, tests d'intégration obligatoires |
-| ADR-004 | Layout de diagramme en JSONB | JSONB + projection `diagram_usages` (écart assumé au modèle physique de la spec fonctionnelle) |
-| ADR-005 | Domaine comme `RepositoryObject` | Oui, pour unifier historique/documentation/liens |
-| ADR-006 | Historique par snapshot JSONB vs événements | Snapshot par révision, diff structurel à la lecture |
-| ADR-007 | Pas de brouillon pour diagrammes/Stories | Axe unique `lifecycle`, aligné sur l'arbitrage §0.1 |
-| ADR-008 | Rendu SVG vs Canvas 2D | SVG, culling au-delà de 200 nœuds |
-| ADR-009 | pgvector optionnel | Activé par configuration, dégradation explicite en lexical |
-| ADR-010 | MCP core seulement | MCP Apps / AG-UI / A2UI exclus du MVP1 |
-| ADR-011 | Persistance locale | Snapshot unique IndexedDB plutôt que 21 object stores |
-| ADR-012 | Routage | Routage par fragment `#/...`, sans dépendance ni repli SPA |
-| ADR-013 | IA navigateur | Aucune clé d'API dans le bundle ; panneau IA générative non livré |
-| ADR-014 | Édition collaborative | CRDT (Yrs) limité au plan collaboratif ; la gouvernance reste en verrou optimiste (§21) |
-| ADR-015 | Transport de synchronisation | local d'abord (`BroadcastChannel`), relais WebSocket préparé derrière le même trait (§21.4) |
-| ADR-016 | Port de dépôt | Le type `Repository`, centralisé par `state::repo()`, est le port effectif du MVP2 ; pas d'extraction de trait |
-| ADR-017 | Proxy LLM local | Binaire optionnel, clé en variable d'environnement, CORS restreint, désactivé par défaut (W6) |
-| ADR-018 | Contrats externes | OpenAPI 3.0/3.1/3.2 et AsyncAPI 2.x/3.x, brut + empreinte SHA-256, import YAML/JSON, export reproductible (W1/W5) |
-| ADR-019 | Cycle de vie des interfaces | Dépréciation, remplacement, retrait, politique de rupture, notifications dérivées (W5) |
-| ADR-020 | Virtualisation du canvas | Culling par viewport, 500 nœuds, sans dépendance (W7) |
-| ADR-021 | Migration ArchiMate 3.2 → 4.x | Mapping explicite, aucune classe 4 déclarée, préservation des IDs (W2) |
-| ADR-022 | Nature de l’UI et surface d’édition | L’Atelier est la surface de création ; le référentiel reste la vérité ; l’inventaire est un espace de Contrôle secondaire. **Point d’entrée remplacé par ADR-023** |
-| ADR-023 | Produit, carte et zoom | La Carte de l’entreprise est une surface de navigation (`/map`) ; depuis ADR-025, l’accueil est le portefeuille de produits. Produit/équipe/value stream/capacité sont des objets de premier rang ; cinq niveaux de zoom et lentilles ; ArchiMate socle, BPMN/UML contextuels |
-| ADR-024 | Produit pivot, pas centre | Le produit est le pivot de navigation et de responsabilité, pas la clé primaire du référentiel ; capacités, applications, interfaces et données gardent une lecture autonome ; la société/groupe reste une dimension à modéliser |
-| ADR-025 | Accueil portefeuille | L’accueil est le portefeuille de produits filtrable (`ProductQuery::home()`) ; la carte reste `/map` (`MapQuery::map_default()`) |
-| ADR-027 | Business unit | Axe d’organisation facultatif du portefeuille : `BusinessUnit`, `Product.businessUnitId` (0..1), filtre `bu` et regroupement du catalogue. La carte L0 conserve les value streams comme quartiers. |
+| D-001 | Front Rust/WASM vs Angular | Rust/WASM (§1) |
+| D-002 | Leptos vs Dioxus vs Yew | Leptos CSR (§15.1) |
+| D-003 | Queries SQL runtime vs macros `sqlx` | Runtime + `FromRow`, tests d'intégration obligatoires |
+| D-004 | Layout de diagramme en JSONB | JSONB + projection `diagram_usages` (écart assumé au modèle physique de la spec fonctionnelle) |
+| D-005 | Domaine comme `RepositoryObject` | Oui, pour unifier historique/documentation/liens |
+| D-006 | Historique par snapshot JSONB vs événements | Snapshot par révision, diff structurel à la lecture |
+| D-007 | Pas de brouillon pour diagrammes/Stories | Axe unique `lifecycle`, aligné sur l'arbitrage §0.1 |
+| D-008 | Rendu SVG vs Canvas 2D | SVG, culling au-delà de 200 nœuds |
+| D-009 | pgvector optionnel | Activé par configuration, dégradation explicite en lexical |
+| D-010 | MCP core seulement | MCP Apps / AG-UI / A2UI exclus du MVP1 |
+| D-011 | Persistance locale | Snapshot unique IndexedDB plutôt que 21 object stores |
+| D-012 | Routage | Routage par fragment `#/...`, sans dépendance ni repli SPA |
+| D-013 | IA navigateur | Aucune clé d'API dans le bundle ; panneau IA générative non livré |
+| D-014 | Édition collaborative | CRDT (Yrs) limité au plan collaboratif ; la gouvernance reste en verrou optimiste (§21) |
+| D-015 | Transport de synchronisation | local d'abord (`BroadcastChannel`), relais WebSocket préparé derrière le même trait (§21.4) |
+| D-016 | Port de dépôt | Le type `Repository`, centralisé par `state::repo()`, est le port effectif du MVP2 ; pas d'extraction de trait |
+| D-017 | Proxy LLM local | Binaire optionnel, clé en variable d'environnement, CORS restreint, désactivé par défaut (W6) |
+| D-018 | Contrats externes | OpenAPI 3.0/3.1/3.2 et AsyncAPI 2.x/3.x, brut + empreinte SHA-256, import YAML/JSON, export reproductible (W1/W5) |
+| D-019 | Cycle de vie des interfaces | Dépréciation, remplacement, retrait, politique de rupture, notifications dérivées (W5) |
+| D-020 | Virtualisation du canvas | Culling par viewport, 500 nœuds, sans dépendance (W7) |
+| D-021 | Migration ArchiMate 3.2 → 4.x | Mapping explicite, aucune classe 4 déclarée, préservation des IDs (W2) |
+| D-022 | Nature de l’UI et surface d’édition | L’Atelier est la surface de création ; le référentiel reste la vérité ; l’inventaire est un espace de Contrôle secondaire. **Point d’entrée remplacé par D-023** |
+| D-023 | Produit, carte et zoom | La Carte de l’entreprise est une surface de navigation (`/map`) ; depuis D-028, `/` est le portail Enterprise Architecture et le portefeuille est `#/products`. Produit/équipe/value stream/capacité sont des objets de premier rang ; cinq niveaux de zoom et lentilles ; ArchiMate socle, BPMN/UML contextuels |
+| D-024 | Produit pivot, pas centre | Le produit est le pivot de navigation et de responsabilité, pas la clé primaire du référentiel ; capacités, applications, interfaces et données gardent une lecture autonome ; la société/groupe reste une dimension à modéliser |
+| D-025 | Portefeuille | Le portefeuille de produits est la lecture métier de référence, servie sur `#/products` (`ProductQuery::home()`) ; la carte reste `#/map` (`MapQuery::map_default()`) |
+| D-026 | Sujet de vue | La vue porte un sujet facultatif, jamais un périmètre obligatoire ; « Vue libre » est un état normal |
+| D-027 | Business unit | Axe d’organisation facultatif du portefeuille : `BusinessUnit`, `Product.businessUnitId` (0..1), filtre `bu` et regroupement du catalogue. La carte L0 conserve les value streams comme quartiers. |
+| D-028 | Portail Enterprise Landscape | `/` est le portail Enterprise Architecture ; le portefeuille est sur `#/products` ; la carte sur `#/map` ; les fiches domaine sont des portails de domaine ; le contexte BU / domaine / date est transversal |
+| D-029 | Contexte d'architecture | BU, domaine, date persistés et appliqués au portail, portefeuille, Bibliothèque, Carte, inventaire Contrôle et fiches domaine ; date appliquée aux interfaces ; géographie et état As-Is/To-Be non modélisés |
 
 ---
 
@@ -2319,11 +2337,11 @@ impl Repository {
 }
 ```
 
-> **Amendement MVP2 (ADR-016, 18/11/2026).** Le port effectif du MVP2 est le type
+> **Amendement MVP2 (D-016, 18/11/2026).** Le port effectif du MVP2 est le type
 > concret `archifier_repo::Repository`, centralisé par `crates/ui/src/state.rs::repo()`.
 > Aucune vue n'accède au stockage ; `boot.rs` est la racine de composition normale.
 > `WriteTx` reste une cible de nommage, pas un type du MVP2. Voir
-> `docs/adr/ADR-016-port-depot-type-repository.md`.
+> `docs/technical-specifications-decisions.md`.
 
 ### 21.2 CRDT retenu : Yrs (Yjs en Rust)
 
@@ -2334,7 +2352,7 @@ impl Repository {
 | Loro | perf, Rust natif récent | écosystème plus jeune, moins de retours sur le texte |
 | CRDT maison (LWW + RGA) | zéro dépendance, contrôle total | réimplémenter un texte CRDT correct est un projet en soi |
 
-Décision : **Yrs**, avec un **spike borné** avant engagement définitif (voir ADR-014).
+Décision : **Yrs**, avec un **spike borné** avant engagement définitif (voir D-014).
 Le critère d'abandon est explicite : si le spike ne tient pas en une journée, on bascule
 sur Automerge ; on ne réécrit pas un CRDT maison.
 
@@ -2381,7 +2399,7 @@ pub enum SyncMessage {
 }
 ```
 
-> **Amendement MVP2 (C-03, ADR-015).** Cette signature est la référence. Le canal exact
+> **Amendement MVP2 (C-03, D-015).** Cette signature est la référence. Le canal exact
 > est `archifier:collab:v1` ; l'enveloppe binaire et les limites sont définies dans
 > `technical-specifications-lot2.md` §5.
 
@@ -2405,7 +2423,7 @@ le document complet n'est jamais renvoyé à chaque frappe.
 
 Un store IndexedDB distinct, `collab`, contient un enregistrement binaire par document
 (encodage compact Yrs), avec `doc_id`, `schema`, `updated_at`. On ne touche pas au
-snapshot unique de `ADR-011` : la documentation et le layout y restent présents pour
+snapshot unique de `D-011` : la documentation et le layout y restent présents pour
 l'export, mais la **source de vérité** du texte et du layout devient le document CRDT.
 
 Au démarrage :

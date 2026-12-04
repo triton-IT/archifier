@@ -4,7 +4,7 @@
 
 Cette spécification décrit la cible **v0.4** d’un référentiel de modélisation d’architecture d’entreprise collaboratif, adossée au MVP1/MVP3 existant. Le produit doit permettre à plusieurs équipes de construire et de posséder leurs produits, de publier les interfaces qu’ils exposent aux autres produits, de réutiliser les objets publiés sans les dupliquer, de documenter l’architecture, de la parcourir de l’entreprise jusqu’à l’infrastructure et de l’interroger en langage naturel.
 
-Archifier possède une surface d’accueil, le **portefeuille de produits** filtrable, une surface de navigation spatiale, la **Carte de l’entreprise** (`/map`), et une surface d’édition, l’**Atelier de vues**, qui conserve deux postures : **CONCEPTION**, orientée création et modification, et **LECTURE**, orientée navigation, recherche, consultation historique, comparaison, storytelling et revue des interfaces. Un espace secondaire de **Contrôle** héberge inventaires, anomalies et couverture. Archifier est un outil d’architecture, pas une CMDB : on y navigue en zoomant et on y conçoit en dessinant ; le référentiel se remplit comme conséquence du geste de conception.
+Archifier possède un **portail Enterprise Architecture** à l’accueil (`#/`), le **portefeuille de produits** filtrable sur `#/products`, une surface de navigation spatiale, la **Carte de l’entreprise** (`#/map`), et une surface d’édition, l’**Atelier de vues**, qui conserve deux postures : **CONCEPTION**, orientée création et modification, et **LECTURE**, orientée navigation, recherche, consultation historique, comparaison, storytelling et revue des interfaces. Un espace secondaire de **Contrôle** héberge inventaires, anomalies et couverture. Archifier est un outil d’architecture, pas une CMDB : on y navigue en zoomant et on y conçoit en dessinant ; le référentiel se remplit comme conséquence du geste de conception.
 
 Le référentiel est la source de vérité ; une carte ou une vue est une **représentation d’objets du référentiel**. La suppression d’une occurrence graphique ne supprime donc jamais implicitement l’objet qu’elle représente. Inversement, un même objet peut apparaître dans plusieurs cartes, plusieurs vues, plusieurs histoires et plusieurs contextes produits. Cette séparation est ce qui permet à la surface d’être fluide sans que la vérité devienne approximative.
 
@@ -34,15 +34,29 @@ BPMN sera basé sur **BPMN 2.0.2**, qui reste la spécification formelle publié
 
 **Hors périmètre MVP1.** Il n’existe ni RBAC, ni ABAC, ni workflow d’approbation obligatoire, ni restriction de modification par domaine. Aucun connecteur applicatif tiers n’est fourni, à l’exception de l’import/export OpenAPI. La synchronisation temps réel de type édition simultanée caractère par caractère est **reportée au MVP2** (voir « Collaboration temps réel ») ; le moteur BPMN exécutable, la simulation de processus et la conformité UML/BPMN intégrale restent différés.
 
-**Lecture des sections historiques.** Les sections MVP1 conservées ci-dessous parlent encore de « domaine responsable ». Elles se lisent désormais comme **équipe accountable** pour la propriété et **domaine métier** pour la classification. Les FR-055 à FR-081, l’ADR-023 et l’ADR-024 prévalent.
+**Lecture des sections historiques.** Les sections MVP1 conservées ci-dessous parlent encore de « domaine responsable ». Elles se lisent désormais comme **équipe accountable** pour la propriété et **domaine métier** pour la classification. Les FR-055 à FR-081 et les décisions D-023 et D-024 prévalent.
+
+> **Mise à jour D-028 / D-029 (4 décembre 2026).** `/` est le **portail Enterprise
+> Architecture** ; le portefeuille de produits est sur `#/products` ; la carte sur `#/map`.
+> Le contexte BU / domaine métier / date de référence est partagé et persisté ; il s'applique
+> au portail, au portefeuille, aux listes de la Bibliothèque, à la Carte, à l'inventaire du
+> Contrôle et aux fiches domaine. La date filtre les interfaces. Géographie et état
+> As-Is/Transitions/To-Be restent non modélisés.
 
 ## Cible v0.4 — Le produit, la carte et le zoom
 
-> **Décision structurante (ADR-023).** Le point d’entrée du produit n’est plus l’Atelier de vues ni un formulaire de domaine. C’est la **Carte de l’entreprise**, une projection navigable du référentiel qui se zoome de l’entreprise jusqu’à l’infrastructure en passant par les produits, les applications et les interfaces. Le **produit** devient l’unité de lecture et de responsabilité ; le **domaine** redevient ce qu’il aurait toujours dû être : une classification.
+> **Décision structurante (D-023).** Le point d’entrée du produit n’est plus l’Atelier de vues ni un formulaire de domaine. C’est la **Carte de l’entreprise**, une projection navigable du référentiel qui se zoome de l’entreprise jusqu’à l’infrastructure en passant par les produits, les applications et les interfaces. Le **produit** devient l’unité de lecture et de responsabilité ; le **domaine** redevient ce qu’il aurait toujours dû être : une classification.
 >
-> **Précisions ADR-024/025/027.** L’accueil est le **portefeuille de produits filtrable** (`ProductQuery::home()`), pas la carte. La carte est servie par `/map` (`MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire `PRODUCT`). Le produit est le **pivot** de la carte, pas la clé primaire du référentiel : capacités, applications, interfaces et données gardent une lecture autonome. La **business unit** est un axe d’organisation facultatif du portefeuille ; elle ne remplace ni l’équipe accountable ni le value stream. La société/groupe reste une dimension distincte à modéliser (ADR-024 §5), pas un attribut du produit.
+> **Précisions D-024/025/027/028.** Le **portail Enterprise Architecture** est l’accueil
+> (`#/`) ; le **portefeuille de produits** filtrable est sur `#/products`
+> (`ProductQuery::home()`) ; la carte est servie par `#/map` (`MapQuery::map_default()` : scope
+> et niveau Entreprise, lentille primaire `PRODUCT`). Le produit est le **pivot** de la carte,
+> pas la clé primaire du référentiel : capacités, applications, interfaces et données gardent
+> une lecture autonome. La **business unit** est un axe d’organisation facultatif du
+> portefeuille ; elle ne remplace ni l’équipe accountable ni le value stream. La société/groupe
+> reste une dimension distincte à modéliser (D-024 §5), pas un attribut du produit.
 
-Cette section définit la cible. Les sections « Périmètre fonctionnel du MVP1 » et « L’Atelier de vues » restent la base historique de l’Atelier ; elles sont désormais **subordonnées** à la carte et à l’ontologie produit. En cas de conflit, la présente section, l’ADR-023 et l’ADR-024 prévalent.
+Cette section définit la cible. Les sections « Périmètre fonctionnel du MVP1 » et « L’Atelier de vues » restent la base historique de l’Atelier ; elles sont désormais **subordonnées** à la carte et à l’ontologie produit. En cas de conflit, la présente section, l’D-023 et l’D-024 prévalent.
 
 ### 1. Le problème que la cible résout
 
@@ -214,7 +228,7 @@ Le zoom est **sémantique** : franchir un seuil change la requête et l’agrég
 
 Lorsque le quartier est un value stream, ses étapes forment une **bande de lecture** en haut du quartier ; les produits restent dans une zone unique et sont reliés aux étapes par des arêtes de contribution. Un produit n’est jamais dupliqué dans plusieurs bandes : sa contribution multiple se lit par ses arêtes et ses badges.
 
-> **Première tranche.** Les quartiers effectivement projetés à L0 sont les value streams, les plateformes partagées et « Non rattaché ». Le quartier portefeuille et le quartier d’organisation restent des cibles (ADR-024 §5).
+> **Première tranche.** Les quartiers effectivement projetés à L0 sont les value streams, les plateformes partagées et « Non rattaché ». Le quartier portefeuille et le quartier d’organisation restent des cibles (D-024 §5).
 
 #### 5.3 Géographie stable
 
@@ -255,15 +269,15 @@ La carte a deux postures, comme l’Atelier :
 
 Créer depuis la carte reste un geste explicite : une forme vide n’est pas un objet ; un clic sur « Nouveau produit » ouvre un panneau latéral non bloquant, avec nom, équipe, type et cycle de vie. La formalisation peut être différée, la publication non.
 
-#### 5.7 Le portefeuille de produits (`/`)
+#### 5.7 Le portefeuille de produits (`#/products`)
 
-L’accueil n’est pas la carte : c’est un **catalogue filtrable** du même référentiel (ADR-025).
+Le portail n’est pas la carte : le portefeuille est un **catalogue filtrable** du même référentiel (D-025), servi sur `#/products`.
 
 - Chaque carte produit montre nom, type, cycle de vie, criticité, équipe accountable, **business unit**, value stream, nombre de capacités/applications/interfaces, signaux et manques.
 - Le catalogue **groupe les produits par business unit** lorsqu’il en existe ; les produits sans business unit forment « Sans business unit ». Sans business unit dans le référentiel, il reste une grille plate avec une invitation à en créer une.
-- Filtres : recherche, équipe, **business unit**, type, cycle de vie, criticité, value stream, capacité, application, niveau d’interface, exposition, complétude. Combinaison **OU dans une facette, ET entre facettes**.
+- Filtres : recherche, équipe, **business unit**, **domaine métier**, type, cycle de vie, criticité, value stream, capacité, application, niveau d’interface, exposition, complétude. Combinaison **OU dans une facette, ET entre facettes**.
 - Un filtre value stream couvre le value stream principal et les étapes auxquelles le produit contribue.
-- Les filtres sont sérialisés dans l’URL (`#/?team=…&bu=…&lifecycle=…&capability=…`) et partageables.
+- Les filtres sont sérialisés dans l’URL (`#/products?team=…&bu=…&lifecycle=…&capability=…`) et partageables.
 - L’état vide propose de créer un produit, de charger l’exemple ou d’ouvrir la carte.
 - Les facettes domaine métier, portefeuille, étape, données, risque et initiative attendent leurs commandes d’édition ; elles ne sont pas affichées comme renseignées.
 
@@ -458,7 +472,7 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-079 | Signaler les anomalies de modèle : produit sans équipe, application sans opérateur, interface sans fournisseur ou version, consommation d’une version expirée, application partagée non marquée, capacité sans réalisation, produit orphelin, domaine utilisé comme propriétaire. |
 | FR-080 | Garantir l’accessibilité de la carte : navigation clavier entre niveaux, liste alternative, lecteur d’écran, réduction de mouvement. |
 | FR-081 | Capturer une carte (périmètre, niveau, lentilles, date, focus) dans une Story ou une Revue, avec sa révision, sans dupliquer les objets. |
-| FR-082 | Présenter à l’accueil un **portefeuille de produits** filtrable par attributs et relations (équipe, business unit, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude), avec filtres sérialisés dans l’URL. Le catalogue **groupe les produits par business unit** lorsqu’il en existe ; chaque groupe permet de créer un produit dans son unité ou d’ouvrir la gestion de l’unité, et l’en-tête garde une création permanente. |
+| FR-082 | Présenter le **portefeuille de produits** sur `#/products` et le **portail Enterprise Architecture** à l’accueil (`#/`) : portefeuille filtrable par attributs et relations (équipe, business unit, domaine métier, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude), avec filtres sérialisés dans l’URL. Le catalogue **groupe les produits par business unit** lorsqu’il en existe ; chaque groupe permet de créer un produit dans son unité ou d’ouvrir la gestion de l’unité, et l’en-tête garde une création permanente. |
 | FR-083 | Gérer les **business units** comme objet natif facultatif : nom, description, parent, rattachement d’au plus un produit. La page `#/business-units` expose création, renommage, déplacement, fusion et suppression ; une suppression détache les produits et replace les sous-unités. Une business unit organise le portefeuille ; elle ne crée ni équipe, ni domaine métier, ni value stream. |
 
 #### 12.1 Révision des exigences existantes
@@ -467,7 +481,7 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 |---|---|---|
 | FR-001 | Créer, modifier, archiver et consulter des domaines. | Créer des produits, équipes, value streams et applications ; le domaine devient une classification. |
 | FR-002 | Affecter un `responsibleDomainId`. | Affecter un `accountableTeamId` et, facultativement, un `businessDomainId`. |
-| FR-040 | L’Atelier est le point d’entrée. | Le portefeuille de produits est l’accueil ; la Carte est la surface de navigation (`/map`) ; l’Atelier est la surface d’édition des vues authored. |
+| FR-040 | L’Atelier est le point d’entrée. | Le **portail Enterprise Architecture** est l’accueil (`#/`) ; le portefeuille de produits est sur `#/products` ; la Carte est la surface de navigation (`#/map`) ; l’Atelier est la surface d’édition des vues authored (D-028). |
 | FR-046 | Démarrer une vue depuis une intention. | La carte se lit par niveau et lentille ; une vue authored garde une intention. |
 | FR-048 | Chaque vue a une intention, un **sujet facultatif**, une notation, un cadrage. | La carte a un niveau, un périmètre, des lentilles, une date et des ancres ; la vue authored garde son identité et peut rester une **vue libre**. |
 | FR-052 | L’inventaire est secondaire. | Inchangé : la carte n’est pas un inventaire ; le Contrôle reste secondaire. |
@@ -577,7 +591,7 @@ Scenario: Migrer un domaine legacy
 | **Le modèle devient trop lourd.** | Trois niveaux de produit, cinq niveaux de carte, profondeur de capacité arrêtée à la décision. |
 | **La géographie se dégrade.** | Ancres persistées, placement déterministe, lentilles sans re-layout, revue de carte. |
 | **La migration casse les liens.** | Migration additive, alias de routes, aucun objet supprimé. |
-| **La carte est lente.** | Agrégation, seuils de nœuds, virtualisation (ADR-020), projection mise en cache. |
+| **La carte est lente.** | Agrégation, seuils de nœuds, virtualisation (D-020), projection mise en cache. |
 | **Les lentilles divergent.** | Un seul graphe, une seule projection, des encodages ; aucune copie de données. |
 | **La gouvernance des données produit/équipe n'est pas claire.** | Les propriétaires produit/équipe mettent à jour ; l'architecte arbitre et signale les anomalies. |
 
@@ -585,7 +599,7 @@ Scenario: Migrer un domaine legacy
 
 | Sujet | Options | Recommandation |
 |---|---|---|
-| Quartier par défaut à L0 | value stream / portefeuille / unité d'organisation (cible) | **Value stream** si l'entreprise pilote par la valeur ; sinon portefeuille ; configurable par instance. L'unité d'organisation n'est pas encore projetée (ADR-024 §5). |
+| Quartier par défaut à L0 | value stream / portefeuille / unité d'organisation (cible) | **Value stream** si l'entreprise pilote par la valeur ; sinon portefeuille ; configurable par instance. L'unité d'organisation n'est pas encore projetée (D-024 §5). |
 | Profondeur de la hiérarchie produit | 2 / 3 / 4 niveaux | **3 maximum** ; au-delà, le produit est un portefeuille, pas un produit. |
 | Agrégation d'une route | criticité max / volume / nombre d'interfaces | **Criticité max + badge count** ; le volume est une option de la lentille Interface. |
 | Propriétaire d'une capacité | équipe / rôle / aucun | **Rôle ou équipe optionnel** ; la capacité reste stable même si l'organisation change. |
@@ -606,7 +620,7 @@ Scenario: Migrer un domaine legacy
 
 ## Périmètre fonctionnel du MVP1
 
-Le MVP1 était organisé autour de sept objets métier principaux : **Domain**, **ModelElement**, **Relationship**, **Interface**, **Diagram**, **Story** et **Review**. La notion d’interface est volontairement un objet du référentiel et non une simple forme graphique. La cible v0.4 (ADR-023) ajoute **Product**, **Team**, **ValueStream**, **Capability**, **Application**, **TechnologyNode**, **BusinessUnit** et **InterfaceConsumption**, et fait du domaine métier une classification.
+Le MVP1 était organisé autour de sept objets métier principaux : **Domain**, **ModelElement**, **Relationship**, **Interface**, **Diagram**, **Story** et **Review**. La notion d’interface est volontairement un objet du référentiel et non une simple forme graphique. La cible v0.4 (D-023) ajoute **Product**, **Team**, **ValueStream**, **Capability**, **Application**, **TechnologyNode**, **BusinessUnit** et **InterfaceConsumption**, et fait du domaine métier une classification.
 
 Les exigences ci-dessous sont la **base MVP1**. Les FR-040 à FR-054 formalisent la décision structurante de l’**Atelier de vues** ; elles sont révisées par la section « Cible v0.4 » et par les FR-055 à FR-081. Les FR-001 à FR-039 couvrent le référentiel, les interfaces, la temporalité, la documentation, l’IA et la collaboration. En cas de conflit, la cible v0.4 prévaut.
 
@@ -660,7 +674,7 @@ Les exigences ci-dessous sont la **base MVP1**. Les FR-040 à FR-054 formalisent
 
 ### L’Atelier de vues : surface d’édition
 
-> **Amendement ADR-023 (18/11/2026), précisé par ADR-024 (21/11/2026).** Le point d’entrée du produit est désormais la **Carte de l’entreprise** (voir « Cible v0.4 — Le produit, la carte et le zoom »). L’Atelier reste la **surface d’édition des vues authored** : il n’est plus l’écran d’accueil, mais il conserve les principes de création depuis la vue, de formalisation progressive et de commandes validées. Les paragraphes ci-dessous décrivent cette surface, pas le parcours d’entrée.
+> **Amendement D-023 (18/11/2026), précisé par D-024 (21/11/2026) puis D-028 (4/12/2026).** Le point d’entrée du produit est désormais le **portail Enterprise Architecture** (`#/`) ; le portefeuille de produits est sur `#/products` et la **Carte de l’entreprise** sur `#/map` (voir « Cible v0.4 — Le produit, la carte et le zoom »). L’Atelier reste la **surface d’édition des vues authored** : il n’est plus l’écran d’accueil, mais il conserve les principes de création depuis la vue, de formalisation progressive et de commandes validées. Les paragraphes ci-dessous décrivent cette surface, pas le parcours d’entrée.
 
 **Décision structurante.** L’Atelier n’est ni un tableau de bord, ni un inventaire, ni une liste de domaines : c’est une **surface de conception** (designer de vues). Archifier est un outil d’architecture avant tout, pas une CMDB. L’architecte pense, arbitre et communique en construisant des vues ; le référentiel se remplit comme **conséquence** du geste de conception, jamais comme préalable administratif.
 
@@ -672,7 +686,7 @@ Cette décision ne contredit pas le principe « le référentiel est la source d
 | **Surface** | L’Atelier, les vues, le cadrage, le récit | C’est l’interface première : on y crée, on y édite, on y comprend, on y publie. |
 | **Contrôle** | Inventaires, anomalies, couverture, exports | Espace secondaire, consultatif, jamais passage obligé. |
 
-**Renversement du parcours (révisé par ADR-023).** Le parcours de référence est :
+**Renversement du parcours (révisé par D-023).** Le parcours de référence est :
 
 1. j’ouvre le **portefeuille de produits** et je filtre par équipe, value stream, capacité, application ou complétude ;
 2. j’ouvre un produit, ou je passe à la **Carte de l’entreprise** (`/map`) pour zoomer sur un value stream, une application ou une infrastructure ;
@@ -682,7 +696,7 @@ Cette décision ne contredit pas le principe « le référentiel est la source d
 
 Dans l’Atelier, le parcours de création reste : je choisis une intention de vue ou je repars d’une vue existante, je place des formes, je les relie, je les nomme. L’Atelier n’est plus le premier écran ; il est la surface où l’on compose un récit ou un diagramme authored.
 
-**Aucun périmètre préalable (ADR-026).** Créer une vue ne demande ni domaine, ni périmètre, ni formulaire. Une vue peut porter un **sujet facultatif** — produit, capacité ou value stream qu’elle documente — ou rester une **vue libre**. Le sujet est réel : les fiches objet listent leurs vues authored et l’en-tête de la vue permet de le changer. Une équipe est un propriétaire, pas un sujet. Le propriétaire des objets se décide à la formalisation (`DSG-001`), pas à l’ouverture de l’Atelier. « Périmètre » reste réservé au `scope` de la Carte.
+**Aucun périmètre préalable (D-026).** Créer une vue ne demande ni domaine, ni périmètre, ni formulaire. Une vue peut porter un **sujet facultatif** — produit, capacité ou value stream qu’elle documente — ou rester une **vue libre**. Le sujet est réel : les fiches objet listent leurs vues authored et l’en-tête de la vue permet de le changer. Une équipe est un propriétaire, pas un sujet. Le propriétaire des objets se décide à la formalisation (`DSG-001`), pas à l’ouverture de l’Atelier. « Périmètre » reste réservé au `scope` de la Carte.
 
 Le parcours explicitement interdit est : « créer un objet dans un formulaire, puis chercher une vue où le poser ». Aucune création ne doit **exiger** de quitter le canevas.
 
@@ -742,13 +756,13 @@ Objet valide (publiable, référençable, exportable)
 
 La bascule conserve la vue, le cadrage et la sélection. Elle ne change aucun droit. Un lecteur qui reçoit un lien de vue arrive directement dans la posture lecture, sans passer par un menu.
 
-**Accueil, bibliothèque et contrôle (révisé par ADR-023/024/025).** L’accueil est le **portefeuille de produits** (`ProductQuery::home()`), filtrable par attributs et relations. La **Carte de l’entreprise** est servie par `/map` (`MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire Produit, produits seuls nœuds à L0). Un lien profond explicite restaure son contexte ; l’accueil ne rouvre ni une vue authored ni un cadrage de session. La **Bibliothèque** (produits, équipes, value streams, capacités, applications, vues, interfaces) et le **Contrôle** (inventaires, anomalies, couverture des métamodèles, exports) sont accessibles depuis la barre latérale, mais aucun des deux n’est un passage obligé. Une fiche d’objet reste disponible et complète : elle est la conséquence d’un clic dans le portefeuille, la carte ou une vue, pas la porte d’entrée du produit.
+**Accueil, bibliothèque et contrôle (révisé par D-023/024/025/028/029).** L’accueil est le **portail Enterprise Architecture** (`#/`) ; le **portefeuille de produits** est sur `#/products` (`ProductQuery::home()`), filtrable par attributs et relations. La **Carte de l’entreprise** est servie par `#/map` (`MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire Produit, produits seuls nœuds à L0). Le contexte BU / domaine / date est partagé et persisté. Un lien profond explicite restaure son contexte ; l’accueil ne rouvre ni une vue authored ni un cadrage de session. La **Bibliothèque** (produits, équipes, value streams, capacités, applications, vues, interfaces) et le **Contrôle** (inventaires, anomalies, couverture des métamodèles, exports) sont accessibles depuis la barre latérale, mais aucun des deux n’est un passage obligé. Une fiche d’objet reste disponible et complète : elle est la conséquence d’un clic dans le portefeuille, la carte ou une vue, pas la porte d’entrée du produit.
 
 La page d’un **domaine métier** reste une vue de synthèse utile — produits classifiés, interfaces exposées et consommées, dépendances, vues publiées, Stories — mais elle est atteinte depuis une lentille, une classification ou la Bibliothèque, jamais imposée au lancement. Un domaine métier ne possède pas d’objet : il classifie.
 
 ### Revue d’interfaces
 
-> **Amendement ADR-023.** Une revue peut porter sur un **produit**, une **équipe**, un **value stream** ou un **domaine métier**. `domainId` devient un filtre optionnel ; `scopeObjectId` désigne le périmètre principal. Les interfaces affichées sont celles du périmètre, avec fournisseur et consommateurs objets.
+> **Amendement D-023.** Une revue peut porter sur un **produit**, une **équipe**, un **value stream** ou un **domaine métier**. `domainId` devient un filtre optionnel ; `scopeObjectId` désigne le périmètre principal. Les interfaces affichées sont celles du périmètre, avec fournisseur et consommateurs objets.
 
 Une Review est un objet pérenne :
 
@@ -1236,7 +1250,7 @@ Extension cible v0.4 (détail dans C-10) :
 
 > `teams.org_unit_id` référence une unité d’organisation (`BusinessActor` ArchiMate). Ce
 > n’est ni un objet natif `OrganizationUnit` ni un quartier de carte dans la première
-> tranche : la dimension société/groupe reste une cible (ADR-024 §5).
+> tranche : la dimension société/groupe reste une cible (D-024 §5).
 
 Les IDs doivent être des identifiants opaques stables, par exemple UUIDv7 ou ULID. Le choix exact est une décision d’implémentation ; la propriété requise est l’indépendance vis-à-vis du nom, de la notation, du produit et du domaine.
 
@@ -1640,9 +1654,10 @@ La démonstration de recette doit couvrir cinq chaînes complètes. La première
 
 ### Priorité MVP1 et différé
 
-| Capacité | MVP1 v0.1 | Cible v0.4 (ADR-023) |
+| Capacité | MVP1 v0.1 | Cible v0.4 (D-023) |
 |---|---|---|
-| **Portefeuille de produits (`/`)** | Non — l’accueil était l’Atelier | **Oui — accueil filtrable**, cartes produit et filtres relationnels (ADR-025) |
+| **Portail Enterprise Architecture (`#/`)** | Non — l’accueil était le portefeuille | **Oui — accueil commun**, contexte BU/domaine/date, quatre projections (D-028/D-029) |
+| **Portefeuille de produits (`#/products`)** | Non — l’accueil était l’Atelier | **Oui — catalogue filtrable**, cartes produit et filtres relationnels (D-025) |
 | **Carte de l’entreprise (city map)** | Non — l’accueil était l’Atelier | **Oui — surface de navigation `/map`**, zoom L0→L4, lentilles |
 | **Produit, équipe, value stream, capacité** | Non — le domaine servait de pivot | **Oui — objets de premier rang**, propriété et classification séparées |
 | **Atelier de vues (designer)** | **Oui — point d’entrée du produit** | Surface d’édition des vues authored, atteinte depuis la carte |

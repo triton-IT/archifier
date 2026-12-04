@@ -8,6 +8,15 @@ use crate::router::{LibraryTab, Route};
 use crate::state::{input_value, repo, App};
 use archifier_repo::ViewFilter;
 use leptos::prelude::*;
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InventoryKind {
+    Products,
+    Teams,
+    ValueStreams,
+    Capabilities,
+}
 
 #[component]
 pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
@@ -45,7 +54,7 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
         <main class="page library">
             <header class="page-head">
                 <h1>{t("library.title")}</h1>
-                <p class="muted">"Retrouver un objet du référentiel ou une vue authored. La carte reste le point d'entrée."</p>
+                <p class="muted">"Retrouver un objet du référentiel ou une vue authored. Le portail reste le point d'entrée."</p>
             </header>
             <nav class="tabs" aria-label=t("library.title")>
                 {tabs.into_iter().map(|(value, key)| {
@@ -140,16 +149,16 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                     </section>
                 }.into_any(),
                 LibraryTab::Products => view! {
-                    <MapInventory kind=archifier_core::map::MapObjectKind::Product />
+                    <ContextInventory app=app kind=InventoryKind::Products />
                 }.into_any(),
                 LibraryTab::Teams => view! {
-                    <MapInventory kind=archifier_core::map::MapObjectKind::Team />
+                    <ContextInventory app=app kind=InventoryKind::Teams />
                 }.into_any(),
                 LibraryTab::ValueStreams => view! {
-                    <MapInventory kind=archifier_core::map::MapObjectKind::Stage />
+                    <ContextInventory app=app kind=InventoryKind::ValueStreams />
                 }.into_any(),
                 LibraryTab::Capabilities => view! {
-                    <MapInventory kind=archifier_core::map::MapObjectKind::Capability />
+                    <ContextInventory app=app kind=InventoryKind::Capabilities />
                 }.into_any(),
                 LibraryTab::Domains => view! {
                     <section class="domain-list">
@@ -214,6 +223,187 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                 }.into_any(),
             }}
         </main>
+    }
+}
+
+/// Inventaire contextuel des objets de carte. Le contexte global (BU + domaine)
+/// filtre les produits, puis les équipes, value streams et capacités qui les
+/// traversent. Aucun objet n'est dupliqué : la liste est une lecture.
+#[component]
+fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
+    view! {
+        {move || {
+            let _ = app.version.get();
+            let business_unit = app.context_bu.get();
+            let business_domain = app.context_domain.get();
+            let data = repo().map_data();
+            let products: Vec<&archifier_core::map::Product> = data
+                .products
+                .iter()
+                .filter(|product| {
+                    business_unit.map_or(true, |id| product.business_unit_id == Some(id))
+                })
+                .filter(|product| {
+                    business_domain
+                        .map_or(true, |id| product.business_domain_ids.contains(&id))
+                })
+                .collect();
+            let has_context = business_unit.is_some() || business_domain.is_some();
+
+            let mut rows: Vec<(String, String, String)> = Vec::new();
+            match kind {
+                InventoryKind::Products => {
+                    for product in &products {
+                        let unit = product
+                            .business_unit_id
+                            .and_then(|id| data.business_unit(id))
+                            .map(|unit| unit.name.clone())
+                            .unwrap_or_else(|| "Sans BU".into());
+                        let team = product
+                            .accountable_team_id
+                            .and_then(|id| data.team(id))
+                            .map(|team| team.name.clone())
+                            .unwrap_or_else(|| "Sans équipe".into());
+                        rows.push((
+                            format!("#/products/{}", product.id),
+                            product.name.clone(),
+                            format!(
+                                "{} · {} · {} applications",
+                                unit,
+                                team,
+                                product.application_ids.len()
+                            ),
+                        ));
+                    }
+                }
+                InventoryKind::Teams => {
+                    let ids: BTreeSet<archifier_core::ObjectId> = if has_context {
+                        let mut ids = BTreeSet::new();
+                        for product in &products {
+                            ids.extend(product.accountable_team_id);
+                            ids.extend(product.contributing_team_ids.iter().copied());
+                        }
+                        ids
+                    } else {
+                        data.teams.iter().map(|team| team.id).collect()
+                    };
+                    for id in ids {
+                        if let Some(team) = data.team(id) {
+                            let count = products
+                                .iter()
+                                .filter(|product| {
+                                    product.accountable_team_id == Some(id)
+                                        || product.contributing_team_ids.contains(&id)
+                                })
+                                .count();
+                            rows.push((
+                                format!("#/teams/{id}"),
+                                team.name.clone(),
+                                format!("{count} produit(s) dans le contexte"),
+                            ));
+                        }
+                    }
+                }
+                InventoryKind::ValueStreams => {
+                    let ids: BTreeSet<archifier_core::ObjectId> = if has_context {
+                        products
+                            .iter()
+                            .filter_map(|product| product.primary_value_stream_id)
+                            .collect()
+                    } else {
+                        data.value_streams.iter().map(|stream| stream.id).collect()
+                    };
+                    for id in ids {
+                        if let Some(stream) = data.value_stream(id) {
+                            let owner = stream
+                                .owner_team_id
+                                .and_then(|team| data.team(team))
+                                .map(|team| team.name.clone())
+                                .unwrap_or_else(|| "Sans équipe".into());
+                            let stages = data
+                                .stages
+                                .iter()
+                                .filter(|stage| stage.value_stream_id == id)
+                                .count();
+                            rows.push((
+                                format!("#/value-streams/{id}"),
+                                stream.name.clone(),
+                                format!("{owner} · {stages} étapes"),
+                            ));
+                        }
+                    }
+                }
+                InventoryKind::Capabilities => {
+                    let ids: BTreeSet<archifier_core::ObjectId> = if has_context {
+                        products
+                            .iter()
+                            .flat_map(|product| product.capability_ids.iter().copied())
+                            .collect()
+                    } else {
+                        data.capabilities
+                            .iter()
+                            .map(|capability| capability.id)
+                            .collect()
+                    };
+                    for id in ids {
+                        if let Some(capability) = data.capability(id) {
+                            let count = products
+                                .iter()
+                                .filter(|product| product.capability_ids.contains(&id))
+                                .count();
+                            rows.push((
+                                format!("#/capabilities/{id}"),
+                                capability.name.clone(),
+                                format!(
+                                    "{} · {count} produit(s)",
+                                    capability.criticality.label()
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
+            rows.sort_by(|a, b| a.1.cmp(&b.1));
+
+            let context = [
+                business_unit
+                    .and_then(|id| data.business_unit(id))
+                    .map(|unit| unit.name.clone()),
+                business_domain
+                    .and_then(|id| data.domain(id))
+                    .map(|domain| domain.name.clone()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+
+            view! {
+                <>
+                    {(!context.is_empty()).then(|| view! {
+                        <p class="muted small">{format!("Contexte : {context}")}</p>
+                    })}
+                    {if rows.is_empty() {
+                        view! {
+                            <p class="callout">
+                                "Aucun objet de ce type dans le contexte sélectionné."
+                            </p>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <section class="domain-list">
+                                {rows.into_iter().map(|(href, label, detail)| view! {
+                                    <a class="card domain-row" href=href>
+                                        <strong>{label}</strong>
+                                        <span class="muted small">{detail}</span>
+                                    </a>
+                                }).collect_view()}
+                            </section>
+                        }.into_any()
+                    }}
+                </>
+            }.into_any()
+        }}
     }
 }
 

@@ -1,7 +1,7 @@
 //! Acceptation de la couche native v0.4 : commandes, projection, persistance.
 //!
 //! Ces tests remplacent les tests « accueil = Atelier » du MVP3, contredits par
-//! ADR-023. Ils prouvent les règles nommées de C-10 sans dépendre du rendu.
+//! D-023. Ils prouvent les règles nommées de C-10 sans dépendre du rendu.
 
 use archifier_core::map::*;
 use archifier_repo::map::*;
@@ -222,6 +222,7 @@ fn map_deep_link_restores_context() {
         "INTERFACE,TIME",
         Some("2026-11-19"),
         &product.to_string(),
+        None,
         "read",
     );
     let projection = repo.map_projection(&query);
@@ -294,6 +295,51 @@ fn map_commands_survive_reload() {
         .find(|node| node.object_id == product)
         .unwrap();
     assert_eq!((node.x, node.y), (42.0, 84.0));
+}
+
+#[test]
+fn map_groups_are_persisted_and_projected_without_moving_nodes() {
+    let repo = repo();
+    let (team, stream) = seed_minimal(&repo);
+    let first = repo
+        .map_create_product(NewProduct {
+            name: "Produit A".into(),
+            accountable_team_id: Some(team),
+            primary_value_stream_id: Some(stream),
+            ..Default::default()
+        })
+        .unwrap();
+    let second = repo
+        .map_create_product(NewProduct {
+            name: "Produit B".into(),
+            accountable_team_id: Some(team),
+            primary_value_stream_id: Some(stream),
+            ..Default::default()
+        })
+        .unwrap();
+    let group = repo
+        .map_create_group("Groupe paiement", MapLevel::Enterprise, &[first, second])
+        .unwrap();
+    let data = repo.map_data();
+    assert_eq!(data.groups.len(), 1);
+    assert_eq!(data.groups[0].id, group);
+    assert_eq!(data.groups[0].object_ids.len(), 2);
+
+    let projection = repo.map_projection(&MapQuery::enterprise());
+    assert_eq!(projection.groups.len(), 1);
+    assert_eq!(projection.groups[0].node_ids.len(), 2);
+    let node = projection
+        .nodes
+        .iter()
+        .find(|node| node.object_id == first)
+        .unwrap();
+    let group_view = &projection.groups[0];
+    assert!(node.x >= group_view.x && node.y >= group_view.y);
+    assert!(node.x + node.w <= group_view.x + group_view.w);
+    assert!(node.y + node.h <= group_view.y + group_view.h);
+
+    repo.map_delete_group(group).unwrap();
+    assert!(repo.map_data().groups.is_empty());
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Catalogue produits — accueil `/` (ADR-025).
+//! Catalogue produits — accueil `/` (D-025).
 //!
 //! Le catalogue est une **lecture du même référentiel** que la carte : il ne
 //! duplique aucun objet et ne crée aucune relation. Il répond à « quels
@@ -115,6 +115,7 @@ pub struct ProductQuery {
     pub lifecycles: Vec<LifecycleState>,
     pub criticalities: Vec<Criticality>,
     pub business_unit_ids: Vec<ObjectId>,
+    pub business_domain_ids: Vec<ObjectId>,
     pub value_stream_ids: Vec<ObjectId>,
     pub capability_ids: Vec<ObjectId>,
     pub application_ids: Vec<ObjectId>,
@@ -133,6 +134,7 @@ impl Default for ProductQuery {
             lifecycles: Vec::new(),
             criticalities: Vec::new(),
             business_unit_ids: Vec::new(),
+            business_domain_ids: Vec::new(),
             value_stream_ids: Vec::new(),
             capability_ids: Vec::new(),
             application_ids: Vec::new(),
@@ -157,6 +159,7 @@ impl ProductQuery {
             && self.lifecycles.is_empty()
             && self.criticalities.is_empty()
             && self.business_unit_ids.is_empty()
+            && self.business_domain_ids.is_empty()
             && self.value_stream_ids.is_empty()
             && self.capability_ids.is_empty()
             && self.application_ids.is_empty()
@@ -178,6 +181,7 @@ impl ProductQuery {
             self.lifecycles.is_empty(),
             self.criticalities.is_empty(),
             self.business_unit_ids.is_empty(),
+            self.business_domain_ids.is_empty(),
             self.value_stream_ids.is_empty(),
             self.capability_ids.is_empty(),
             self.application_ids.is_empty(),
@@ -375,6 +379,14 @@ fn matches_query(
         && !product
             .business_unit_id
             .is_some_and(|id| query.business_unit_ids.contains(&id))
+    {
+        return false;
+    }
+    if !query.business_domain_ids.is_empty()
+        && !product
+            .business_domain_ids
+            .iter()
+            .any(|id| query.business_domain_ids.contains(id))
     {
         return false;
     }

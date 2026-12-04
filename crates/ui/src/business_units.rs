@@ -125,7 +125,7 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
                     </p>
                 </div>
                 <div class="actions">
-                    <a class="btn ghost" href="#/">"Portefeuille"</a>
+                    <a class="btn ghost" href="#/products">"Portefeuille"</a>
                     <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
                 </div>
             </header>

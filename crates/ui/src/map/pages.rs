@@ -1131,7 +1131,7 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
             if product_rows.is_empty() {
                 view! {
                     <p class="empty">"Aucun produit possédé."</p>
-                    <a class="btn small" href="#/">"Créer un produit"</a>
+                    <a class="btn small" href="#/products">"Créer un produit"</a>
                 }
                 .into_any()
             } else {
@@ -3509,7 +3509,7 @@ pub fn BusinessDomainPage(app: App, id: ObjectId) -> impl IntoView {
                 <p class="muted small">
                     "Ce domaine n'a pas été converti automatiquement : une équipe accountable et un produit restent à créer explicitement. Aucune donnée n'a été supprimée."
                 </p>
-                <a class="btn primary" href="#/">"Créer le produit qui reprend ce périmètre"</a>
+                <a class="btn primary" href="#/products">"Créer le produit qui reprend ce périmètre"</a>
             }
             .into_any(),
         )];

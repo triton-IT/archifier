@@ -1411,6 +1411,56 @@ impl Repository {
         })
     }
 
+    /// Crée un groupe visuel authored (`Grouper`). Les objets ne sont pas
+    /// déplacés : la projection calcule une boîte englobante.
+    pub fn map_create_group(
+        &self,
+        name: &str,
+        level: MapLevel,
+        object_ids: &[ObjectId],
+    ) -> RepoResult<ObjectId> {
+        let name = require_name(name)?;
+        let unique: BTreeSet<ObjectId> = object_ids.iter().copied().collect();
+        if unique.is_empty() {
+            return Err(RepoError::new(
+                "MAP-405",
+                "Un groupe doit contenir au moins un objet.",
+            ));
+        }
+        let id = self.new_id();
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            for object_id in &unique {
+                if data.object_label(*object_id).is_none() {
+                    return Err(RepoError::new("MAP-404", "Objet de carte introuvable."));
+                }
+            }
+            data.groups.push(MapGroup {
+                id,
+                name,
+                level,
+                object_ids: unique.into_iter().collect(),
+                revision: 1,
+            });
+            data.revision += 1;
+            Ok(())
+        })?;
+        Ok(id)
+    }
+
+    pub fn map_delete_group(&self, id: ObjectId) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            let before = data.groups.len();
+            data.groups.retain(|group| group.id != id);
+            if data.groups.len() == before {
+                return Err(RepoError::new("MAP-406", "Groupe introuvable."));
+            }
+            data.revision += 1;
+            Ok(())
+        })
+    }
+
     /// Charge un référentiel de démonstration lisible. Sans effet si la carte
     /// contient déjà des objets : aucune donnée utilisateur n'est écrasée.
     pub fn load_demo_map(&self) -> RepoResult<bool> {

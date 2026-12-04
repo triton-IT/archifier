@@ -5,7 +5,7 @@
 | **Réf.** | C-01 |
 | **Version** | 1.0 — figé G0, 18/11/2026 |
 | **Propriétaire** | Dev « Atelier & commandes » — `crates/core/src/view_command.rs` |
-| **Sources** | `technical-specifications.md` §14.4.2, §14.4.3, §14.4.4 ; ADR-022 §6 ; VD-03, VD-04 |
+| **Sources** | `technical-specifications.md` §14.4.2, §14.4.3, §14.4.4 ; D-022 §6 ; VD-03, VD-04 |
 | **Dépend de** | C-02 (layout), C-03 (`ViewIntent`), C-04 (`DraftStatus`), C-08 (codes), C-09 (dépôt) |
 
 ## 1. Principe
@@ -392,14 +392,14 @@ dans l'historique d'audit sous le nom de la commande.
   « Forcer » réémet la commande avec `expected_revision = None`, jamais avec une
   révision inventée.
 - Le rejeu ne dépend jamais de l'ordre d'arrivée réseau : chaque commande porte son
-  identité et ses identités créées. C'est la préparation ADR-014.
+  identité et ses identités créées. C'est la préparation D-014.
 
 ## 7. Tests obligatoires (noms figés)
 
 | Test | Prouve |
 |---|---|
 | `place_draft_creates_named_sketch_without_object` | VD-07, NFR-022 |
-| `place_existing_does_not_duplicate_object` | ADR-022 |
+| `place_existing_does_not_duplicate_object` | D-022 |
 | `rename_draft_does_not_write_repository` | C-01 §5.1 |
 | `rename_element_writes_object_name` | FR-042 |
 | `formalize_requires_metaclass_and_domain` | **DSG-001** |

@@ -8,7 +8,7 @@
 //!
 //! Le crate n'expose pour l'instant qu'un document mono-texte
 //! ([`TextDocument`]) : c'est le plus petit support qui prouve les quatre
-//! portes de sortie de l'ADR-014 (convergence, taille d'une mise à jour,
+//! portes de sortie de l'D-014 (convergence, taille d'une mise à jour,
 //! latence de décodage, empreinte WASM). Les cartes, tableaux et sous-documents
 //! du schéma `technical-specifications-lot2.md` §3 viendront après le feu vert.
 //!

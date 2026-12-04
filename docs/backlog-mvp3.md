@@ -5,15 +5,15 @@
 | **Document** | Backlog de référence du MVP3 |
 | **Version** | 1.0 — implémentation livrée, 18/11/2026 |
 | **Date** | 18 novembre 2026 |
-| **Entrées** | `functional-specifications.md` (FR-040..054, NFR-021..030), `technical-specifications.md` (§14.4, §15.0..15.6), `docs/adr/ADR-022-atelier-de-vues-point-entree.md`, `docs/contracts/*`, `docs/ui-spec.md` |
+| **Entrées** | `functional-specifications.md` (FR-040..054, NFR-021..030), `technical-specifications.md` (§14.4, §15.0..15.6), `docs/technical-specifications-decisions.md`, `docs/contracts/*`, `docs/ui-spec.md` |
 | **Périmètre** | 26 comportements observables (VD-01 .. VD-26), 4 thèmes, vagues W0 → W6 |
 | **Règle d'état** | Seul l'orchestrateur modifie la colonne `État`. Un point n'est `✅` que si un test **nommé** le prouve et que la porte de vague est verte. |
 
-> **Statut historique.** Ce backlog décrit le MVP3 livré sous ADR-022. Depuis ADR-023/024/025,
+> **Statut historique.** Ce backlog décrit le MVP3 livré sous D-022. Depuis D-023/024/025,
 > `/` est le **portefeuille de produits**, `/map` est la Carte de l'entreprise, et l'Atelier
 > n'est plus l'accueil (`/atelier`, `/design/:id`). Les lignes VD-01 et VD-17 décrivent
-> l'état MVP3, pas la cible courante. **ADR-026** supprime en outre le périmètre obligatoire :
-> une vue porte un sujet facultatif, ou reste une vue libre. **ADR-027** ajoute la business
+> l'état MVP3, pas la cible courante. **D-026** supprime en outre le périmètre obligatoire :
+> une vue porte un sujet facultatif, ou reste une vue libre. **D-027** ajoute la business
 > unit comme axe d'organisation du portefeuille et regroupe l'accueil par business unit.
 
 ## Comment ce backlog est utilisé
@@ -47,7 +47,7 @@
 | `cargo check -p archifier-ui --target wasm32-unknown-unknown` | vert | cible WASM saine |
 | `.\scripts\build.cmd` | bundle **3,22 Mo** de wasm | budget 3,5 Mo respecté |
 | Route `/` (MVP3) | **Atelier** : 7 intentions, aperçu spatial, reprise de la dernière vue | VD-01 livré |
-| Routage | **fragment** (`#/…`), ADR-012 | écart consigné (lot3 §2) |
+| Routage | **fragment** (`#/…`), D-012 | écart consigné (lot3 §2) |
 | `DiagramLayout` | **schéma 2** : intention, bandes, zones, croquis, cadrage, temporalité ; migration v1→v2 | VD-02 livré |
 | Enregistrement de vue | autosave par commande, `Enregistré · révision N`, `REV-409` | VD-04 livré (undo/redo manuel) |
 | Croquis | `drafts[]`, statuts `SKETCH/FORMALIZED/VALID`, publication refusée | VD-07 livré |
@@ -79,7 +79,7 @@ Aucun de ces constats n'est « réparé en silence » : chacun a une ligne ci-de
 | **VD-07** | Déposer une forme crée un croquis nommé sur place ; l'inspecteur propose type et domaine ; la formalisation peut être différée. Trois gestes maximum, zéro modal. | FR-041, FR-042, FR-047, NFR-022, NFR-023 | W1 | `place_draft_creates_named_sketch_without_object`, `rename_on_place_keeps_three_gestures`, `no_modal_required_for_creation`, `create_element_without_leaving_view` | `✅` |
 | **VD-08** | Tirer un lien propose uniquement les relations autorisées ; un type interdit affiche `DSG-002` sans créer d'objet. | FR-043, NFR-023 | W1 | `connect_lists_only_allowed_relations`, `connect_forbidden_relation_is_rejected_before_creation`, `reconnect_forbidden_relation_keeps_edge_intact`, `connect_from_sketch_is_refused_until_formalized` | `✅` |
 | **VD-09** | Bandes de couches éditables (déplacer, replier, renommer). Zones de domaine référençant un domaine existant, groupes visuels, annotations. Aimantation aux guides. | FR-045 | W2 | `layers_can_move_collapse_rename`, `layer_is_not_a_repository_object`, `zone_domain_references_existing_domain`, `zone_on_archived_domain_warns`, `snap_aligns_to_layer_and_zone_guides` | `🟡` |
-| **VD-10** | Frontière de domaine avec ports : poser un port crée ou rattache une interface (`DSG-004`), avec choix de version. Une consommation traverse la frontière. | FR-044, ADR-022 §3 | W2 | `port_formalization_creates_interface_and_version`, `port_without_interface_is_refused`, `port_version_must_belong_to_interface`, `consumption_edge_crosses_boundary`, `port_outside_boundary_warns_without_blocking` | `✅` |
+| **VD-10** | Frontière de domaine avec ports : poser un port crée ou rattache une interface (`DSG-004`), avec choix de version. Une consommation traverse la frontière. | FR-044, D-022 §3 | W2 | `port_formalization_creates_interface_and_version`, `port_without_interface_is_refused`, `port_version_must_belong_to_interface`, `consumption_edge_crosses_boundary`, `port_outside_boundary_warns_without_blocking` | `✅` |
 | **VD-11** | Inspecteur latéral non bloquant : propriétés générées par le profil, domaine, documentation Markdown, liens, historique. Il ne masque jamais la vue. | FR-042, NFR-023 | W2 | `inspector_generates_properties_from_profile`, `inspector_does_not_cover_canvas`, `inspector_escape_returns_focus_to_canvas`, `inspector_shows_documentation_and_history`, `unknown_property_is_refused` | `🟡` |
 | **VD-12** | Curseur temporel : changer T ré-encode `SCHEDULED` / `ACTIVE` / `EXPIRED` et les chevauchements sans modifier la géométrie ni les données. | FR-049, NFR-028 | W2 | `temporal_cursor_reencodes_states`, `temporal_cursor_does_not_mutate_layout`, `temporal_cursor_does_not_write_repository`, `temporal_state_has_text_and_pattern`, `overlap_is_hatched_and_labelled` | `✅` |
 | **VD-13** | Cadrage (zoom, focus, atténuation) persisté et restitué par un lien partagé. Export SVG et Markdown d'une vue. Ajout d'une vue comme bloc de Story ou pièce de Revue. | FR-048, FR-051, NFR-030 | W4 | `framing_is_persisted_with_view`, `share_link_restores_framing`, `share_link_opens_read_posture`, `svg_export_matches_framing`, `markdown_export_contains_view`, `view_can_be_added_to_story`, `view_can_be_captured_in_review` | `🟡` |
@@ -105,7 +105,7 @@ Aucun de ces constats n'est « réparé en silence » : chacun a une ligne ci-de
 | **VD-23** | Design system : tokens étendus (bandes, zones, ports, états temporels), primitives gelées, page `/_design` montrant tous les états, grammaire appliquée. | FR-045, NFR-028 | W0 (tokens) / W5 (galerie) | `tokens_define_every_grammar_family`, `design_gallery_renders_all_tokens_and_states`, `no_hardcoded_color_in_components_css`, `primitives_are_frozen` | `✅` |
 | **VD-24** | Aucune régression : tous les tests existants restent verts ; les scénarios lot 1 et lot 2 passent toujours, hors E2E dont l'accueil change (réécrit explicitement). | NFR-001, NFR-002 | W5 | `existing_253_tests_stay_green`, `lot1_scenarios_still_pass`, `lot2_scenarios_still_pass`, `home_e2e_rewritten_explicitly` | `✅` |
 | **VD-25** | Toutes les chaînes d'interface passent par l'i18n ; aucune chaîne en dur. | FR-040..054 | W3 (socle) / W5 (audit) | `every_error_code_has_i18n_key`, `no_error_message_is_hardcoded_in_ui`, `no_hardcoded_string_in_ui`, `locale_switch_updates_labels_without_layout_rewrite` | `🟡` |
-| **VD-26** | Documentation : `docs/ui-spec.md`, `docs/backlog-mvp3.md`, `README.md` mis à jour, ADR-022 référencé. | — | W6 | `ui_spec_covers_grammar_gestures_states_intents`, `readme_describes_atelier_entry`, `backlog_traces_each_vd_to_tests` | `✅` |
+| **VD-26** | Documentation : `docs/ui-spec.md`, `docs/backlog-mvp3.md`, `README.md` mis à jour, D-022 référencé. | — | W6 | `ui_spec_covers_grammar_gestures_states_intents`, `readme_describes_atelier_entry`, `backlog_traces_each_vd_to_tests` | `✅` |
 
 ## Portes
 
@@ -153,12 +153,12 @@ Aucun de ces constats n'est « réparé en silence » : chacun a une ligne ci-de
 
 | Sujet | Raison | Référence |
 |---|---|---|
-| Disposition automatique, routage avancé des arêtes | non requis par l'Atelier, coût élevé | ADR-022 § « ne couvre pas » |
-| Collaboration temps réel sur le layout | commandes idempotentes préparées, pas activées | ADR-014 |
-| IA générative | aucune clé dans le navigateur | ADR-013 |
-| Nouvelles classes ArchiMate « 4 » | aucune publication normative | ADR-021 |
+| Disposition automatique, routage avancé des arêtes | non requis par l'Atelier, coût élevé | D-022 § « ne couvre pas » |
+| Collaboration temps réel sur le layout | commandes idempotentes préparées, pas activées | D-014 |
+| IA générative | aucune clé dans le navigateur | D-013 |
+| Nouvelles classes ArchiMate « 4 » | aucune publication normative | D-021 |
 | Icônes normatives ArchiMate/BPMN/UML | risque de reproduction non autorisée | `docs/ui-spec.md` §10 |
-| Nouvelle dépendance de graphe, layout, virtualisation ou icônes | interdite sans ADR | mission §11 |
+| Nouvelle dépendance de graphe, layout, virtualisation ou icônes | interdite sans décision | mission §11 |
 
 ## Risques suivis
 
@@ -167,6 +167,6 @@ Aucun de ces constats n'est « réparé en silence » : chacun a une ligne ci-de
 | Le canevas redevient un « PowerPoint » | formes libres sans type | DSG-001/002/003, badges de statut permanents |
 | Le bus de commandes devient un second modèle | duplication d'état | une seule source : `layout` + `Repository` ; tests d'architecture |
 | La migration de layout perd une forme | diff de géométrie | test `migration_preserves_node_geometry` |
-| Le rendu 500 formes casse | frame > 50 ms | culling ADR-020, mesure W5 |
+| Le rendu 500 formes casse | frame > 50 ms | culling D-020, mesure W5 |
 | L'i18n arrive trop tard | chaînes en dur | socle i18n en W3 avant les écrans, audit W5 |
 | Les alias cassent des liens | `arch://` | tests C-06, table de correspondance |

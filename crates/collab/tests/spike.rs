@@ -1,4 +1,4 @@
-//! Spike T7-00 — portes de sortie de l'ADR-014, vérifiées sans UI ni réseau.
+//! Spike T7-00 — portes de sortie de l'D-014, vérifiées sans UI ni réseau.
 //!
 //! Chaque test correspond à un point de la porte de sortie :
 //!
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use archifier_collab::{CollabError, TextDocument};
 
-/// Longueur du texte de référence demandé par l'ADR-014.
+/// Longueur du texte de référence demandé par l'D-014.
 const BASE_CHARS: usize = 20_000;
 
 /// Texte ASCII reproductible de [`BASE_CHARS`] caractères.

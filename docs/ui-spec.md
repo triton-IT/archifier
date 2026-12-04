@@ -1,27 +1,65 @@
-# Spécification d'interface — La carte produit et l'Atelier de vues
+# Spécification d'interface — Le portail Enterprise Architecture et la Carte
 
 | | |
 |---|---|
-| **Document** | Grammaire visuelle, navigation, lentilles et pages produit/équipe/value stream/application/infrastructure |
-| **Version** | 2.4 — 23 novembre 2026 (gestion complète des business units) |
-| **Statut** | **v2.3 — cible produit ; remplace le point d'entrée d'ADR-022 par ADR-023/024/025/027** |
-| **Sources** | `functional-specifications.md` § « Cible v0.4 », FR-040..083, NFR-021..036 ; `docs/contracts/C-10-produit-carte-navigation.md` ; ADR-023, ADR-024, ADR-025, ADR-027 ; ADR-022 (Atelier) ; `docs/contracts/*` |
+| **Document** | Grammaire visuelle, navigation, lentilles et pages produit / domaine / équipe / value stream / application / infrastructure |
+| **Version** | 2.5 — 4 décembre 2026 (portail Enterprise Landscape, contexte transversal, fiches domaine) |
+| **Statut** | **v2.5 — cible portail ; remplace le point d'entrée de D-022/D-025 par D-028** |
+| **Sources** | `functional-specifications.md` § « Cible v0.4 », FR-040..083, NFR-021..036 ; `docs/contracts/C-10-produit-carte-navigation.md` ; `docs/technical-specifications-decisions.md` (D-011 à D-029) ; `docs/contracts/*` |
 | **Opposable en revue** | Oui. Une violation est un motif de NO-GO (voir §16). |
 
-Ce document décrit **trois surfaces complémentaires** : le **portefeuille de produits**,
-point d'entrée et lecture filtrable, la **Carte**, surface de navigation spatiale, et
-l'**Atelier**, surface d'édition des vues authored. Il fixe ce que l'architecte **voit**,
-**comprend** et **fait**. Les contrats de données sont dans `docs/contracts/` ; le
-portefeuille, la carte et leurs routes sont fixés par C-10.
+> **Mise à jour (4 décembre 2026 — D-028 / D-029).** `/` ouvre le portail **Enterprise
+> Architecture** avec la section **Enterprise Landscape**. Le portefeuille de produits décrit
+> au §13.1 reste la référence, mais il est servi sur `#/products`. Les fiches domaine sont des
+> portails de domaine. Le contexte d'architecture (BU, domaine métier, date de référence) est
+> partagé et persisté ; il s'applique au portail, au portefeuille, aux listes de la
+> Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches domaine. La date filtre
+> les interfaces. La géographie et l'état d'architecture ne sont pas encore modélisés.
+
+## 0. Portail Enterprise Architecture (accueil `/`)
+
+```text
+┌──────────────────────────────────────────────────────────────────────────┐
+│ ◧ Archifier  Landscape  Produits  Carte  Atelier   Contexte  Claire      │
+├──────────────────────────────────────────────────────────────────────────┤
+│ Portail d'architecture / Enterprise Architecture                        │
+│ Référentiel · N capacités · N applications · N BU                       │
+│ Contexte : BU · domaine · date · recherche                              │
+│ ┌ Enterprise Landscape ───────────────────────────────────────────────┐  │
+│ │ [Capacités] [Value streams] [Organisation] [Domaines]               │  │
+│ │ bandes de capacités et domaines, ou cartes de la projection choisie │  │
+│ └─────────────────────────────────────────────────────────────────────┘  │
+│ Perspectives : Business · Solution · Data · Integration · Technology ·  │
+│ Security · Transformation & gouvernance                                  │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+- Le portail lit le même référentiel ; il ne crée ni objet ni relation.
+- Quatre projections : **Capacités** (bandes de familles de capacités), **Value streams**,
+  **Organisation** (BU + équipes), **Domaines** (domaines métier).
+- Chaque domaine métier a une fiche portail (`#/business-domains/:id`) : capacités, value
+  streams, organisation, applications, interfaces, information, technologie, processus,
+  roadmap, décisions, produits classés.
+- Les perspectives et le bloc Transformation & gouvernance ouvrent les espaces existants ;
+  ils ne créent pas de silos.
+- Le contexte est partagé par la coquille : BU, domaine métier et date de référence sont
+  persistés. La recherche reste locale au portail.
+- Limites : géographie et état As-Is/Transition/To-Be non modélisés ; anomalies, couverture
+  et exports du Contrôle restent globaux.
+
+Ce document décrit le **portail Enterprise Architecture**, le **portefeuille de produits**, la
+**Carte**, l'**Atelier** et les **fiches d'objet et de domaine**. Il fixe ce que l'architecte
+**voit**, **comprend** et **fait**. Les contrats de données sont dans `docs/contracts/` ; les
+routes sont fixées par C-06 et C-10.
 
 ---
 
 ## 1. Principes
 
-1. **L'accueil est le portefeuille de produits, la carte est une surface.** `/` ouvre le
-   catalogue produits filtrable (`ProductQuery::home()`) ; `/map` ouvre la carte de
+1. **L'accueil est le portail Enterprise Architecture, la Carte est une surface.** `/` ouvre
+   le portail (`#/`) ; le portefeuille produits est sur `#/products` ; `/map` ouvre la carte de
    l'entreprise en lecture Produits (`MapQuery::map_default()`). Jamais un inventaire, un
-   tableau de bord ou une galerie d'intentions (ADR-025).
+   tableau de bord ou une galerie d'intentions (D-028).
 2. **Le produit est le pivot de lecture et de responsabilité, pas le centre du
    référentiel.** Un produit appartient à une équipe ; une application est utilisée par un
    ou plusieurs produits ; un domaine métier classifie, il ne possède pas. Une capacité,
@@ -234,6 +272,11 @@ Règles :
 - Une lentille indisponible au niveau courant est grisée avec sa raison, pas silencieusement
   retirée.
 - La légende nomme la lentille, l'encodage et les états.
+- **Superposition** : la lentille principale donne la couleur ; chaque lentille
+  secondaire ajoute une marque lisible sur le nœud, un style d'arête et sa propre
+  légende. La sélection se fait par cases à cocher dans « Calques » ; au moins une
+  lentille reste active. Une lentille indisponible au niveau courant est grisée avec
+  sa raison.
 - Les sept intentions de l'Atelier deviennent des **lentilles ou des actions** :
   Contexte → Valeur ; Applicatif → Applicatif ; Processus → BPMN d'une étape ; Déploiement
   → Technologie ; Capacité → Capacité ; Migration → Temps ; Revue d'interface → Interface.
@@ -268,6 +311,7 @@ zones et exemple changent.
 | Déplier une route | clic | `Entrée` sur la route | panneau d'interfaces | `MAP-005` si non dépliable |
 | Changer de lentille | palette de lentilles | `L` puis flèches | ré-encodage sans déplacement | `MAP-004` si indisponible |
 | Déplacer un objet | glisser (mode édition) | `Maj`+flèches | crée une ancre `pinned` | `MAP-024` si collision |
+| Grouper une zone | lasso puis nom | — | crée un groupe visuel authored, sans déplacer les objets | — |
 | Créer un produit | bouton « Nouveau produit » | `P` | panneau latéral non modal | `PRD-001` si équipe absente |
 | Créer une interface | port sur frontière | `I` | panneau interface + version | `PRD-024` / `PRD-025` |
 | Rechercher | barre de recherche | `Ctrl/Cmd+K` | saute à l'objet et zoome | — |
@@ -294,6 +338,9 @@ Panneau latéral droit, non bloquant, sections dans cet ordre :
 5. **Documentation** — Markdown, aperçu filtré.
 6. **Liens** — entrants/sortants, `arch://` résolus.
 7. **Historique** — révisions, diff à la demande.
+8. **Impact** — pour un produit ou une application, calcule les objets impactés à la date
+   de référence : version expirée ou pas encore disponible, puis dépendances aval, avec
+   interface, version, produit et équipe. Chaque impact renvoie vers sa fiche.
 
 Il ne masque jamais la carte (il réduit la zone), ne prend jamais le focus de force, et
 `Échap` le referme en rendant le focus à la carte. Un formulaire modal n'existe ni dans la
@@ -333,9 +380,9 @@ carte ni dans l'Atelier.
 - Chaque groupe propose **« ＋ Produit »** (business unit présélectionnée) et **« Gérer »**
   (ouvre la page d'organisation sur l'unité). Le groupe « Sans business unit » n'affiche
   que « ＋ Produit ».
-- Filtres : recherche, équipe, **business unit**, type, cycle de vie, criticité, value stream,
+- Filtres : recherche, équipe, **business unit**, **domaine métier**, type, cycle de vie, criticité, value stream,
   capacité, application, niveau d'interface, exposition, complétude, tri. Combinaison **OU
-  dans une facette, ET entre facettes** (ADR-025, ADR-027).
+  dans une facette, ET entre facettes** (D-025, D-027, D-028).
 - Chaque carte produit montre : nom, type, cycle de vie, criticité, équipe accountable,
   **business unit**, value stream, nombre de capacités/applications/interfaces, signaux et
   manques. Actions : ouvrir la fiche, voir sur la carte.
@@ -397,7 +444,7 @@ carte ni dans l'Atelier.
 ```
 
 - `/map` applique `MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire
-  **Produit** (ADR-024/025). Un lien profond explicite (`scope`, `level`, `lens`, `date`)
+  **Produit** (D-024/025). Un lien profond explicite (`scope`, `level`, `lens`, `date`)
   reste prioritaire.
 - Les quartiers sont des value streams ; le quartier portefeuille et le quartier d'unité
   d'organisation sont des cibles de projection (la première tranche projette value streams,
@@ -408,6 +455,17 @@ carte ni dans l'Atelier.
 - Paramètres : `scope`, `level`, `lens`, `date`, `focus`, `filter`, `mode`, `caption`
   (C-10 §9). Un scope inconnu retombe sur l'entreprise avec `MAP-001`, sans perdre le lien.
   Un niveau incompatible est corrigé vers le niveau le plus proche avec `MAP-002`.
+- Les **filtres de carte** (type de produit, cycle de vie, criticité, équipe accountable)
+  sont exposés dans « Calques » ; ils s'appliquent aux produits de la projection et sont
+  sérialisés dans le lien profond par `filter=kind:…,lifecycle:…,criticality:…,team:…`.
+  Les filtres de contexte (BU, domaine) restent appliqués en amont et ne sont pas effaçables
+  depuis ce panneau.
+- Au-delà du seuil du niveau (500 à L0/L1, 200 à L2, 150 à L3/L4), la carte émet `MAP-003`,
+  affiche un bandeau « Trop de nœuds visibles » et invite à filtrer. Elle ne masque jamais
+  silencieusement des objets.
+- Le mode **Grouper** trace un lasso et encadre les objets sélectionnés dans un groupe
+  authored nommé. Le groupe est persisté, se dessine par une boîte englobante et ne déplace
+  aucun nœud.
 - Le mode `edit` exige la capacité d'édition ; le mode `read` est le défaut des liens
   partagés.
 
@@ -550,7 +608,7 @@ carte ni dans l'Atelier.
 
 Trois gestes guidés, dans le portefeuille, sans modal : **créer un produit**, **créer son
 équipe responsable**, **le rattacher à un value stream** (facultatif). Le produit est
-proposé en premier (ADR-024/025) ; si aucune équipe n'existe, le formulaire de produit
+proposé en premier (D-024/025) ; si aucune équipe n'existe, le formulaire de produit
 explique la condition `PRD-001` et propose de la créer. La carte (`/map`) reste accessible
 à tout moment. Objectif : première valeur en moins de 3 minutes. « Passer » est toujours
 visible et n'a pas de conséquences. Le premier lancement ne demande **jamais** de créer un
@@ -643,7 +701,7 @@ Une porte est **NO-GO** si l'une de ces réponses est fausse :
 11. Le croquis est-il visible comme croquis, et refusé à la publication ?
 12. Les états temporels et les cycles de vie sont-ils lisibles sans couleur seule ni fiche ?
 13. La Bibliothèque et le Contrôle sont-ils des espaces secondaires ?
-14. Aucune dépendance nouvelle (layout, graphe, icônes, virtualisation) sans ADR ?
+14. Aucune dépendance nouvelle (layout, graphe, icônes, virtualisation) sans décision ?
 15. Aucune chaîne en dur, aucun token en dur, aucun accès dépôt depuis une vue ?
 
 ## 17. Légende de carte (toujours accessible)

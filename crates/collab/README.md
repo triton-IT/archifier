@@ -1,6 +1,6 @@
 # `archifier-collab` — spike T7-00 (Yrs)
 
-Spike headless, bloquant, de la porte de sortie de l'ADR-014 : vérifier que
+Spike headless, bloquant, de la porte de sortie de l'D-014 : vérifier que
 [Yrs](https://docs.rs/yrs/0.25.0) tient les quatre budgets de l'édition
 collaborative avant de câbler quoi que ce soit dans l'UI.
 
@@ -49,7 +49,7 @@ les sous-documents, la présence (`Awareness`), les transports
 Toutes les valeurs ci-dessous viennent des commandes de la section suivante,
 sur le poste de développement (Windows, `x86_64-pc-windows-msvc`, Rust 1.94.0).
 
-| # | Porte de sortie (ADR-014) | Seuil | Mesure | Verdict |
+| # | Porte de sortie (D-014) | Seuil | Mesure | Verdict |
 |---|---|---|---|---|
 | 1 | 20 000 caractères + 200 insertions concurrentes, sans perte | convergence exacte | texte final 20 200 caractères, 200 marqueurs uniques présents une seule fois, texte de base intact, les deux réplicas identiques | OK |
 | 2 | encodage d'une frappe | < 2 Kio | **17 octets** (`é` au milieu du texte) ; mot + emoji : 21 octets | OK (0,8 %) |
@@ -93,7 +93,7 @@ Méthode et caractère conservateur :
    (présence) n'est pas mesuré. Pour ordre de grandeur, le pkg actuel
    (`pkg/archifier_ui_bg.wasm`, build wasm-bindgen du 18/11) pèse 2 043 766
    octets ; +331,9 Kio représenterait ~+16,6 %.
-5. Le seuil de l'ADR porte sur du **brut** : ni gzip ni brotli ne sont
+5. Le seuil de la décision porte sur du **brut** : ni gzip ni brotli ne sont
    appliqués ici (une compression HTTP réduirait typiquement ce delta de
    moitié).
 

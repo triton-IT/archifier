@@ -5,7 +5,7 @@
 | **Document** | Backlog de référence du MVP2 |
 | **Version** | 0.7 — W1 complet, G2 franchie |
 | **Date** | 18 novembre 2026 |
-| **Entrées** | `functional-specifications.md` (§ Collaboration temps réel), `technical-specifications.md` (§21), `technical-specifications-lot1-front-local.md`, `docs/adr/ADR-014-collaboration-temps-reel.md`, `backlog-mvp1.md` |
+| **Entrées** | `functional-specifications.md` (§ Collaboration temps réel), `technical-specifications.md` (§21), `technical-specifications-lot1-front-local.md`, `docs/technical-specifications-decisions.md`, `backlog-mvp1.md` |
 | **Périmètre** | 41 points dont 40 comportements observables + 1 spike bloquant (T7-00), 7 thèmes, lots W0 → W7 |
 | **Règle d'état** | Seul l'orchestrateur modifie la colonne `État`. Un point n'est `✅` que si un test automatisé nommé le prouve. |
 
@@ -38,9 +38,9 @@
 | C-05 | `CollabStore` + `LocalStateStore`, stores IndexedDB `collab` et `local_state`, migration additive v1 → v2 | §7 | **figé — G1** |
 | C-06 | Projection vers le snapshot et regroupement d'historique (2 s / 30 éditions) | §8 | **figé — G1** |
 | C-07 | `MergeDiagnostic` / `MERGE_VIOLATION`, jamais persisté, jamais correctif | §9 | **figé — G1** |
-| C-08 | Port de dépôt = type `Repository` centralisé (ADR-016) | §15 | **figé — option B** |
+| C-08 | Port de dépôt = type `Repository` centralisé (D-016) | §15 | **figé — option B** |
 | C-09 | Champs additifs de snapshot : OpenAPI/AsyncAPI bruts, politique de cycle de vie | §10, §11 | **figé — G1** |
-| C-10 | Jeu de dépendances : `yrs 0.25` (ADR-014), `sha2 0.10`, `serde_yaml_ng 0.10` | §0.1 | **figé — approuvé** |
+| C-10 | Jeu de dépendances : `yrs 0.25` (D-014), `sha2 0.10`, `serde_yaml_ng 0.10` | §0.1 | **figé — approuvé** |
 
 ## T1 — Dette du lot 1 (bloquante, en premier)
 
@@ -109,7 +109,7 @@
 
 | ID | Comportement observable | Traçabilité | Lot | Test(s) attendu(s) | État |
 |---|---|---|---|---|---|
-| T7-00 | Spike CRDT borné (une journée, bloquant) : Yrs tient 20 000 caractères, 200 insertions concurrentes sans perte, mise à jour < 2 Ko, décodage < 30 ms, bundle < +900 Ko brut. Échec ⇒ bascule sur Automerge, jamais de CRDT maison. Mesures : 20 200 caractères, 17–21 o par frappe, décodage release 27–88 µs, delta WASM 296–332 Kio. | ADR-014 ; NFR-017 ; NFR-019 | W0 | `concurrent_200_insertions_into_20k_text_converge_without_loss`, `keystroke_update_stays_under_2_kib`, `decoding_20k_document_stays_under_30_ms`, `scripts/spike-bundle.ps1` (`spike_bundle_delta_under_900kb`), `insert_inside_surrogate_pair_is_refused` | ✅ |
+| T7-00 | Spike CRDT borné (une journée, bloquant) : Yrs tient 20 000 caractères, 200 insertions concurrentes sans perte, mise à jour < 2 Ko, décodage < 30 ms, bundle < +900 Ko brut. Échec ⇒ bascule sur Automerge, jamais de CRDT maison. Mesures : 20 200 caractères, 17–21 o par frappe, décodage release 27–88 µs, delta WASM 296–332 Kio. | D-014 ; NFR-017 ; NFR-019 | W0 | `concurrent_200_insertions_into_20k_text_converge_without_loss`, `keystroke_update_stays_under_2_kib`, `decoding_20k_document_stays_under_30_ms`, `scripts/spike-bundle.ps1` (`spike_bundle_delta_under_900kb`), `insert_inside_surrogate_pair_is_refused` | ✅ |
 | T7-01 | Deux plans séparés dans le code : `Repository::mutate` (gouvernance, verrou optimiste ; cible de nommage `WriteTx`) et `CollabEdit` (documentation, name, layout, blocs de Story, commentaires). Aucun chevauchement de chemin d'écriture, aucun commit mixte. | CR-001 ; CR-002 | W3 | `cr_001_governance_never_uses_crdt`, `cr_002_collab_cannot_publish_or_close_review`, `cr_002_collab_cannot_create_object` | ⬜ |
 | T7-02 | `SyncTransport` + `LocalBroadcastTransport` : co-édition réelle entre deux fenêtres du même navigateur, payloads binaires, rattrapage par vecteur d'état. Moteur headless en W3, démonstration navigateur en W4. | FR-035 ; FR-036 ; FR-039 ; NFR-015 ; NFR-016 ; NFR-017 ; NFR-019 | W3/W4 | `t7_02_two_windows_converge`, `broadcast_transport_two_windows_converge`, `t7_02_state_vector_catch_up`, `t7_02_update_payload_is_bounded`, `concurrent_node_move_converges`, `concurrent_story_blocks_are_preserved`, `concurrent_comments_are_preserved`, `cr_005_same_field_converges`, `cr_006_order_independent`, `offline_edits_merge_on_reconnect`, `local_broadcast_transport_is_nominal`, `local_edit_is_immediate` | ⬜ |
 | T7-03 | Présence éphémère : qui est connecté, qui édite quel objet, expiration à 30 s, jamais persistée, jamais exportée. | FR-031 ; CR-004 ; NFR-018 | W4 | `presence_expires_after_30s`, `presence_shows_edited_object`, `presence_leaves_on_close`, `presence_is_never_persisted`, `presence_is_never_exported`, `awareness_encoding_roundtrip` | ⬜ |
@@ -151,7 +151,7 @@ Règle : **un fichier n'a qu'un seul écrivain par vague**. Les fichiers cités 
 
 | Vague | Contenu | Agents | Périmètre exclusif | Porte |
 |---|---|---|---|---|
-| **W0** | Audit, docs, spike CRDT T7-00 | Orchestrateur, analyste, dev moteur, testeur, relecteur | `docs/backlog-mvp2.md`, `technical-specifications-lot2.md`, `docs/adr/**`, `fixtures/mvp2/**`, `crates/collab/**` (spike uniquement), `crates/collab/tests/spike.rs`, `crates/collab/Cargo.toml` ; `Cargo.toml`/`Cargo.lock` réservés à l'orchestrateur | **G1** contrats gelés + spike vert |
+| **W0** | Audit, docs, spike CRDT T7-00 | Orchestrateur, analyste, dev moteur, testeur, relecteur | `docs/backlog-mvp2.md`, `technical-specifications-lot2.md`, `docs/technical-specifications-decisions.md**`, `fixtures/mvp2/**`, `crates/collab/**` (spike uniquement), `crates/collab/tests/spike.rs`, `crates/collab/Cargo.toml` ; `Cargo.toml`/`Cargo.lock` réservés à l'orchestrateur | **G1** contrats gelés + spike vert |
 | **W1** | Dette lot 1 T1-01 → T1-11 | Dev moteur, dev écrans/canvas, testeur | Repo : `crates/core/src/{openapi,contract_diff,markdown_export,history_diff,hierarchy}.rs`, `crates/repo/src/**`, `crates/repo/src/lib.rs` (écrivain unique) ; UI : `crates/ui/src/views/**`, `state.rs`, `boot.rs`, `router.rs`, `components.rs` ; tests : `crates/*/tests/**`, `fixtures/mvp2/openapi/**` | **G2** |
 | **W2** | Notations T3-01 → T3-05 | Dev notations, testeur | `crates/metamodel/profiles/**`, `crates/metamodel/src/**`, `crates/core/src/validation.rs` (règles de métamodèle), `crates/ui/src/views/diagram.rs` (palette/inspecteur), `crates/metamodel/tests/**` | **G3** |
 | **W3** | Collaboration cœur T7-01, 02, 04, 05, 06, 07 | Dev moteur, testeur | `crates/collab/**`, `crates/repo/src/collab.rs`, `crates/repo/src/idb_collab.rs`, `crates/repo/src/idb.rs`, `crates/repo/src/lib.rs` (intégration), `crates/repo/tests/collab*.rs` | **G4a** headless |
@@ -164,7 +164,7 @@ Règle : **un fichier n'a qu'un seul écrivain par vague**. Les fichiers cités 
 
 | Porte | Critère de franchissement |
 |---|---|
-| **G1** | Contrats C-01 → C-10 figés ; spike T7-00 vert (tests + `scripts/spike-bundle.ps1`) ; ADR-011/012/013/015/016 matérialisés ; dépendances approuvées. |
+| **G1** | Contrats C-01 → C-10 figés ; spike T7-00 vert (tests + `scripts/spike-bundle.ps1`) ; D-011/012/013/015/016 matérialisés ; dépendances approuvées. |
 | **G2** | T1-01 → T1-11 ✅ ; `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace`, `wasm32` et build verts ; aucune régression du baseline de 72 tests MVP1 + 11 tests W0. |
 | **G3** | T3-01 → T3-05 ✅ ; profil 3.2 étendu sans classe 4 ; couverture publiée dans `docs/metamodel-coverage.md`. |
 | **G4a** | T7-01, 02, 04, 05, 06, 07 ✅ en headless ; `crates/collab` testable sans interface ; aucun accès UI. |
@@ -181,11 +181,11 @@ Règle : **un fichier n'a qu'un seul écrivain par vague**. Les fichiers cités 
 
 | Réf. | Point | Décision | Statut |
 |---|---|---|---|
-| O-01 | `RepositoryPort` n'existe pas dans le code : l'UI utilise `Repository` concret. | **Option B** : le port effectif est le type `Repository`, centralisé par `state::repo()` ; aucune vue n'accède au stockage. Voir `docs/adr/ADR-016-port-depot-type-repository.md`. Pas d'extraction de trait. | ✅ rendu |
+| O-01 | `RepositoryPort` n'existe pas dans le code : l'UI utilise `Repository` concret. | **Option B** : le port effectif est le type `Repository`, centralisé par `state::repo()` ; aucune vue n'accède au stockage. Voir `docs/technical-specifications-decisions.md`. Pas d'extraction de trait. | ✅ rendu |
 | O-02 | `cargo fmt --check` et `clippy -D warnings` échouent au 18/11/2026. | Normalisation mécanique en W0, orchestrateur seul, tests verts avant et après ; aucun changement de comportement. | ✅ fait |
 | O-03 | Deux `panic!` hors tests (`repo/lib.rs:509`, `ui/state.rs:29`). | Supprimés : profils illisibles ⇒ registre vide + `profile_error()` ; dépôt non installé ⇒ repli mémoire anti-panic documenté. | ✅ fait |
 | O-04 | Le scénario Gherkin « relations incompatibles » relève de la gouvernance, pas de la CRDT. | **Option A** : seconde écriture refusée (`409`/validation), aucune relation supprimée ; `MERGE_VIOLATION` réservé aux vues collaboratives fusionnées. | ✅ rendu |
-| O-05 | ADR-015 est cité dans `technical-specifications.md` §20 mais absent de `docs/adr/`. | **Matérialisé le 18/11/2026** : `docs/adr/ADR-015-transport-synchronisation.md`. | ✅ fait |
+| O-05 | D-015 est cité dans `technical-specifications.md` §20 mais absent de `docs/technical-specifications-decisions.md`. | **Matérialisé le 18/11/2026** : `docs/technical-specifications-decisions.md`. | ✅ fait |
 | O-06 | Parseur YAML et empreinte cryptographique non dépendants aujourd'hui. | **Autorisé** : `serde_yaml_ng = "0.10"` et `sha2 = "0.10"` (déjà verrouillé en 0.10.9). Voir `technical-specifications-lot2.md` §0.1. | ✅ rendu |
 | O-07 | `yrs` 0.27/0.28 ne compilent pas sur Rust 1.94 (`if let` guards, E0658). | **Épinglé `0.25`** : compile et passe T7-00. Voir `technical-specifications-lot2.md` §0.1 et D-11. | ✅ fait |
 
@@ -207,8 +207,8 @@ Règle : **un fichier n'a qu'un seul écrivain par vague**. Les fichiers cités 
 | Version | Date | Changement |
 |---|---|---|
 | 0.1 | 18/11/2026 | Création du squelette : 41 points, 7 thèmes, contrats C-01 → C-10, découpage W0 → W7, portes G1 → G7. |
-| 0.2 | 18/11/2026 | Arbitrages G1 : port de dépôt = type `Repository` (ADR-016), scénario relations = 409 + `MERGE_VIOLATION`, parseur YAML et `sha2` autorisés. W1 sans extraction de trait. |
-| 0.3 | 18/11/2026 | G1 franchi : contrats C-01 → C-10 figés, spike T7-00 vert (Yrs 0.25), ADR-011/012/013 matérialisés, tests d'architecture, import persistant, reset via le port. |
+| 0.2 | 18/11/2026 | Arbitrages G1 : port de dépôt = type `Repository` (D-016), scénario relations = 409 + `MERGE_VIOLATION`, parseur YAML et `sha2` autorisés. W1 sans extraction de trait. |
+| 0.3 | 18/11/2026 | G1 franchi : contrats C-01 → C-10 figés, spike T7-00 vert (Yrs 0.25), D-011/012/013 matérialisés, tests d'architecture, import persistant, reset via le port. |
 | 0.4 | 18/11/2026 | W1a livré : T1-01/02/03 ✅, 22 tests OpenAPI, UI import/export/diff, bundle 2,29 Mo. |
 | 0.5 | 18/11/2026 | W1b livré : T1-04/05/06/07 ✅, diff de révisions, export Markdown, liens invalides, graphe, 186 tests, bundle 2,57 Mo. |
 | 0.6 | 18/11/2026 | W1c-1 livré : T1-09/10/11 ✅, hiérarchie, cadrage Story, épinglage, comparaison de revues, 230 tests, bundle 2,71 Mo. |

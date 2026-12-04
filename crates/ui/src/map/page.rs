@@ -1,4 +1,4 @@
-//! `/map` — la Carte de l'entreprise (ADR-023/024/025, C-10).
+//! `/map` — la Carte de l'entreprise (D-023/024/025, C-10).
 //!
 //! La projection est calculée depuis le dépôt à chaque rendu. Le SVG est une
 //! représentation ; la liste des objets et le panneau latéral portent la même
@@ -15,7 +15,7 @@ use crate::map::viewport::{
     MapGesture, MapLinkSource, MapNodeDrag, MapPan, MapSelection, MapViewport,
 };
 use crate::router::Route;
-use crate::state::{input_value, repo, App};
+use crate::state::{fmt_iso_date, input_value, is_checked, repo, App};
 use archifier_core::map::*;
 use archifier_core::ObjectId;
 use leptos::html::Input;
@@ -30,10 +30,44 @@ enum MapDrawer {
     Ports,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct LassoRect {
+    start_x: f64,
+    start_y: f64,
+    current_x: f64,
+    current_y: f64,
+}
+
+impl LassoRect {
+    fn bounds(self) -> (f64, f64, f64, f64) {
+        let x = self.start_x.min(self.current_x);
+        let y = self.start_y.min(self.current_y);
+        let w = (self.current_x - self.start_x).abs();
+        let h = (self.current_y - self.start_y).abs();
+        (x, y, w, h)
+    }
+
+    fn intersects(self, node: &MapNode) -> bool {
+        let (x, y, w, h) = self.bounds();
+        node.x < x + w && node.x + node.w > x && node.y < y + h && node.y + node.h > y
+    }
+}
+
 #[component]
 pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
+    let mut query = query;
+    if let Some(business_unit) = app.context_bu.get() {
+        query.filters.business_unit_ids = vec![business_unit];
+    }
+    if let Some(business_domain) = app.context_domain.get() {
+        query.filters.business_domain_ids = vec![business_domain];
+    }
+    let reference = app.context_date.get();
+    if !reference.trim().is_empty() {
+        query.date = Some(reference);
+    }
     let open = RwSignal::new(false);
-    // L'accueil ouvre la création sur le produit (ADR-024) ; l'équipe
+    // L'accueil ouvre la création sur le produit (D-024) ; l'équipe
     // accountable reste une condition du produit, pas le point d'entrée.
     let kind = RwSignal::new(CreateKind::Product);
     let create_bu = RwSignal::new(None::<ObjectId>);
@@ -96,8 +130,33 @@ fn map_header(
 ) -> AnyView {
     let query = projection.query.clone();
     let level = query.level;
-    let has_products = !repo().map_data().products.is_empty();
-    let show_reading = has_products && !projection.nodes.is_empty();
+    let data = repo().map_data();
+    let has_products = !data.products.is_empty();
+    let teams: Vec<(String, String)> = data
+        .teams
+        .iter()
+        .map(|team| (team.id.to_string(), team.name.clone()))
+        .collect();
+    let filter = query.filters.clone();
+    let has_filters = !filter.is_empty();
+    let has_product_filters = !filter.product_kinds.is_empty()
+        || !filter.lifecycles.is_empty()
+        || !filter.criticalities.is_empty()
+        || !filter.team_ids.is_empty()
+        || !filter.interface_levels.is_empty()
+        || !filter.interface_kinds.is_empty()
+        || !filter.exposures.is_empty()
+        || !filter.include_external
+        || filter.include_expired;
+    let selected_kind = filter.product_kinds.first().copied();
+    let selected_lifecycle = filter.lifecycles.first().copied();
+    let selected_criticality = filter.criticalities.first().copied();
+    let selected_team = filter
+        .team_ids
+        .first()
+        .map(|id| id.to_string())
+        .unwrap_or_default();
+    let show_reading = has_products && (!projection.nodes.is_empty() || has_filters);
     let signal_count = projection
         .anomalies
         .iter()
@@ -116,11 +175,7 @@ fn map_header(
         .map(|entry| entry.label.clone())
         .unwrap_or_else(|| "Carte de l'entreprise".into());
     let lens = query.primary_lens();
-    let lenses: Vec<MapLens> = MapLens::ALL
-        .iter()
-        .copied()
-        .filter(|lens| lens.available_at(level))
-        .collect();
+    let lenses: Vec<MapLens> = MapLens::ALL.to_vec();
     let date_value = query
         .date
         .as_deref()
@@ -128,15 +183,20 @@ fn map_header(
         .unwrap_or_default();
     let date_label = date_label(query.date.as_deref());
     let legend = projection.legend.clone();
+    let overlay_legends = projection.overlay_legends.clone();
     let ports_count = projection.ports.len();
     let node_count = projection.nodes.len();
 
-    let query_lens = query.clone();
     let query_date = query.clone();
     let query_today = query.clone();
     let query_back = query.clone();
+    let query_filter_kind = query.clone();
+    let query_filter_lifecycle = query.clone();
+    let query_filter_criticality = query.clone();
+    let query_filter_team = query.clone();
+    let query_filter_reset = query.clone();
     let enterprise = MapScope::enterprise();
-    // La carte n'est plus l'accueil (ADR-025). La lentille suit la lecture,
+    // La carte n'est plus l'accueil (D-025). La lentille suit la lecture,
     // mais le titre reste celui de la carte.
     let show_product_reading = level == MapLevel::Enterprise && lens == MapLens::Product;
 
@@ -184,39 +244,63 @@ fn map_header(
                     </button>
                     {show_reading.then(|| view! {
                         <details class="map-popover map-layers">
-                            <summary class=move || if has_signals { "map-chip map-chip-attention" } else { "map-chip" }>
+                            <summary class=move || if has_signals || has_filters { "map-chip map-chip-attention" } else { "map-chip" }>
                                 "Calques"
-                                {has_signals.then(|| view! {
+                                {(has_signals || has_filters).then(|| view! {
                                     <span class="map-signal-dot" aria-hidden="true"></span>
                                 })}
                             </summary>
                             <div class="map-pop map-layers-pop">
                                 <section class="map-pop-section">
                                     <span class="map-pop-title">"Lecture"</span>
-                                    <label class="map-lens-select">
-                                        <span>"Lire par"</span>
-                                        <select
-                                            on:change=move |ev| {
-                                                let value = input_value(&ev);
-                                                if let Some(lens) = MapLens::parse(&value) {
-                                                    selected.set(None);
-                                                    let mut next = query_lens.clone();
-                                                    next.lenses = vec![lens];
-                                                    app.navigate(Route::Map(next));
-                                                }
-                                            }
-                                        >
-                                            {lenses.into_iter().map(|candidate| view! {
-                                                <option
-                                                    value=candidate.as_str()
-                                                    selected=candidate == lens
-                                                    title=format!("Lire : {}", lens_label(candidate))
+                                    <div class="map-lens-toggles" role="group" aria-label="Lentilles superposées">
+                                        {lenses.into_iter().map(|candidate| {
+                                            let available = candidate.available_at(level);
+                                            let active = query.lenses.contains(&candidate);
+                                            let primary = candidate == lens;
+                                            let can_remove = available && !(active && query.lenses.len() == 1);
+                                            let title = if available {
+                                                format!("Lire : {}", lens_label(candidate))
+                                            } else {
+                                                candidate
+                                                    .unavailable_reason(level)
+                                                    .unwrap_or_else(|| "Indisponible à ce niveau".into())
+                                            };
+                                            let query_toggle = query.clone();
+                                            view! {
+                                                <label
+                                                    class="map-lens-toggle"
+                                                    class:active=active
+                                                    class:primary=primary
+                                                    class:unavailable=!available
+                                                    title=title
                                                 >
-                                                    {lens_label(candidate)}
-                                                </option>
-                                            }).collect_view()}
-                                        </select>
-                                    </label>
+                                                    <input
+                                                        type="checkbox"
+                                                        prop:checked=active
+                                                        disabled=!can_remove
+                                                        on:change=move |ev| {
+                                                            let mut next = query_toggle.clone();
+                                                            if is_checked(&ev) {
+                                                                if !next.lenses.contains(&candidate) {
+                                                                    next.lenses.push(candidate);
+                                                                }
+                                                            } else {
+                                                                next.lenses.retain(|lens| *lens != candidate);
+                                                                if next.lenses.is_empty() {
+                                                                    return;
+                                                                }
+                                                            }
+                                                            selected.set(None);
+                                                            app.navigate(Route::Map(next));
+                                                        }
+                                                    />
+                                                    <span>{lens_label(candidate)}</span>
+                                                    {primary.then(|| view! { <em>"principale"</em> })}
+                                                </label>
+                                            }
+                                        }).collect_view()}
+                                    </div>
                                     {(!legend.entries.is_empty()).then(move || view! {
                                         <ul class="legend map-legend-pop">
                                             {legend.entries.into_iter().map(|entry| view! {
@@ -227,6 +311,19 @@ fn map_header(
                                             }).collect_view()}
                                         </ul>
                                     })}
+                                    {overlay_legends.into_iter().map(|overlay| view! {
+                                        <div class="map-overlay-legend">
+                                            <span class="map-pop-title">{overlay.title}</span>
+                                            <ul class="legend map-legend-pop">
+                                                {overlay.entries.into_iter().map(|entry| view! {
+                                                    <li>
+                                                        <span class=format!("swatch c-{}", entry.key)></span>
+                                                        <span>{entry.label}</span>
+                                                    </li>
+                                                }).collect_view()}
+                                            </ul>
+                                        </div>
+                                    }).collect_view()}
                                 </section>
 
                                 <section class="map-pop-section">
@@ -263,6 +360,122 @@ fn map_header(
                                             {date_label}
                                         </button>
                                     </div>
+                                </section>
+
+                                <section class="map-pop-section">
+                                    <span class="map-pop-title">"Filtres"</span>
+                                    <div class="map-filter-grid">
+                                        <label class="map-field">
+                                            <span>"Type de produit"</span>
+                                            <select
+                                                on:change=move |ev| {
+                                                    let value = input_value(&ev);
+                                                    selected.set(None);
+                                                    let mut next = query_filter_kind.clone();
+                                                    next.filters.product_kinds =
+                                                        ProductKind::parse(&value).into_iter().collect();
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            >
+                                                <option value="" selected=selected_kind.is_none()>"Tous"</option>
+                                                {ProductKind::ALL.iter().copied().map(|candidate| view! {
+                                                    <option
+                                                        value=candidate.as_str()
+                                                        selected=selected_kind == Some(candidate)
+                                                    >
+                                                        {candidate.label()}
+                                                    </option>
+                                                }).collect_view()}
+                                            </select>
+                                        </label>
+                                        <label class="map-field">
+                                            <span>"Cycle de vie"</span>
+                                            <select
+                                                on:change=move |ev| {
+                                                    let value = input_value(&ev);
+                                                    selected.set(None);
+                                                    let mut next = query_filter_lifecycle.clone();
+                                                    next.filters.lifecycles =
+                                                        LifecycleState::parse(&value).into_iter().collect();
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            >
+                                                <option value="" selected=selected_lifecycle.is_none()>"Tous"</option>
+                                                {LifecycleState::ALL.iter().copied().map(|candidate| view! {
+                                                    <option
+                                                        value=candidate.as_str()
+                                                        selected=selected_lifecycle == Some(candidate)
+                                                    >
+                                                        {candidate.label()}
+                                                    </option>
+                                                }).collect_view()}
+                                            </select>
+                                        </label>
+                                        <label class="map-field">
+                                            <span>"Criticité"</span>
+                                            <select
+                                                on:change=move |ev| {
+                                                    let value = input_value(&ev);
+                                                    selected.set(None);
+                                                    let mut next = query_filter_criticality.clone();
+                                                    next.filters.criticalities =
+                                                        Criticality::parse(&value).into_iter().collect();
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            >
+                                                <option value="" selected=selected_criticality.is_none()>"Toutes"</option>
+                                                {Criticality::ALL.iter().copied().map(|candidate| view! {
+                                                    <option
+                                                        value=candidate.as_str()
+                                                        selected=selected_criticality == Some(candidate)
+                                                    >
+                                                        {candidate.label()}
+                                                    </option>
+                                                }).collect_view()}
+                                            </select>
+                                        </label>
+                                        <label class="map-field">
+                                            <span>"Équipe accountable"</span>
+                                            <select
+                                                on:change=move |ev| {
+                                                    let value = input_value(&ev);
+                                                    selected.set(None);
+                                                    let mut next = query_filter_team.clone();
+                                                    next.filters.team_ids =
+                                                        value.trim().parse::<ObjectId>().ok().into_iter().collect();
+                                                    app.navigate(Route::Map(next));
+                                                }
+                                            >
+                                                <option value="" selected=selected_team.is_empty()>"Toutes"</option>
+                                                {teams.iter().map(|(id, label)| view! {
+                                                    <option value=id.clone() selected=id == &selected_team>
+                                                        {label.clone()}
+                                                    </option>
+                                                }).collect_view()}
+                                            </select>
+                                        </label>
+                                    </div>
+                                    <button
+                                        class="btn ghost small"
+                                        type="button"
+                                        disabled=move || !has_product_filters
+                                        on:click=move |_| {
+                                            selected.set(None);
+                                            let mut next = query_filter_reset.clone();
+                                            next.filters.product_kinds.clear();
+                                            next.filters.lifecycles.clear();
+                                            next.filters.criticalities.clear();
+                                            next.filters.team_ids.clear();
+                                            next.filters.interface_levels.clear();
+                                            next.filters.interface_kinds.clear();
+                                            next.filters.exposures.clear();
+                                            next.filters.include_external = true;
+                                            next.filters.include_expired = false;
+                                            app.navigate(Route::Map(next));
+                                        }
+                                    >
+                                        "Effacer les filtres"
+                                    </button>
                                 </section>
 
                                 <section class="map-pop-section">
@@ -397,6 +610,11 @@ fn map_stage(
     business_unit: RwSignal<Option<ObjectId>>,
 ) -> AnyView {
     let content = MapViewport::content(&projection);
+    let crowded = projection
+        .anomalies
+        .iter()
+        .find(|issue| issue.code == "MAP-003")
+        .map(|issue| issue.message.clone());
     let canvas = map_canvas(
         app,
         projection.clone(),
@@ -448,6 +666,12 @@ fn map_stage(
 
     view! {
         <section class="map-stage" aria-label="Carte de l'entreprise">
+            {crowded.map(|message| view! {
+                <p class="map-crowded" role="status">
+                    <strong>"Trop de nœuds visibles."</strong>
+                    <span>{message}</span>
+                </p>
+            })}
             {canvas}
             {inspector}
             {drawers}
@@ -528,6 +752,12 @@ fn node_inspector(
     let route = node.route.clone();
     let object_id = node.object_id;
     let node_kind = node.object_kind;
+    let impact_reference = projection
+        .query
+        .date
+        .clone()
+        .unwrap_or_else(|| app.context_date.get_untracked());
+    let impact = RwSignal::new(None::<ImpactAnalysis>);
     let node_x = node.x;
     let node_y = node.y;
     let node_w = node.w;
@@ -552,6 +782,11 @@ fn node_inspector(
         });
     };
     let clear_anchor = move |_| commands::clear_anchor(app, object_id, level);
+    let run_impact = move |_| {
+        let analysis = impact_of(&repo().map_data(), object_id, &impact_reference);
+        impact.set(Some(analysis));
+    };
+    let close_impact = move |_| impact.set(None);
     let link = move |_| {
         linking.set(Some(MapLinkSource {
             node_id: link_node_id.clone(),
@@ -622,12 +857,73 @@ fn node_inspector(
                     <button class="btn small" type="button" on:click=recenter>
                         "Recentrer"
                     </button>
+                    {matches!(node_kind, MapObjectKind::Product | MapObjectKind::Application | MapObjectKind::Component).then(|| view! {
+                        <button class="btn small" type="button" on:click=run_impact>
+                            "Impact"
+                        </button>
+                    })}
                     {has_anchor.then(|| view! {
                         <button class="btn ghost small" type="button" on:click=clear_anchor>
                             "Retirer l'ancre"
                         </button>
                     })}
                 </div>
+                {move || impact.get().map(|analysis| {
+                    let date = fmt_iso_date(&analysis.date);
+                    let empty = analysis.impacts.is_empty();
+                    let items = analysis.impacts.into_iter().map(|entry| {
+                        let via = match (&entry.via_interface_name, &entry.via_version) {
+                            (Some(name), Some(version)) => format!("via {name} v{version}"),
+                            (Some(name), None) => format!("via {name}"),
+                            _ => String::new(),
+                        };
+                        let owner = match (&entry.product_name, &entry.team_name) {
+                            (Some(product), Some(team)) => format!("{product} · {team}"),
+                            (Some(product), None) => product.clone(),
+                            (None, Some(team)) => team.clone(),
+                            (None, None) => String::new(),
+                        };
+                        view! {
+                            <li class="map-impact-item">
+                                <div class="map-impact-title">
+                                    <a href=entry.route>{entry.label}</a>
+                                    <span class="badge ghost">{entry.object_kind.label()}</span>
+                                </div>
+                                <p class="muted small">{entry.reason.label()}</p>
+                                {(!via.is_empty()).then(|| view! {
+                                    <p class="small">{via}</p>
+                                })}
+                                {(!owner.is_empty()).then(|| view! {
+                                    <p class="muted small">{owner}</p>
+                                })}
+                            </li>
+                        }
+                    }).collect_view();
+                    view! {
+                        <section class="map-impact" aria-label="Analyse d'impact">
+                            <header class="map-impact-head">
+                                <strong>{format!("Impact au {date}")}</strong>
+                                <button
+                                    class="icon-btn"
+                                    type="button"
+                                    aria-label="Fermer l'analyse d'impact"
+                                    on:click=close_impact
+                                >
+                                    "×"
+                                </button>
+                            </header>
+                            {if empty {
+                                view! {
+                                    <p class="muted small">
+                                        "Aucun objet impacté à cette date : les versions consommées restent disponibles."
+                                    </p>
+                                }.into_any()
+                            } else {
+                                view! { <ul class="map-impact-list">{items}</ul> }.into_any()
+                            }}
+                        </section>
+                    }
+                })}
             </div>
         </aside>
     }
@@ -1113,7 +1409,7 @@ fn onboarding(
                 </ol>
 
                 <div class="map-onboarding-foot">
-                    <a class="btn ghost small" href="#/">"Ouvrir le portefeuille de produits"</a>
+                    <a class="btn ghost small" href="#/products">"Ouvrir le portefeuille de produits"</a>
                 </div>
 
                 {repo_empty.then(|| view! {
@@ -1197,8 +1493,14 @@ fn map_canvas(
     let level = projection.query.level;
     let query = projection.query.clone();
     let districts = projection.districts.clone();
+    let groups = projection.groups.clone();
     let edges = projection.edges.clone();
     let nodes = projection.nodes.clone();
+    let lasso_mode = RwSignal::new(false);
+    let lasso = RwSignal::new(None::<LassoRect>);
+    let pending_group = RwSignal::new(None::<Vec<ObjectId>>);
+    let group_name = RwSignal::new(String::new());
+    let lasso_nodes = nodes.clone();
 
     let on_wheel = move |ev: web_sys::WheelEvent| {
         if ev.ctrl_key() || ev.meta_key() {
@@ -1234,6 +1536,24 @@ fn map_canvas(
         };
         let rect = svg.get_bounding_client_rect();
         let current = viewport.get_untracked();
+        if lasso_mode.get_untracked() {
+            let (x, y) = current.world_at(
+                rect.width(),
+                rect.height(),
+                ev.client_x() as f64,
+                ev.client_y() as f64,
+                rect.left(),
+                rect.top(),
+            );
+            let _ = svg.set_pointer_capture(ev.pointer_id());
+            lasso.set(Some(LassoRect {
+                start_x: x,
+                start_y: y,
+                current_x: x,
+                current_y: y,
+            }));
+            return;
+        }
         let scale = current.scale_in(rect.width(), rect.height());
         let _ = svg.set_pointer_capture(ev.pointer_id());
         gesture.set(Some(MapGesture::Pan(MapPan {
@@ -1246,6 +1566,24 @@ fn map_canvas(
     };
 
     let on_move = move |ev: web_sys::PointerEvent| {
+        if let Some(mut selection) = lasso.get_untracked() {
+            if let Some(svg) = svg_from_target(ev.current_target()) {
+                let rect = svg.get_bounding_client_rect();
+                let current = viewport.get_untracked();
+                let (x, y) = current.world_at(
+                    rect.width(),
+                    rect.height(),
+                    ev.client_x() as f64,
+                    ev.client_y() as f64,
+                    rect.left(),
+                    rect.top(),
+                );
+                selection.current_x = x;
+                selection.current_y = y;
+                lasso.set(Some(selection));
+            }
+            return;
+        }
         let Some(current) = gesture.get_untracked() else {
             return;
         };
@@ -1276,6 +1614,25 @@ fn map_canvas(
     };
 
     let on_up = move |ev: web_sys::PointerEvent| {
+        if let Some(selection) = lasso.get_untracked() {
+            lasso.set(None);
+            if let Some(svg) = svg_from_target(ev.current_target()) {
+                let _ = svg.release_pointer_capture(ev.pointer_id());
+            }
+            let object_ids: Vec<ObjectId> = lasso_nodes
+                .iter()
+                .filter(|node| selection.intersects(node))
+                .map(|node| node.object_id)
+                .collect();
+            if object_ids.is_empty() {
+                app.notify("Aucun objet dans la sélection.");
+            } else {
+                group_name.set(String::new());
+                pending_group.set(Some(object_ids));
+            }
+            lasso_mode.set(false);
+            return;
+        }
         let Some(current) = gesture.get_untracked() else {
             return;
         };
@@ -1292,6 +1649,7 @@ fn map_canvas(
 
     let on_cancel = move |_ev: web_sys::PointerEvent| {
         gesture.set(None);
+        lasso.set(None);
     };
 
     let on_background_double_click = move |ev: web_sys::MouseEvent| {
@@ -1410,6 +1768,26 @@ fn map_canvas(
                     }
                 }).collect_view()}
 
+                {groups.into_iter().map(|group| view! {
+                    <g class="map-group" aria-hidden="true">
+                        <rect
+                            x=group.x
+                            y=group.y
+                            width=group.w
+                            height=group.h
+                            rx="16"
+                        ></rect>
+                        <text x=group.x + 12.0 y=group.y + 18.0>{group.name}</text>
+                    </g>
+                }).collect_view()}
+
+                {move || lasso.get().map(|selection| {
+                    let (x, y, w, h) = selection.bounds();
+                    view! {
+                        <rect class="map-lasso" x=x y=y width=w height=h rx="6"></rect>
+                    }
+                })}
+
                 {move || {
                     let dragged = match gesture.get() {
                         Some(MapGesture::Node(drag)) => Some(drag),
@@ -1442,10 +1820,65 @@ fn map_canvas(
                 <button type="button" aria-label="Zoomer" on:click=zoom_in>"+"</button>
                 <span class="map-zoom-sep"></span>
                 <button class="map-zoom-fit" type="button" on:click=fit>"Ajuster"</button>
+                <button
+                    class="map-zoom-fit"
+                    class:active=move || lasso_mode.get()
+                    type="button"
+                    title="Sélectionner une zone pour créer un groupe"
+                    on:click=move |_| {
+                        let next = !lasso_mode.get_untracked();
+                        lasso_mode.set(next);
+                        pending_group.set(None);
+                    }
+                >
+                    "Grouper"
+                </button>
             </div>
 
+            {move || pending_group.get().map(|ids| {
+                let count = ids.len();
+                let ids_for_submit = ids.clone();
+                view! {
+                    <form
+                        class="map-group-panel"
+                        on:submit=move |ev| {
+                            ev.prevent_default();
+                            if commands::create_group(
+                                app,
+                                &group_name.get(),
+                                level,
+                                &ids_for_submit,
+                            ) {
+                                pending_group.set(None);
+                            }
+                        }
+                    >
+                        <strong>{format!("Grouper {count} objet(s)")}</strong>
+                        <input
+                            type="text"
+                            aria-label="Nom du groupe"
+                            placeholder="Nom du groupe"
+                            prop:value=move || group_name.get()
+                            on:input=move |ev| group_name.set(input_value(&ev))
+                        />
+                        <div class="map-group-actions">
+                            <button class="btn primary small" type="submit">
+                                "Créer le groupe"
+                            </button>
+                            <button
+                                class="btn ghost small"
+                                type="button"
+                                on:click=move |_| pending_group.set(None)
+                            >
+                                "Annuler"
+                            </button>
+                        </div>
+                    </form>
+                }
+            })}
+
             <p class="map-gesture-hint" aria-hidden="true">
-                "Glisser pour déplacer · Molette pour zoomer · Double-clic pour entrer"
+                "Maj + flèches pour déplacer · Glisser pour ancrer · Lasso « Grouper » · Molette pour zoomer · Double-clic pour entrer"
             </p>
         </div>
     }
@@ -1465,13 +1898,30 @@ fn map_node_view(
     let label = node.label.clone();
     let kind = node.object_kind.label().to_string();
     let badge = node.badges.join(" · ");
+    let overlay_text = node
+        .overlay_marks
+        .iter()
+        .map(|mark| format!("{} : {}", mark.lens.label(), mark.label))
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let overlay_classes: Vec<String> = node
+        .overlay_marks
+        .iter()
+        .map(|mark| format!("lens-{}", mark.lens.as_str().to_ascii_lowercase()))
+        .collect();
     let visible_label = truncate(&node.label, 22);
     let visible_sub = truncate(node.sublabel.as_deref().unwrap_or(""), 24);
     let visible_badge = truncate(&badge, 28);
+    let visible_overlay = truncate(&overlay_text, 34);
+    let visible_secondary = if visible_overlay.is_empty() {
+        visible_badge.clone()
+    } else {
+        visible_overlay.clone()
+    };
     let aria = [
         visible_label.clone(),
         visible_sub.clone(),
-        visible_badge.clone(),
+        visible_secondary.clone(),
         kind.clone(),
     ]
     .into_iter()
@@ -1504,6 +1954,10 @@ fn map_node_view(
             Some(source) if source.node_id == link_class_id => out.push_str(" link-source"),
             Some(_) => out.push_str(" link-candidate"),
             None => {}
+        }
+        for overlay in &overlay_classes {
+            out.push(' ');
+            out.push_str(overlay);
         }
         out
     };
@@ -1582,6 +2036,29 @@ fn map_node_view(
             selected.set(None);
             linking.set(None);
         }
+        "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" => {
+            if !ev.shift_key() {
+                return;
+            }
+            ev.prevent_default();
+            let step = 8.0;
+            let (mut x, mut y) = repo()
+                .map_data()
+                .anchors
+                .iter()
+                .find(|anchor| anchor.object_id == object_id && anchor.level == level)
+                .map(|anchor| (anchor.x, anchor.y))
+                .unwrap_or((origin_x, origin_y));
+            match ev.key().as_str() {
+                "ArrowLeft" => x -= step,
+                "ArrowRight" => x += step,
+                "ArrowUp" => y -= step,
+                _ => y += step,
+            }
+            selected.set(Some(MapSelection::Node(key_id.clone())));
+            drawer.set(None);
+            commands::move_anchor_quiet(app, object_id, level, x, y);
+        }
         _ => {}
     };
 
@@ -1622,8 +2099,8 @@ fn map_node_view(
             <rect x=node.x y=node.y width=node.w height=node.h rx="10"></rect>
             <text x=node.x + 12.0 y=node.y + 24.0 class="map-node-label">{visible_label}</text>
             <text x=node.x + 12.0 y=node.y + 42.0 class="map-node-sub">{visible_sub}</text>
-            {(!visible_badge.is_empty()).then(|| view! {
-                <text x=node.x + 12.0 y=node.y + 56.0 class="map-node-badge">{visible_badge}</text>
+            {(!visible_secondary.is_empty()).then(|| view! {
+                <text x=node.x + 12.0 y=node.y + 56.0 class="map-node-badge">{visible_secondary}</text>
             })}
             <circle
                 class="map-node-link-handle"
@@ -1706,6 +2183,7 @@ fn map_edge_view(
     let key_id = edge.id.clone();
     let aggregated = edge.aggregated;
     let temporal = edge.temporal_status.clone();
+    let overlay_classes = edge.lens_classes.clone();
     let class = move || {
         let mut out = String::from("map-edge");
         if aggregated {
@@ -1718,6 +2196,10 @@ fn map_edge_view(
         }
         if matches!(selected.get(), Some(MapSelection::Edge(ref id)) if id == &selected_id) {
             out.push_str(" selected");
+        }
+        for overlay in &overlay_classes {
+            out.push(' ');
+            out.push_str(overlay);
         }
         out
     };

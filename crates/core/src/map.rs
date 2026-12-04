@@ -1,4 +1,4 @@
-//! Cible v0.4 — ontologie produit et projection de carte (C-10, ADR-023).
+//! Cible v0.4 — ontologie produit et projection de carte (C-10, D-023).
 //!
 //! Ce module est volontairement pur : aucun accès disque, aucune horloge
 //! implicite, aucune dépendance UI. Il fixe ce qui doit être vrai du modèle et
@@ -482,6 +482,8 @@ pub struct MapFilter {
     pub lifecycles: Vec<LifecycleState>,
     pub criticalities: Vec<Criticality>,
     pub team_ids: Vec<ObjectId>,
+    pub business_unit_ids: Vec<ObjectId>,
+    pub business_domain_ids: Vec<ObjectId>,
     pub interface_levels: Vec<InterfaceLevel>,
     pub interface_kinds: Vec<InterfaceKind>,
     pub exposures: Vec<InterfaceExposure>,
@@ -496,6 +498,8 @@ impl Default for MapFilter {
             lifecycles: vec![],
             criticalities: vec![],
             team_ids: vec![],
+            business_unit_ids: vec![],
+            business_domain_ids: vec![],
             interface_levels: vec![],
             interface_kinds: vec![],
             exposures: vec![],
@@ -511,11 +515,128 @@ impl MapFilter {
             && self.lifecycles.is_empty()
             && self.criticalities.is_empty()
             && self.team_ids.is_empty()
+            && self.business_unit_ids.is_empty()
+            && self.business_domain_ids.is_empty()
             && self.interface_levels.is_empty()
             && self.interface_kinds.is_empty()
             && self.exposures.is_empty()
             && self.include_external
             && !self.include_expired
+    }
+
+    /// Lit un paramètre `filter` de lien profond (C-10 §9).
+    ///
+    /// Syntaxe : `clé:valeur` séparés par des virgules. Les clés inconnues et
+    /// les valeurs invalides sont ignorées : un lien partagé ne casse jamais la
+    /// carte. Les clés acceptées sont `kind`, `lifecycle`, `criticality`,
+    /// `team`, `bu`, `domain`, `interface-level`, `interface-kind`, `exposure`,
+    /// `external` et `expired`.
+    pub fn from_param(value: &str) -> Self {
+        let mut filter = Self::default();
+        for clause in value.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let (key, raw) = clause.split_once(':').unwrap_or((clause, ""));
+            let raw = raw.trim();
+            match key.trim().to_ascii_lowercase().as_str() {
+                "kind" | "product-kind" | "productkind" => {
+                    if let Some(kind) = ProductKind::parse(raw) {
+                        filter.product_kinds.push(kind);
+                    }
+                }
+                "lifecycle" => {
+                    if let Some(lifecycle) = LifecycleState::parse(raw) {
+                        filter.lifecycles.push(lifecycle);
+                    }
+                }
+                "criticality" => {
+                    if let Some(criticality) = Criticality::parse(raw) {
+                        filter.criticalities.push(criticality);
+                    }
+                }
+                "team" => {
+                    if let Ok(id) = raw.parse::<ObjectId>() {
+                        filter.team_ids.push(id);
+                    }
+                }
+                "bu" | "business-unit" | "businessunit" => {
+                    if let Ok(id) = raw.parse::<ObjectId>() {
+                        filter.business_unit_ids.push(id);
+                    }
+                }
+                "domain" | "business-domain" | "businessdomain" => {
+                    if let Ok(id) = raw.parse::<ObjectId>() {
+                        filter.business_domain_ids.push(id);
+                    }
+                }
+                "level" | "interface-level" | "interfacelevel" => {
+                    if let Some(level) = InterfaceLevel::parse(raw) {
+                        filter.interface_levels.push(level);
+                    }
+                }
+                "interface-kind" | "interfacekind" => {
+                    if let Some(kind) = InterfaceKind::parse(raw) {
+                        filter.interface_kinds.push(kind);
+                    }
+                }
+                "exposure" => {
+                    if let Some(exposure) = InterfaceExposure::parse(raw) {
+                        filter.exposures.push(exposure);
+                    }
+                }
+                "external" => {
+                    filter.include_external =
+                        !matches!(raw.to_ascii_lowercase().as_str(), "false" | "0" | "no" | "exclude");
+                }
+                "expired" => {
+                    filter.include_expired =
+                        matches!(raw.to_ascii_lowercase().as_str(), "true" | "1" | "yes" | "include");
+                }
+                _ => {}
+            }
+        }
+        filter
+    }
+
+    /// Forme canonique du filtre pour un lien profond, `None` si vide.
+    pub fn to_param(&self) -> Option<String> {
+        let mut clauses = Vec::new();
+        for kind in &self.product_kinds {
+            clauses.push(format!("kind:{}", kind.as_str()));
+        }
+        for lifecycle in &self.lifecycles {
+            clauses.push(format!("lifecycle:{}", lifecycle.as_str()));
+        }
+        for criticality in &self.criticalities {
+            clauses.push(format!("criticality:{}", criticality.as_str()));
+        }
+        for id in &self.team_ids {
+            clauses.push(format!("team:{id}"));
+        }
+        for id in &self.business_unit_ids {
+            clauses.push(format!("bu:{id}"));
+        }
+        for id in &self.business_domain_ids {
+            clauses.push(format!("domain:{id}"));
+        }
+        for level in &self.interface_levels {
+            clauses.push(format!("interface-level:{}", level.as_str()));
+        }
+        for kind in &self.interface_kinds {
+            clauses.push(format!("interface-kind:{}", kind.as_str()));
+        }
+        for exposure in &self.exposures {
+            clauses.push(format!("exposure:{}", exposure.as_str()));
+        }
+        if !self.include_external {
+            clauses.push("external:false".into());
+        }
+        if self.include_expired {
+            clauses.push("expired:true".into());
+        }
+        if clauses.is_empty() {
+            None
+        } else {
+            Some(clauses.join(","))
+        }
     }
 
     fn accepts_product(&self, product: &Product) -> bool {
@@ -526,6 +647,15 @@ impl MapFilter {
                 || product
                     .accountable_team_id
                     .is_some_and(|id| self.team_ids.contains(&id)))
+            && (self.business_unit_ids.is_empty()
+                || product
+                    .business_unit_id
+                    .is_some_and(|id| self.business_unit_ids.contains(&id)))
+            && (self.business_domain_ids.is_empty()
+                || product
+                    .business_domain_ids
+                    .iter()
+                    .any(|id| self.business_domain_ids.contains(id)))
     }
 
     fn accepts_interface(&self, interface: &MapInterface) -> bool {
@@ -563,7 +693,7 @@ impl Default for MapQuery {
 impl MapQuery {
     /// Requête par défaut de la carte (`/map`) : l'entreprise lue par ses produits.
     ///
-    /// La carte n'est plus l'accueil depuis ADR-025 : l'accueil est le catalogue
+    /// La carte n'est plus l'accueil depuis D-025 : l'accueil est le catalogue
     /// produits. Un lien profond qui précise `scope`, `level` ou `lens` reste
     /// prioritaire.
     pub fn map_default() -> Self {
@@ -724,6 +854,7 @@ impl MapQuery {
         lens: &str,
         date: Option<&str>,
         focus: &str,
+        filter: Option<&str>,
         mode: &str,
     ) -> Self {
         let scope = MapScope::parse(scope).unwrap_or_default();
@@ -747,7 +878,7 @@ impl MapQuery {
             lenses,
             date: date.map(|value| value.to_string()),
             focus,
-            filters: MapFilter::default(),
+            filters: filter.map(MapFilter::from_param).unwrap_or_default(),
             mode: if mode.eq_ignore_ascii_case("edit") {
                 MapMode::Edit
             } else {
@@ -781,6 +912,9 @@ impl MapQuery {
                     .collect::<Vec<_>>()
                     .join(",")
             ));
+        }
+        if let Some(filter) = self.filters.to_param() {
+            parts.push(format!("filter={}", encode(&filter)));
         }
         if self.mode == MapMode::Edit {
             parts.push("mode=edit".into());
@@ -1065,6 +1199,19 @@ pub struct MapAnchor {
     pub revision: u64,
 }
 
+/// Groupe visuel authored : un nom et des objets à encadrer au même niveau.
+///
+/// Le groupe ne déplace aucun nœud et ne remplace pas les quartiers dérivés :
+/// la projection calcule une boîte englobante autour des nœuds visibles.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MapGroup {
+    pub id: ObjectId,
+    pub name: String,
+    pub level: MapLevel,
+    pub object_ids: Vec<ObjectId>,
+    pub revision: u64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MapDataset {
     #[serde(default)]
@@ -1099,6 +1246,8 @@ pub struct MapDataset {
     pub initiatives: Vec<Initiative>,
     #[serde(default)]
     pub anchors: Vec<MapAnchor>,
+    #[serde(default)]
+    pub groups: Vec<MapGroup>,
     #[serde(default)]
     pub revision: u64,
 }
@@ -1833,6 +1982,193 @@ pub fn validate_consumption(
 }
 
 // ---------------------------------------------------------------------------
+// Analyse d'impact (FR-072, scénario « fin de version »)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ImpactReason {
+    VersionExpired,
+    VersionNotYetAvailable,
+    Dependency,
+}
+
+impl ImpactReason {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::VersionExpired => "Version expirée",
+            Self::VersionNotYetAvailable => "Version pas encore disponible",
+            Self::Dependency => "Dépendance aval",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImpactEntry {
+    pub object_id: ObjectId,
+    pub object_kind: MapObjectKind,
+    pub label: String,
+    pub route: String,
+    pub reason: ImpactReason,
+    pub depth: usize,
+    pub path: Vec<ObjectId>,
+    pub via_interface_id: Option<ObjectId>,
+    pub via_interface_name: Option<String>,
+    pub via_version_id: Option<ObjectId>,
+    pub via_version: Option<String>,
+    pub product_id: Option<ObjectId>,
+    pub product_name: Option<String>,
+    pub team_id: Option<ObjectId>,
+    pub team_name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImpactAnalysis {
+    pub source_id: ObjectId,
+    pub source_kind: MapObjectKind,
+    pub source_label: String,
+    pub date: String,
+    pub impacts: Vec<ImpactEntry>,
+}
+
+/// Calcule les objets impactés par l'indisponibilité d'une interface fournie
+/// par `source` à `date`, puis propage l'impact aux consommateurs aval.
+///
+/// Une version est disponible quand `available_from <= date <= available_until`
+/// (bornes absentes = pas de limite). Une consommation n'est retenue que si elle
+/// est active à la date. Les impacts directs portent la raison de version ; les
+/// impacts plus profonds portent `Dependency` et conservent leur chemin.
+pub fn impact_of(data: &MapDataset, source: ObjectId, date: &str) -> ImpactAnalysis {
+    let date = date.trim();
+    let (source_kind, source_label) = data
+        .object_label(source)
+        .unwrap_or((MapObjectKind::Product, "Objet inconnu".into()));
+    let mut impacts: Vec<ImpactEntry> = Vec::new();
+    let mut visited = BTreeSet::new();
+    visited.insert(source);
+    let mut queue = std::collections::VecDeque::new();
+    queue.push_back((source, vec![source], 0usize));
+
+    while let Some((current, path, depth)) = queue.pop_front() {
+        let provided: Vec<&MapInterface> = data
+            .interfaces
+            .iter()
+            .filter(|interface| {
+                interface.provider_object_id == current
+                    || interface.provider_product_id == Some(current)
+            })
+            .collect();
+        for interface in provided {
+            let versions: Vec<&MapInterfaceVersion> = data
+                .versions
+                .iter()
+                .filter(|version| version.interface_id == interface.id)
+                .collect();
+            for version in versions {
+                let version_active = version_available_at(version, date);
+                for consumption in data
+                    .consumptions
+                    .iter()
+                    .filter(|consumption| consumption.interface_version_id == version.id)
+                {
+                    if !consumption_active_at(consumption, date) {
+                        continue;
+                    }
+                    if visited.contains(&consumption.consumer_object_id) {
+                        continue;
+                    }
+                    let reason = if depth == 0 {
+                        if version_active {
+                            continue;
+                        }
+                        if version
+                            .available_from
+                            .as_deref()
+                            .is_some_and(|from| !date.is_empty() && from > date)
+                        {
+                            ImpactReason::VersionNotYetAvailable
+                        } else {
+                            ImpactReason::VersionExpired
+                        }
+                    } else {
+                        ImpactReason::Dependency
+                    };
+                    let consumer = consumption.consumer_object_id;
+                    let (kind, label) = data
+                        .object_label(consumer)
+                        .unwrap_or((MapObjectKind::Product, "Objet inconnu".into()));
+                    let product = data.product_owning_object(consumer);
+                    let application = data.application_of_object(consumer);
+                    let team = application
+                        .and_then(|application| application.operating_team_id)
+                        .or_else(|| product.and_then(|product| product.accountable_team_id))
+                        .and_then(|id| data.team(id));
+                    let mut entry_path = path.clone();
+                    entry_path.push(consumer);
+                    impacts.push(ImpactEntry {
+                        object_id: consumer,
+                        object_kind: kind,
+                        label,
+                        route: object_route(kind, consumer),
+                        reason,
+                        depth: depth + 1,
+                        path: entry_path.clone(),
+                        via_interface_id: Some(interface.id),
+                        via_interface_name: Some(interface.name.clone()),
+                        via_version_id: Some(version.id),
+                        via_version: Some(version.semantic_version.clone()),
+                        product_id: product.map(|product| product.id),
+                        product_name: product.map(|product| product.name.clone()),
+                        team_id: team.map(|team| team.id),
+                        team_name: team.map(|team| team.name.clone()),
+                    });
+                    visited.insert(consumer);
+                    queue.push_back((consumer, entry_path, depth + 1));
+                }
+            }
+        }
+    }
+
+    impacts.sort_by(|left, right| {
+        left.depth
+            .cmp(&right.depth)
+            .then_with(|| left.label.cmp(&right.label))
+    });
+    ImpactAnalysis {
+        source_id: source,
+        source_kind,
+        source_label,
+        date: date.to_string(),
+        impacts,
+    }
+}
+
+fn version_available_at(version: &MapInterfaceVersion, date: &str) -> bool {
+    if date.is_empty() {
+        return true;
+    }
+    version
+        .available_from
+        .as_deref()
+        .is_none_or(|from| from <= date)
+        && version
+            .available_until
+            .as_deref()
+            .is_none_or(|until| until >= date)
+}
+
+fn consumption_active_at(consumption: &InterfaceConsumption, date: &str) -> bool {
+    if date.is_empty() {
+        return true;
+    }
+    consumption.since.as_deref().is_none_or(|since| since <= date)
+        && consumption
+            .until
+            .as_deref()
+            .is_none_or(|until| until >= date)
+}
+
+// ---------------------------------------------------------------------------
 // Projection
 // ---------------------------------------------------------------------------
 
@@ -1878,7 +2214,17 @@ pub struct MapNode {
     pub color_key: String,
     pub route: String,
     pub badges: Vec<String>,
+    /// Encodages des lentilles secondaires (`MAP-016`), sans changer la couleur
+    /// ni la géométrie du nœud.
+    #[serde(default)]
+    pub overlay_marks: Vec<MapLensMark>,
     pub focused: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapLensMark {
+    pub lens: MapLens,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1896,6 +2242,9 @@ pub struct MapEdge {
     pub aggregated: bool,
     pub expandable: bool,
     pub strategic: bool,
+    /// Classes d'encodage des lentilles secondaires (`MAP-016`).
+    #[serde(default)]
+    pub lens_classes: Vec<String>,
 }
 
 /// Port affiché sur la frontière d'un produit (`PRD-028`).
@@ -1908,6 +2257,19 @@ pub struct MapPort {
     pub latest_version: Option<String>,
     pub consumer_count: usize,
     pub route: String,
+}
+
+/// Groupe visuel calculé : boîte englobante des nœuds visibles du groupe.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MapGroupView {
+    pub id: ObjectId,
+    pub name: String,
+    pub level: MapLevel,
+    pub node_ids: Vec<String>,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1942,7 +2304,13 @@ pub struct MapProjection {
     pub nodes: Vec<MapNode>,
     pub edges: Vec<MapEdge>,
     pub ports: Vec<MapPort>,
+    /// Groupes authored visibles, calculés par boîte englobante.
+    #[serde(default)]
+    pub groups: Vec<MapGroupView>,
     pub legend: MapLegend,
+    /// Légendes des lentilles secondaires superposées, dans l'ordre de la requête.
+    #[serde(default)]
+    pub overlay_legends: Vec<MapLegend>,
     pub counts: MapCounts,
     pub anomalies: Vec<MapAnomaly>,
     pub source_revision: u64,
@@ -2007,6 +2375,7 @@ fn push_node(
         color_key: color_key(data, query, kind, object_id),
         route: object_route(kind, object_id),
         badges: badges(data, query, kind, object_id),
+        overlay_marks: overlay_marks(data, query, kind, object_id),
         focused: query.focus.contains(&object_id),
     };
     if node.sublabel.is_none() {
@@ -2277,6 +2646,151 @@ fn badges(data: &MapDataset, query: &MapQuery, kind: MapObjectKind, id: ObjectId
     }
 }
 
+fn overlay_marks(
+    data: &MapDataset,
+    query: &MapQuery,
+    kind: MapObjectKind,
+    id: ObjectId,
+) -> Vec<MapLensMark> {
+    query
+        .lenses
+        .iter()
+        .skip(1)
+        .filter_map(|lens| {
+            lens_mark(data, *lens, kind, id).map(|label| MapLensMark {
+                lens: *lens,
+                label,
+            })
+        })
+        .collect()
+}
+
+fn lens_mark(
+    data: &MapDataset,
+    lens: MapLens,
+    kind: MapObjectKind,
+    id: ObjectId,
+) -> Option<String> {
+    match lens {
+        MapLens::Value => {
+            let product = if kind == MapObjectKind::Product {
+                data.product(id)
+            } else {
+                data.product_owning_object(id)
+            }?;
+            product
+                .primary_value_stream_id
+                .and_then(|id| data.value_stream(id))
+                .map(|stream| stream.name.clone())
+                .or_else(|| Some("Hors value stream".into()))
+        }
+        MapLens::Capability => {
+            let count = data.product(id).map(|p| p.capability_ids.len())?;
+            Some(count_label(count, "capacité", "capacités"))
+        }
+        MapLens::Product | MapLens::Time => lifecycle_of(data, kind, id)
+            .map(|lifecycle| lifecycle.label().to_string()),
+        MapLens::Organization => {
+            let team_id = match kind {
+                MapObjectKind::Product => data.product(id).and_then(|p| p.accountable_team_id),
+                MapObjectKind::Application => {
+                    data.application(id).and_then(|a| a.operating_team_id)
+                }
+                MapObjectKind::Node => data.node(id).and_then(|n| n.provider_team_id),
+                _ => None,
+            };
+            Some(
+                team_id
+                    .and_then(|id| data.team(id))
+                    .map(|team| team.name.clone())
+                    .unwrap_or_else(|| "Sans équipe".into()),
+            )
+        }
+        MapLens::Application => match kind {
+            MapObjectKind::Application => data
+                .application(id)
+                .map(|application| application.kind.label().to_string()),
+            MapObjectKind::Product => data
+                .product(id)
+                .map(|product| count_label(product.application_ids.len(), "application", "applications")),
+            _ => None,
+        },
+        MapLens::Interface => {
+            let count = data
+                .interfaces
+                .iter()
+                .filter(|interface| {
+                    interface.provider_object_id == id
+                        || data
+                            .product_owning_object(interface.provider_object_id)
+                            .is_some_and(|product| product.id == id)
+                })
+                .count();
+            Some(count_label(count, "interface", "interfaces"))
+        }
+        MapLens::Technology => match kind {
+            MapObjectKind::Node => data.node(id).map(|node| match node.environment {
+                Some(environment) => format!("{} · {}", node.kind.label(), environment.label()),
+                None => node.kind.label().to_string(),
+            }),
+            MapObjectKind::Application => data
+                .application(id)
+                .map(|application| count_label(application.node_ids.len(), "nœud", "nœuds")),
+            MapObjectKind::Product => data.product(id).map(|product| {
+                let nodes: BTreeSet<ObjectId> = product
+                    .application_ids
+                    .iter()
+                    .filter_map(|app_id| data.application(*app_id))
+                    .flat_map(|application| application.node_ids.iter().copied())
+                    .collect();
+                count_label(nodes.len(), "nœud", "nœuds")
+            }),
+            _ => None,
+        },
+        MapLens::Data => {
+            let count = match kind {
+                MapObjectKind::Application => data
+                    .application(id)
+                    .map(|application| application.data_object_ids.len()),
+                MapObjectKind::Product => data.product(id).map(|product| {
+                    product
+                        .application_ids
+                        .iter()
+                        .filter_map(|app_id| data.application(*app_id))
+                        .map(|application| application.data_object_ids.len())
+                        .sum()
+                }),
+                _ => None,
+            }?;
+            Some(count_label(count, "objet de données", "objets de données"))
+        }
+        MapLens::Risk => match kind {
+            MapObjectKind::Product => data.product(id).map(|p| p.criticality.label().to_string()),
+            MapObjectKind::Application => {
+                data.application(id).map(|a| a.criticality.label().to_string())
+            }
+            _ => None,
+        },
+    }
+}
+
+fn lifecycle_of(
+    data: &MapDataset,
+    kind: MapObjectKind,
+    id: ObjectId,
+) -> Option<LifecycleState> {
+    match kind {
+        MapObjectKind::Product => data.product(id).map(|product| product.lifecycle),
+        MapObjectKind::Application => data.application(id).map(|application| application.lifecycle),
+        MapObjectKind::Node => data.node(id).map(|node| node.lifecycle),
+        _ => None,
+    }
+}
+
+fn count_label(count: usize, singular: &str, plural: &str) -> String {
+    format!("{count} {}", if count > 1 { plural } else { singular })
+}
+
 fn object_status(data: &MapDataset, kind: MapObjectKind, id: ObjectId) -> Option<String> {
     let lifecycle = match kind {
         MapObjectKind::Product => data.product(id).map(|p| p.lifecycle),
@@ -2463,6 +2977,8 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
             }
         }
     }
+    resolve_anchor_conflicts(&mut layout.nodes);
+    let groups = group_views(data, &query, &layout.nodes);
 
     let visible: BTreeSet<String> = layout.nodes.iter().map(|node| node.id.clone()).collect();
     let edges = build_edges(data, &query, &visible);
@@ -2478,6 +2994,18 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
 
     let dataset_anomalies = dataset_anomalies(data);
     anomalies.extend(dataset_anomalies.iter().cloned());
+    let visible_nodes = layout.nodes.len();
+    let limit = node_limit(query.level);
+    if visible_nodes > limit {
+        anomalies.push(MapAnomaly::new(
+            "MAP-003",
+            format!(
+                "{visible_nodes} nœuds visibles à ce niveau : affinez les filtres ou la date (limite {limit})."
+            ),
+            false,
+            None,
+        ));
+    }
     anomalies.sort_by(|a, b| {
         a.code
             .cmp(&b.code)
@@ -2506,6 +3034,12 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
         anomalies: anomaly_count,
         hidden,
     };
+    let overlay_legends: Vec<MapLegend> = query
+        .lenses
+        .iter()
+        .skip(1)
+        .map(|lens| legend(*lens))
+        .collect();
 
     MapProjection {
         breadcrumb: breadcrumb(data, &query),
@@ -2513,7 +3047,9 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
         nodes: layout.nodes,
         edges,
         ports,
+        groups,
         legend: legend(query.primary_lens()),
+        overlay_legends,
         counts,
         anomalies,
         source_revision: data.revision,
@@ -2521,8 +3057,81 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
     }
 }
 
-fn visible_products<'a>(data: &'a MapDataset, filter: &MapFilter) -> Vec<&'a Product> {
-    let mut products: Vec<&Product> = data
+fn resolve_anchor_conflicts(nodes: &mut [MapNode]) {
+    let mut seen: BTreeMap<(u64, u64), String> = BTreeMap::new();
+    for node in nodes {
+        let base_x = node.x;
+        let base_y = node.y;
+        let mut shift = 0usize;
+        loop {
+            let x = base_x + 24.0 * shift as f64;
+            let y = base_y + 24.0 * shift as f64;
+            let key = (x.to_bits(), y.to_bits());
+            if !seen.contains_key(&key) {
+                node.x = x;
+                node.y = y;
+                seen.insert(key, node.id.clone());
+                break;
+            }
+            shift += 1;
+        }
+    }
+}
+
+fn group_views(data: &MapDataset, query: &MapQuery, nodes: &[MapNode]) -> Vec<MapGroupView> {
+    let mut groups: Vec<MapGroupView> = data
+        .groups
+        .iter()
+        .filter(|group| group.level == query.level)
+        .filter_map(|group| {
+            let members: Vec<&MapNode> = nodes
+                .iter()
+                .filter(|node| group.object_ids.contains(&node.object_id))
+                .collect();
+            if members.is_empty() {
+                return None;
+            }
+            let min_x = members
+                .iter()
+                .map(|node| node.x)
+                .fold(f64::INFINITY, f64::min);
+            let min_y = members
+                .iter()
+                .map(|node| node.y)
+                .fold(f64::INFINITY, f64::min);
+            let max_x = members
+                .iter()
+                .map(|node| node.x + node.w)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let max_y = members
+                .iter()
+                .map(|node| node.y + node.h)
+                .fold(f64::NEG_INFINITY, f64::max);
+            Some(MapGroupView {
+                id: group.id,
+                name: group.name.clone(),
+                level: group.level,
+                node_ids: members.iter().map(|node| node.id.clone()).collect(),
+                x: min_x - 12.0,
+                y: min_y - 30.0,
+                w: max_x - min_x + 24.0,
+                h: max_y - min_y + 42.0,
+            })
+        })
+        .collect();
+    groups.sort_by(|left, right| left.name.cmp(&right.name));
+    groups
+}
+
+fn node_limit(level: MapLevel) -> usize {
+    match level {
+        MapLevel::Enterprise | MapLevel::Portfolio => 500,
+        MapLevel::Product => 200,
+        MapLevel::Application | MapLevel::Infrastructure => 150,
+    }
+}
+
+fn visible_products<'a>(data: &'a MapDataset, filter: &MapFilter) -> Vec<&'a Product> {    let mut products: Vec<&Product> = data
         .products
         .iter()
         .filter(|product| filter.accepts_product(product))
@@ -3080,6 +3689,12 @@ fn build_edges(data: &MapDataset, query: &MapQuery, visible: &BTreeSet<String>) 
                 aggregated: count > 1,
                 expandable: true,
                 strategic: false,
+                lens_classes: query
+                    .lenses
+                    .iter()
+                    .skip(1)
+                    .map(|lens| format!("overlay-{}", lens.as_str().to_ascii_lowercase()))
+                    .collect(),
             }
         })
         .collect()
@@ -3615,6 +4230,7 @@ mod tests {
             portfolios: vec![],
             initiatives: vec![],
             anchors: vec![],
+            groups: vec![],
             revision: 7,
         }
     }
@@ -3711,7 +4327,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // Catalogue produits (ADR-025)
+    // Catalogue produits (D-025)
     // -----------------------------------------------------------------------
 
     #[test]
@@ -3743,8 +4359,35 @@ mod tests {
         assert_eq!(catalog.items[0].business_unit_name.as_deref(), Some("R&D"));
     }
 
+    #[test]
+    fn catalog_filters_by_business_domain() {
+        let mut query = ProductQuery::home();
+        query.business_domain_ids = vec![id(11)];
+        let catalog = product_catalog(&fixture(), &query);
+        assert_eq!(catalog.filtered, 1);
+        assert_eq!(catalog.items[0].name, "Parcours Souscription");
+    }
+
+    #[test]
+    fn map_filter_filters_by_business_unit_and_domain() {
+        let data = fixture();
+        let mut filter = MapFilter::default();
+        filter.business_unit_ids = vec![id(20)];
+        let products = visible_products(&data, &filter);
+        assert_eq!(products.len(), 1);
+        assert_eq!(products[0].name, "Parcours Souscription");
+
+        filter.business_domain_ids = vec![id(11)];
+        let products = visible_products(&data, &filter);
+        assert_eq!(products.len(), 1);
+        assert_eq!(products[0].name, "Parcours Souscription");
+
+        filter.business_domain_ids = vec![id(12)];
+        assert!(visible_products(&data, &filter).is_empty());
+    }
+
     // -----------------------------------------------------------------------
-    // Hiérarchie des business units (ADR-027 §4)
+    // Hiérarchie des business units (D-027 §4)
     // -----------------------------------------------------------------------
 
     fn hierarchy_fixture() -> MapDataset {
@@ -3955,6 +4598,73 @@ mod tests {
     }
 
     #[test]
+    fn lens_overlays_add_marks_and_legend_without_moving_nodes() {
+        let data = fixture();
+        let base = MapQuery::enterprise();
+        let single = project(&data, &base.clone());
+        let mut query = base;
+        query.lenses = vec![MapLens::Product, MapLens::Organization];
+        let projection = project(&data, &query);
+
+        assert_eq!(projection.query.primary_lens(), MapLens::Product);
+        assert_eq!(projection.overlay_legends.len(), 1);
+        assert_eq!(projection.overlay_legends[0].lens, MapLens::Organization);
+
+        let single_node = single
+            .nodes
+            .iter()
+            .find(|node| node.object_id == id(6))
+            .expect("produit visible");
+        let node = projection
+            .nodes
+            .iter()
+            .find(|node| node.object_id == id(6))
+            .expect("produit visible");
+        assert_eq!(
+            (single_node.x, single_node.y, single_node.w, single_node.h),
+            (node.x, node.y, node.w, node.h)
+        );
+        assert_eq!(single_node.color_key, node.color_key);
+        assert!(node
+            .overlay_marks
+            .iter()
+            .any(|mark| mark.lens == MapLens::Organization
+                && mark.label == "Équipe Souscription"));
+    }
+
+    #[test]
+    fn changing_the_primary_lens_changes_colour_not_overlay_semantics() {
+        let data = fixture();
+        let mut query = MapQuery::enterprise();
+        query.lenses = vec![MapLens::Organization, MapLens::Product];
+        let projection = project(&data, &query);
+        let node = projection
+            .nodes
+            .iter()
+            .find(|node| node.object_id == id(6))
+            .expect("produit visible");
+        assert!(node.color_key.starts_with("team-"));
+        assert!(node
+            .overlay_marks
+            .iter()
+            .any(|mark| mark.lens == MapLens::Product && mark.label == "En run"));
+    }
+
+    #[test]
+    fn lens_overlays_style_edges_with_secondary_lens_classes() {
+        let data = fixture();
+        let mut query = MapQuery::enterprise();
+        query.lenses = vec![MapLens::Product, MapLens::Time];
+        let projection = project(&data, &query);
+        let edge = projection
+            .edges
+            .iter()
+            .find(|edge| edge.source_node_id == format!("product:{}", id(12)))
+            .expect("route entre produits");
+        assert!(edge.lens_classes.contains(&"overlay-time".to_string()));
+    }
+
+    #[test]
     fn map_zooms_enterprise_to_infrastructure() {
         let data = fixture();
         let enterprise = project(&data, &MapQuery::enterprise());
@@ -4034,6 +4744,7 @@ mod tests {
             "INTERFACE,TIME",
             Some("2026-11-19"),
             &id(6).to_string(),
+            None,
             "read",
         );
         let projection = project(&fixture(), &query);
@@ -4049,9 +4760,159 @@ mod tests {
             "INTERFACE,TIME",
             projection.query.date.as_deref(),
             &id(6).to_string(),
+            projection.query.filters.to_param().as_deref(),
             "read",
         );
         assert_eq!(restored, projection.query);
+    }
+
+    #[test]
+    fn impact_of_expired_version_names_consumer_product_and_team() {
+        let mut data = fixture();
+        data.versions
+            .iter_mut()
+            .find(|version| version.id == id(18))
+            .expect("version de la fixture")
+            .available_until = Some("2027-06-30".into());
+        let analysis = impact_of(&data, id(12), "2027-07-01");
+        assert_eq!(analysis.source_label, "Hub Paiements");
+        let entry = analysis
+            .impacts
+            .iter()
+            .find(|entry| entry.object_id == id(7))
+            .expect("l'application consommatrice est impactée");
+        assert_eq!(entry.reason, ImpactReason::VersionExpired);
+        assert_eq!(entry.via_interface_name.as_deref(), Some("Payment API"));
+        assert_eq!(entry.via_version.as_deref(), Some("2.0.0"));
+        assert_eq!(entry.product_id, Some(id(6)));
+        assert_eq!(entry.product_name.as_deref(), Some("Parcours Souscription"));
+        assert_eq!(entry.team_name.as_deref(), Some("Équipe Souscription"));
+        assert_eq!(entry.path, vec![id(12), id(7)]);
+        assert_eq!(entry.route, format!("#/applications/{}", id(7)));
+    }
+
+    #[test]
+    fn impact_of_ignores_versions_that_are_still_available() {
+        let analysis = impact_of(&fixture(), id(12), "2026-06-01");
+        assert!(analysis.impacts.is_empty());
+    }
+
+    #[test]
+    fn impact_of_propagates_downstream_consumers_as_dependency() {
+        let mut data = fixture();
+        data.versions
+            .iter_mut()
+            .find(|version| version.id == id(18))
+            .expect("version de la fixture")
+            .available_until = Some("2027-06-30".into());
+        data.consumptions.push(InterfaceConsumption {
+            id: id(21),
+            interface_version_id: id(19),
+            consumer_object_id: id(8),
+            criticality: Criticality::High,
+            since: None,
+            until: None,
+            revision: 1,
+        });
+        let analysis = impact_of(&data, id(12), "2027-07-01");
+        let downstream = analysis
+            .impacts
+            .iter()
+            .find(|entry| entry.object_id == id(8))
+            .expect("le consommateur aval est impacté");
+        assert_eq!(downstream.reason, ImpactReason::Dependency);
+        assert_eq!(downstream.depth, 2);
+        assert_eq!(downstream.path, vec![id(12), id(7), id(8)]);
+    }
+
+    #[test]
+    fn map_flags_crowded_level_with_map_003() {
+        let mut data = fixture();
+        let template = data.products[0].clone();
+        for index in 0..501u64 {
+            let mut product = template.clone();
+            product.id = ObjectId::from_parts(10_000 + index, 0);
+            product.name = format!("Produit {index}");
+            data.products.push(product);
+        }
+        let projection = project(&data, &MapQuery::enterprise());
+        assert!(projection.nodes.len() > 500);
+        assert!(projection
+            .anomalies
+            .iter()
+            .any(|issue| issue.code == "MAP-003" && !issue.blocking));
+    }
+
+    #[test]
+    fn map_does_not_flag_map_003_below_the_limit() {
+        let projection = project(&fixture(), &MapQuery::enterprise());
+        assert!(!projection
+            .anomalies
+            .iter()
+            .any(|issue| issue.code == "MAP-003"));
+    }
+
+    #[test]
+    fn map_filter_param_round_trips() {
+        let filter = MapFilter {
+            product_kinds: vec![ProductKind::Platform, ProductKind::Customer],
+            lifecycles: vec![LifecycleState::Run],
+            criticalities: vec![Criticality::High],
+            team_ids: vec![id(2)],
+            business_unit_ids: vec![id(20)],
+            business_domain_ids: vec![id(11)],
+            interface_levels: vec![InterfaceLevel::Application],
+            interface_kinds: vec![InterfaceKind::Api],
+            exposures: vec![InterfaceExposure::Product],
+            include_external: false,
+            include_expired: true,
+        };
+        let param = filter.to_param().expect("filtre non vide");
+        assert_eq!(MapFilter::from_param(&param), filter);
+        assert_eq!(
+            MapFilter::from_param(&param).to_param().as_deref(),
+            Some(param.as_str())
+        );
+    }
+
+    #[test]
+    fn map_filter_param_ignores_unknown_and_invalid_clauses() {
+        let filter = MapFilter::from_param(
+            "kind:PLATFORM,unknown:x,team:not-an-id,lifecycle:,criticality:HIGH",
+        );
+        assert_eq!(filter.product_kinds, vec![ProductKind::Platform]);
+        assert_eq!(filter.criticalities, vec![Criticality::High]);
+        assert!(filter.lifecycles.is_empty());
+        assert!(filter.team_ids.is_empty());
+    }
+
+    #[test]
+    fn map_filter_param_filters_product_nodes() {
+        let data = fixture();
+        let filter = MapFilter::from_param("kind:PLATFORM");
+        let mut query = MapQuery::enterprise();
+        query.filters = filter.clone();
+        let projection = project(&data, &query);
+        let products: Vec<_> = projection
+            .nodes
+            .iter()
+            .filter(|node| node.object_kind == MapObjectKind::Product)
+            .collect();
+        assert!(!products.is_empty());
+        assert!(products.iter().all(|node| node.object_id == id(12)));
+        assert_eq!(
+            MapQuery::from_params(
+                "ENTERPRISE",
+                "ENTERPRISE",
+                "PRODUCT",
+                None,
+                "",
+                filter.to_param().as_deref(),
+                "read",
+            )
+            .filters,
+            filter
+        );
     }
 
     #[test]
@@ -4139,5 +5000,69 @@ mod tests {
             .find(|node| node.object_id == id(6))
             .expect("produit visible");
         assert_eq!((node.x, node.y), (11.0, 22.0));
+    }
+
+    #[test]
+    fn anchor_conflicts_are_offset_visually_without_writing_data() {
+        let mut data = fixture();
+        for object_id in [id(6), id(12)] {
+            data.anchors.push(MapAnchor {
+                object_id,
+                level: MapLevel::Enterprise,
+                district_id: None,
+                x: 100.0,
+                y: 100.0,
+                pinned: true,
+                updated_at: "2026-11-19T00:00:00Z".into(),
+                revision: 1,
+            });
+        }
+        let before = data.anchors.clone();
+        let projection = project(&data, &MapQuery::enterprise());
+        let first = projection
+            .nodes
+            .iter()
+            .find(|node| node.object_id == id(6))
+            .expect("premier produit visible");
+        let second = projection
+            .nodes
+            .iter()
+            .find(|node| node.object_id == id(12))
+            .expect("second produit visible");
+        assert_ne!((first.x, first.y), (second.x, second.y));
+        assert_eq!(data.anchors, before);
+    }
+
+    #[test]
+    fn groups_wrap_visible_nodes_without_moving_them() {
+        let mut data = fixture();
+        data.groups.push(MapGroup {
+            id: id(40),
+            name: "Paiement".into(),
+            level: MapLevel::Enterprise,
+            object_ids: vec![id(6), id(12)],
+            revision: 1,
+        });
+        let base = project(&fixture(), &MapQuery::enterprise());
+        let projection = project(&data, &MapQuery::enterprise());
+        assert_eq!(projection.groups.len(), 1);
+        let group = &projection.groups[0];
+        assert_eq!(group.name, "Paiement");
+        assert_eq!(group.node_ids.len(), 2);
+        for node in projection
+            .nodes
+            .iter()
+            .filter(|node| group.node_ids.contains(&node.id))
+        {
+            assert!(node.x >= group.x && node.y >= group.y);
+            assert!(node.x + node.w <= group.x + group.w);
+            assert!(node.y + node.h <= group.y + group.h);
+            let original = base
+                .nodes
+                .iter()
+                .find(|candidate| candidate.id == node.id)
+                .expect("nœud de base");
+            assert_eq!((node.x, node.y), (original.x, original.y));
+        }
     }
 }

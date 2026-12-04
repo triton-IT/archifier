@@ -22,6 +22,20 @@ pub fn move_anchor(app: App, object_id: ObjectId, level: MapLevel, x: f64, y: f6
     }
 }
 
+/// Déplace un objet sans notification : utilisé par les frappes clavier répétées.
+///
+/// La validation et la persistance sont identiques à [`move_anchor`] ; seule la
+/// notification est omise pour ne pas empiler un toast par pression de flèche.
+pub fn move_anchor_quiet(app: App, object_id: ObjectId, level: MapLevel, x: f64, y: f64) {
+    match repo().map_set_anchor(object_id, level, x, y) {
+        Ok(()) => {
+            app.refresh();
+            app.publish_write();
+        }
+        Err(error) => app.fail(&error),
+    }
+}
+
 /// Retire l'ancre manuelle : l'objet retrouve le placement automatique.
 pub fn clear_anchor(app: App, object_id: ObjectId, level: MapLevel) {
     match repo().map_clear_anchor(object_id, level) {
@@ -29,6 +43,38 @@ pub fn clear_anchor(app: App, object_id: ObjectId, level: MapLevel) {
             app.refresh();
             app.publish_write();
             app.notify("Placement automatique rétabli pour cet objet.");
+        }
+        Err(error) => app.fail(&error),
+    }
+}
+
+/// Crée un groupe visuel authored ; retourne `true` si l'écriture a réussi.
+pub fn create_group(
+    app: App,
+    name: &str,
+    level: MapLevel,
+    object_ids: &[ObjectId],
+) -> bool {
+    match repo().map_create_group(name, level, object_ids) {
+        Ok(_) => {
+            app.refresh();
+            app.publish_write();
+            app.notify("Groupe créé.");
+            true
+        }
+        Err(error) => {
+            app.fail(&error);
+            false
+        }
+    }
+}
+
+pub fn delete_group(app: App, id: ObjectId) {
+    match repo().map_delete_group(id) {
+        Ok(()) => {
+            app.refresh();
+            app.publish_write();
+            app.notify("Groupe supprimé.");
         }
         Err(error) => app.fail(&error),
     }

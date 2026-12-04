@@ -95,7 +95,7 @@ assets/view-templates/interface-review.json
 core, écriture côté dépôt par l'UI :
 
 1. crée la vue (`create_diagram_with_subject`) avec la notation, l'espace de rattachement
-   et le **sujet facultatif** (ADR-026) ; l'espace `vues-libres` est fourni par l'UI et
+   et le **sujet facultatif** (D-026) ; l'espace `vues-libres` est fourni par l'UI et
    n'est jamais demandé à l'utilisateur ;
 2. copie `layers`, `grid`, `zones`, `framing` ;
 3. remplace chaque zone `DOMAIN` sans domaine par `domain_id` (une seule zone) ;

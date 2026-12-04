@@ -7,7 +7,7 @@
   margin: 0;
   padding: 0;
   gap: 0;
-  min-height: calc(100vh - 57px);
+  min-height: calc(100vh - 60px);
 }
 
 .map-page .map-head {

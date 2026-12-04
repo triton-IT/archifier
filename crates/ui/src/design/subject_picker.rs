@@ -1,4 +1,4 @@
-//! Sélecteur de sujet : combobox recherchable, groupée par type (ADR-026).
+//! Sélecteur de sujet : combobox recherchable, groupée par type (D-026).
 
 use crate::design::commands::SubjectChoice;
 use crate::i18n::t;

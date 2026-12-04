@@ -5,21 +5,156 @@ use crate::components::LifecycleBadge;
 use crate::i18n::t;
 use crate::router::{ControlTab, Route};
 use crate::state::{download_text, read_text_file, repo, selected_file, App};
+use archifier_core::map::{MapDataset, MapObjectKind};
+use archifier_core::ObjectId;
 use leptos::prelude::*;
+use std::collections::BTreeSet;
+
+struct ContextSets {
+    products: BTreeSet<ObjectId>,
+    teams: BTreeSet<ObjectId>,
+    capabilities: BTreeSet<ObjectId>,
+    applications: BTreeSet<ObjectId>,
+    interfaces: BTreeSet<ObjectId>,
+    components: BTreeSet<ObjectId>,
+    nodes: BTreeSet<ObjectId>,
+    stages: BTreeSet<ObjectId>,
+}
+
+fn context_sets(
+    data: &MapDataset,
+    business_unit: Option<ObjectId>,
+    business_domain: Option<ObjectId>,
+    reference: &str,
+) -> Option<ContextSets> {
+    if business_unit.is_none() && business_domain.is_none() {
+        return None;
+    }
+    let products: Vec<&archifier_core::map::Product> = data
+        .products
+        .iter()
+        .filter(|product| business_unit.map_or(true, |id| product.business_unit_id == Some(id)))
+        .filter(|product| {
+            business_domain.map_or(true, |id| product.business_domain_ids.contains(&id))
+        })
+        .collect();
+
+    let mut sets = ContextSets {
+        products: BTreeSet::new(),
+        teams: BTreeSet::new(),
+        capabilities: BTreeSet::new(),
+        applications: BTreeSet::new(),
+        interfaces: BTreeSet::new(),
+        components: BTreeSet::new(),
+        nodes: BTreeSet::new(),
+        stages: BTreeSet::new(),
+    };
+    for product in &products {
+        sets.products.insert(product.id);
+        sets.teams.extend(product.accountable_team_id);
+        sets.teams
+            .extend(product.contributing_team_ids.iter().copied());
+        sets.capabilities
+            .extend(product.capability_ids.iter().copied());
+        sets.applications
+            .extend(product.application_ids.iter().copied());
+        if let Some(stream) = product.primary_value_stream_id {
+            for stage in data
+                .stages
+                .iter()
+                .filter(|stage| stage.value_stream_id == stream)
+            {
+                sets.stages.insert(stage.id);
+            }
+        }
+    }
+    for application_id in &sets.applications {
+        if let Some(application) = data.application(*application_id) {
+            sets.components
+                .extend(application.component_ids.iter().copied());
+            sets.nodes.extend(application.node_ids.iter().copied());
+        }
+    }
+    for interface in &data.interfaces {
+        if interface
+            .provider_product_id
+            .is_some_and(|id| sets.products.contains(&id))
+            || sets.applications.contains(&interface.provider_object_id)
+        {
+            sets.interfaces.insert(interface.id);
+        }
+    }
+    for consumption in &data.consumptions {
+        if sets.products.contains(&consumption.consumer_object_id)
+            || sets.applications.contains(&consumption.consumer_object_id)
+        {
+            if let Some(version) = data
+                .versions
+                .iter()
+                .find(|version| version.id == consumption.interface_version_id)
+            {
+                sets.interfaces.insert(version.interface_id);
+            }
+        }
+    }
+    sets.interfaces
+        .retain(|id| interface_active_on(data, *id, reference));
+    Some(sets)
+}
+
+fn interface_active_on(data: &MapDataset, interface_id: ObjectId, date: &str) -> bool {
+    let versions: Vec<&archifier_core::map::MapInterfaceVersion> = data
+        .versions
+        .iter()
+        .filter(|version| version.interface_id == interface_id)
+        .collect();
+    versions.is_empty()
+        || versions.iter().any(|version| {
+            version
+                .available_from
+                .as_deref()
+                .map_or(true, |from| from <= date)
+                && version
+                    .available_until
+                    .as_deref()
+                    .map_or(true, |until| until >= date)
+        })
+}
 
 #[component]
 pub fn Control(app: App, tab: ControlTab) -> impl IntoView {
     let counts_line = move || {
         let _ = app.version.get();
+        let _ = app.context_bu.get();
+        let _ = app.context_domain.get();
+        let _ = app.context_date.get();
         let data = repo().map_data();
         let views = repo().stats().diagrams;
+        let scope = context_sets(
+            &data,
+            app.context_bu.get_untracked(),
+            app.context_domain.get_untracked(),
+            &app.context_date.get_untracked(),
+        );
+        let (products, teams, applications, interfaces, suffix) = match scope {
+            Some(scope) => (
+                scope.products.len(),
+                scope.teams.len(),
+                scope.applications.len(),
+                scope.interfaces.len(),
+                " · contexte",
+            ),
+            None => (
+                data.products.len(),
+                data.teams.len(),
+                data.applications.len(),
+                data.interfaces.len(),
+                "",
+            ),
+        };
         format!(
-            "{} produits · {} équipes · {} applications · {} interfaces · {} vues",
-            data.products.len(),
-            data.teams.len(),
-            data.applications.len(),
-            data.interfaces.len(),
-            views
+            "{} produits · {} équipes · {} applications · {} interfaces · {} vues{}",
+            products, teams, applications, interfaces, views, suffix
         )
     };
     let tabs = [
@@ -34,6 +169,13 @@ pub fn Control(app: App, tab: ControlTab) -> impl IntoView {
                 <h1>{t("control.title")}</h1>
                 <p class="muted">{t("control.subtitle")}</p>
                 <p class="muted small">{counts_line}</p>
+                {move || {
+                    (app.context_bu.get().is_some() || app.context_domain.get().is_some()).then(|| view! {
+                        <p class="muted small">
+                            "Contexte appliqué à l’inventaire ; les anomalies, la couverture et les exports restent globaux."
+                        </p>
+                    })
+                }}
             </header>
             <nav class="tabs" aria-label=t("control.title")>
                 {tabs.into_iter().map(|(value, key)| {
@@ -43,7 +185,7 @@ pub fn Control(app: App, tab: ControlTab) -> impl IntoView {
             </nav>
             {match tab {
                 ControlTab::Anomalies => view! { <Anomalies /> }.into_any(),
-                ControlTab::Inventory => view! { <Inventory /> }.into_any(),
+                ControlTab::Inventory => view! { <Inventory app=app /> }.into_any(),
                 ControlTab::Coverage => view! { <Coverage /> }.into_any(),
                 ControlTab::Exports => view! { <Exports /> }.into_any(),
             }}
@@ -121,8 +263,31 @@ fn Anomalies() -> impl IntoView {
 }
 
 #[component]
-fn Inventory() -> impl IntoView {
-    let map_items = repo().map_inventory();
+fn Inventory(app: App) -> impl IntoView {
+    let data = repo().map_data();
+    let scope = context_sets(
+        &data,
+        app.context_bu.get(),
+        app.context_domain.get(),
+        &app.context_date.get(),
+    );
+    let map_items: Vec<archifier_core::map::MapSearchHit> = repo()
+        .map_inventory()
+        .into_iter()
+        .filter(|item| match &scope {
+            None => true,
+            Some(scope) => match item.kind {
+                MapObjectKind::Product => scope.products.contains(&item.object_id),
+                MapObjectKind::Team => scope.teams.contains(&item.object_id),
+                MapObjectKind::Capability => scope.capabilities.contains(&item.object_id),
+                MapObjectKind::Application => scope.applications.contains(&item.object_id),
+                MapObjectKind::Component => scope.components.contains(&item.object_id),
+                MapObjectKind::Node => scope.nodes.contains(&item.object_id),
+                MapObjectKind::Interface => scope.interfaces.contains(&item.object_id),
+                MapObjectKind::Stage => scope.stages.contains(&item.object_id),
+            },
+        })
+        .collect();
     let objects = repo().all_objects();
     view! {
         <section class="table-wrap">
@@ -148,6 +313,9 @@ fn Inventory() -> impl IntoView {
                     })}
                     {(!objects.is_empty()).then(|| view! {
                         <h2 class="small caps">"Référentiel historique MVP3"</h2>
+                        {scope.is_some().then(|| view! {
+                            <p class="muted small">"Le référentiel historique n'est pas filtré par le contexte."</p>
+                        })}
                         <table class="table">
                             <thead>
                                 <tr>

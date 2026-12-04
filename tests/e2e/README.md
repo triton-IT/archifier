@@ -1,9 +1,10 @@
 # E2E — chaîne de conception
 
 Ces tests dérivent de `functional-specifications.md` (FR-040..054, Gherkin), de
-`docs/ui-spec.md` et d'ADR-023/024/025 pour l'accueil (portefeuille de produits, carte sur
-`/map`, Atelier sur `/atelier`). Ils ne corrigent jamais le produit : un échec est un
-signalement.
+`docs/ui-spec.md` et de `docs/technical-specifications-decisions.md` (D-023/024/025/028)
+pour l'accueil (portail Enterprise Architecture, portefeuille de produits sur `#/products`,
+carte sur `#/map`, Atelier sur `#/atelier`). Ils ne corrigent jamais le produit : un échec
+est un signalement.
 
 ## Prérequis
 
@@ -21,7 +22,7 @@ globalement, ou exécuter la chaîne manuellement (voir ci-dessous).
 
 | Scénario | Fichier | Points |
 |---|---|---|
-| `/` ouvre le portefeuille de produits, pas l'Atelier ni un inventaire | `design-chain.spec.ts` | ADR-025 |
+| `/` ouvre le portail Enterprise Architecture, `#/products` le portefeuille, pas l'Atelier ni un inventaire | `design-chain.spec.ts` | D-028 |
 | Déposer, nommer, formaliser, relier, frontière, port | idem | VD-02..VD-11 |
 | Curseur temporel lisible sans fiche | idem | VD-12 |
 | Publier, partager, rouvrir le lien | idem | VD-13 |

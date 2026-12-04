@@ -1,4 +1,4 @@
-﻿# Mission : Archifier v0.2 (« MVP 2 ») — application locale, IndexedDB, temps réel
+# Mission : Archifier v0.2 (« MVP 2 ») — application locale, IndexedDB, temps réel
 
 Tu reprends un projet **existant et fonctionnel**. Objectif : livrer le MVP 2 sans
 régression, en conservant la persistance **IndexedDB dans le navigateur**, **zéro serveur
@@ -18,12 +18,12 @@ vérifiés.
 2. `technical-specifications.md` — le modèle, les règles, les métamodèles, l'API cible.
    Le **§21** décrit l'architecture de collaboration ; lis-le avant de concevoir quoi que
    ce soit.
-3. `technical-specifications-lot1-front-local.md` — **les écarts assumés** (ADR-011
-   snapshot unique, ADR-012 routage par fragment, ADR-013 pas d'IA). Ils sont délibérés et
+3. `technical-specifications-lot1-front-local.md` — **les écarts assumés** (D-011
+   snapshot unique, D-012 routage par fragment, D-013 pas d'IA). Ils sont délibérés et
    motivés : ne les « corrige » pas sans mesure contraire.
 4. `backlog-mvp1.md` — l'état réel livré, avec la ventilation livré / partiel / non livré.
 5. `README.md` — compilation, lancement, limites.
-6. `docs/adr/ADR-014-collaboration-temps-reel.md` — la décision CRDT, déjà prise.
+6. `docs/technical-specifications-decisions.md` — la décision CRDT, déjà prise.
    Applique-la.
 
 Ne réécris pas ces documents. Tu les **complètes** (voir §8).
@@ -40,7 +40,7 @@ Ne réécris pas ces documents. Tu les **complètes** (voir §8).
   chevauchements + anomalies, canvas SVG (pan/zoom/palette/déplacement), documentation
   Markdown versionnée + liens `arch://`, stories (chapitres, blocs, transitions), revues à
   onglets + commentaires, recherche lexicale, export/import JSON.
-- **Conçu mais non implémenté** : collaboration temps réel (ADR-014, §21). Rien n'existe
+- **Conçu mais non implémenté** : collaboration temps réel (D-014, §21). Rien n'existe
   encore dans le code : ni CRDT, ni transport, ni présence.
 - **Non livré** : panneau IA, import/export OpenAPI dans l'UI, diff de versions et de
   révisions, graphe de dépendances dédié, diagnostic de liens cassés, multi-onglets.
@@ -74,7 +74,7 @@ signale-le au lieu de « réparer » silencieusement.
    reproduites.
 6. Pas de `unwrap` / `expect` / `panic!` / `todo!` hors tests. Erreurs typées.
 7. **Ne casse aucun des 72 tests existants.** Toute modification de comportement existant
-   exige un ADR et une mise à jour du backlog.
+   exige une décision et une mise à jour du backlog.
 8. Pas de serveur en tâche de fond persistante : démarre, vérifie, arrête. Si tu dois
    laisser quelque chose tourner, demande-le.
 9. **Collaboration à deux plans, jamais mélangés.** Gouvernance (domaines, éléments,
@@ -197,7 +197,7 @@ autoritative du MVP 2 : si une ligne manque, le MVP 2 n'est pas livré.
 RBAC/ABAC, SSO, **relais réseau de collaboration** (T7-07 le prépare, ne l'active pas),
 workflow d'approbation formel, serveur applicatif de données, BPMN exécutable, diagrammes
 UML dynamiques (State Machine, Activity, Sequence), MCP Apps, AG-UI, A2UI, embeddings côté
-serveur. Si tu penses qu'une de ces briques est indispensable, tu l'écris dans un ADR et tu
+serveur. Si tu penses qu'une de ces briques est indispensable, tu l'écris dans une décision et tu
 attends l'arbitrage.
 
 ## 6. Méthode : orchestration en étoile
@@ -209,7 +209,7 @@ Chaque agent a un périmètre de fichiers **exclusif**.
 
 | Rôle | Périmètre d'écriture |
 |---|---|
-| Orchestrateur (toi) | contrats, ADR, arbitrages, portes ; seul à modifier les backlogs |
+| Orchestrateur (toi) | contrats, décision, arbitrages, portes ; seul à modifier les backlogs |
 | Analyste fonctionnel | `specs/**`, `fixtures/**`, critères d'acceptation |
 | UX / design system | `assets/tokens.css`, `docs/ui-spec.md`, `components/primitives/**` |
 | Dev « moteur & données » | `crates/core`, `crates/repo`, `crates/collab`, migrations de snapshot |
@@ -254,8 +254,8 @@ même nœud de diagramme, et convergent sans perte.**
    `docs.rs`, sinon arrête-toi et demande.
 4. Un lot = ses tests. Chaque code de règle (`BR-*`, `MM-*`, `CS-*`, `CR-*`, nouveau
    `OAS-*`) a un test nommé d'après lui.
-5. Pas de dépendance nouvelle sans accord explicite. Yrs est autorisé par ADR-014 ; le reste
-   passe par un ADR.
+5. Pas de dépendance nouvelle sans accord explicite. Yrs est autorisé par D-014 ; le reste
+   passe par une décision.
 6. Migrations de snapshot **additives uniquement**, avec numéro consommé définitivement. Le
    store `collab` est nouveau : il ne remplace rien.
 7. Un rapport de fin de lot court et factuel : fichiers, tests, règles couvertes, points
@@ -267,8 +267,8 @@ même nœud de diagramme, et convergent sans perte.**
   `FR-*`/`NFR-*`, lot et état.
 - `technical-specifications-lot2.md` : adaptations du modèle (AsyncAPI, politiques de cycle
   de vie, mapping de métamodèle, proxy, schéma CRDT détaillé), écarts et décisions.
-- `docs/adr/` : un ADR par décision structurante nouvelle (au minimum : proxy LLM, AsyncAPI,
-  migration de métamodèle, virtualisation du canvas). ADR-014 et ADR-015 existent déjà.
+- `docs/technical-specifications-decisions.md` : une décision par décision structurante nouvelle (au minimum : proxy LLM, AsyncAPI,
+  migration de métamodèle, virtualisation du canvas). D-014 et D-015 existent déjà.
 - Mise à jour de `README.md` et création de `docs/metamodel-coverage.md` (le rapport est déjà
   produit par `coverage_report()` dans `archifier-metamodel`).
 

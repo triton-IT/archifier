@@ -17,17 +17,36 @@ use leptos::prelude::*;
 
 pub fn render(app: App, route: Route) -> AnyView {
     match route {
-        Route::Home(query) => {
+        Route::Landscape => view! {
+            {move || {
+                let _ = app.version.get();
+                let _ = app.context_date.get();
+                view! { <crate::landscape::LandscapePage app=app /> }
+            }}
+        }
+        .into_any(),
+        Route::Products(query) => {
             let query = query.clone();
             view! {
                 {move || {
                     let _ = app.version.get();
+                    let _ = app.context_bu.get();
+                    let _ = app.context_domain.get();
                     view! { <crate::catalog::ProductCatalogPage app=app query=query.clone() /> }
                 }}
             }
             .into_any()
         }
-        Route::Map(query) => view! { <crate::map::MapPage app=app query=query /> }.into_any(),
+        Route::Map(query) => view! {
+            {move || {
+                let _ = app.version.get();
+                let _ = app.context_bu.get();
+                let _ = app.context_domain.get();
+                let _ = app.context_date.get();
+                view! { <crate::map::MapPage app=app query=query.clone() /> }
+            }}
+        }
+        .into_any(),
         // Les pages d'objet relisent le dépôt à chaque écriture : une action
         // inline (rattacher une application, publier une version) met à jour
         // la page sans rechargement ni navigation forcée.
@@ -80,7 +99,12 @@ pub fn render(app: App, route: Route) -> AnyView {
         }
         .into_any(),
         Route::BusinessDomain { id } => view! {
-            {move || { let _ = app.version.get(); view! { <crate::map::BusinessDomainPage app=app id=id /> } }}
+            {move || {
+                let _ = app.version.get();
+                let _ = app.context_bu.get();
+                let _ = app.context_date.get();
+                view! { <crate::domain_hub::DomainHubPage app=app id=id /> }
+            }}
         }
         .into_any(),
         Route::BusinessUnits { focus } => view! {
@@ -122,7 +146,16 @@ pub fn render(app: App, route: Route) -> AnyView {
             <library::DomainSummary app=app id=id />
         }
         .into_any(),
-        Route::Control { tab } => view! { <control::Control app=app tab=tab /> }.into_any(),
+        Route::Control { tab } => view! {
+            {move || {
+                let _ = app.version.get();
+                let _ = app.context_bu.get();
+                let _ = app.context_domain.get();
+                let _ = app.context_date.get();
+                view! { <control::Control app=app tab=tab.clone() /> }
+            }}
+        }
+        .into_any(),
         Route::Element { id } => {
             view! { <crate::views::element::ElementView app=app id=id /> }.into_any()
         }

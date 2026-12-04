@@ -1,4 +1,4 @@
-﻿# Archifier — la carte produit de l'entreprise
+# Archifier — le portail d'architecture de l'entreprise
 
 Archifier est un outil d'architecture d'entreprise qui se parcourt comme une carte :
 **de la big picture à l'infrastructure**, en passant par les value streams, les produits,
@@ -6,14 +6,14 @@ les applications et les interfaces.
 
 | | |
 |---|---|
-| **Cible produit** | v0.4 — portefeuille de produits à l'accueil, carte de l'entreprise, ontologie produit, zoom sémantique (ADR-023/024/025) |
-| **Implémentation présente** | v0.4 première tranche : portefeuille filtrable, carte L0–L4, ontologie native, pages d'objet, création inline ; Atelier MVP3 conservé |
-| **Statut de ce dépôt** | **La carte produit est implémentée et testée** ; les lentilles avancées, l'impact et la migration guidée restent à approfondir. |
+| **Cible produit** | v0.4 — portail Enterprise Architecture à l'accueil, portefeuille `#/products`, carte `#/map`, contexte transversal, fiches domaine (D-023/024/025/027/028/029) |
+| **Implémentation présente** | v0.4 : portail Enterprise Landscape, portefeuille filtrable, carte L0–L4, contexte BU/domaine/date, fiches domaine, ontologie native, création inline ; Atelier MVP3 conservé |
+| **Statut de ce dépôt** | **Le portail et la carte produit sont implémentés et testés** ; géographie et état d'architecture ne sont pas encore modélisés. |
 | **Front** | Rust + Leptos 0.8 → WebAssembly |
 | **Moteur** | `archifier-core` : règles, temporalité, `arch://`, bus `ViewCommand` |
 | **Métamodèles** | profils TOML externes (ArchiMate 3.2, BPMN 2.0 Core, UML 2.5.1, natif) |
 | **Persistance** | IndexedDB, un enregistrement atomique par écriture |
-| **Routage** | fragment (`#/…`), ADR-012 |
+| **Routage** | fragment (`#/…`), D-012 |
 | **Démo** | <https://triton-it.github.io/archifier/> (GitHub Pages, build de `main`) |
 
 ## Le changement de cap
@@ -23,24 +23,28 @@ nommer un domaine. Ce parcours est trop guidé : il ne répond pas d'abord à la
 « à quoi ressemble mon entreprise ? », et le mot « domaine » mélange propriété,
 classification et regroupement.
 
-La cible v0.4 renverse le parcours (ADR-023) :
+La cible v0.4 renverse le parcours (D-023) :
 
-1. `/` ouvre le **portefeuille de produits** filtrable (ADR-025), groupé par **business
-   unit** lorsqu'il en existe (ADR-027) ; la carte est sur `#/map` ;
-2. on zoome sur un **value stream**, un **produit**, une **application**, puis une
+1. `/` ouvre le **portail Enterprise Architecture** (D-028) ; le **portefeuille de produits**
+   est sur `#/products` (D-025), groupé par **business unit** lorsqu'il en existe (D-027) ; la
+   carte est sur `#/map` ;
+2. le **contexte d'architecture** (BU, domaine métier, date de référence) est partagé et
+   persisté ; il filtre le portail, le portefeuille, la Bibliothèque, la Carte, l'inventaire du
+   Contrôle et les fiches domaine (D-029) ;
+3. on zoome sur un **value stream**, un **produit**, une **application**, puis une
    **infrastructure** ;
-3. les **interfaces** sont visibles à chaque niveau, avec fournisseur, consommateurs,
+4. les **interfaces** sont visibles à chaque niveau, avec fournisseur, consommateurs,
    versions et état ;
-4. les **lentilles** (valeur, capacité, organisation, interface, temps, risque…) changent
+5. les **lentilles** (valeur, capacité, organisation, interface, temps, risque…) changent
    la lecture sans déplacer la géographie ;
-5. l'**Atelier** reste la surface d'édition des vues authored, atteinte depuis la carte.
+6. l'**Atelier** reste la surface d'édition des vues authored, atteinte depuis la carte.
 
 Le domaine devient un **domaine métier** : une classification. La responsabilité est portée
 par une **équipe** qui possède des **produits** et opère des **applications**.
 
 | Avant (MVP3) | Après (cible v0.4) |
 |---|---|
-| Accueil = Atelier, choix d'une intention | Accueil = portefeuille de produits filtrable |
+| Accueil = Atelier, choix d'une intention | Accueil = portail Enterprise Architecture ; portefeuille = `#/products` |
 | Domaine = pivot de propriété et de navigation | Produit + équipe ; domaine = classification |
 | Intention de vue = préalable | Lentille de carte ou action de détail |
 | Interface = flèche ou domaine fournisseur | Interface = objet versionné, fournisseur/consommateurs |
@@ -49,8 +53,8 @@ par une **équipe** qui possède des **produits** et opère des **applications**
 
 ## La cible v0.4 en un écran
 
-L'accueil est le **portefeuille de produits** filtré (`#/`) ; la carte ci-dessous est
-`#/map`.
+L'accueil est le **portail Enterprise Architecture** (`#/`) ; le portefeuille produits est
+sur `#/products` ; la carte ci-dessous est `#/map`.
 
 ```text
 L0  Entreprise        quartiers = value streams / portefeuilles
@@ -82,42 +86,56 @@ L0  Entreprise        quartiers = value streams / portefeuilles
 
 ## La cible documentaire
 
-- `docs/adr/ADR-023-produit-carte-entreprise.md` — décision structurante : produit, carte,
-  zoom, lentilles, place d'ArchiMate/BPMN/UML.
-- `docs/adr/ADR-024-produit-pivot-multi-centre.md` — le produit est le pivot de la carte,
-  pas le centre du référentiel.
-- `docs/adr/ADR-025-accueil-portefeuille-produits.md` — l'accueil est le portefeuille de
-  produits filtrable ; la carte reste `#/map`.
-- `docs/adr/ADR-026-sujet-de-vue.md` — la vue porte un **sujet facultatif**, jamais un
-  périmètre obligatoire ; « Vue libre » est un état normal.
-- `docs/adr/ADR-027-business-unit.md` — la **business unit** est un axe d'organisation
-  facultatif du portefeuille ; le catalogue groupe par business unit.
+- `docs/technical-specifications-decisions.md` — décisions d'architecture consolidées
+  D-011 à D-029 : produit, carte, zoom, lentilles, place d'ArchiMate/BPMN/UML, portail
+  Enterprise Landscape et contexte transversal.
 - `functional-specifications.md` § « Cible v0.4 — Le produit, la carte et le zoom » —
   ontologie, règles `PRD-*`, portefeuille, carte, lentilles, pages, interfaces, migration,
   FR-055..082, scénarios d'acceptation, trajectoire.
-- `docs/ui-spec.md` v2.2 — portefeuille de produits, carte, cinq niveaux, lentilles, pages
-  produit/équipe/value stream/capacité/application/infrastructure, états, accessibilité.
+- `docs/ui-spec.md` v2.5 — portail Enterprise Landscape, portefeuille, carte, cinq niveaux,
+  lentilles, fiches produit/domaine/équipe/value stream/capacité/application/infrastructure,
+  contexte transversal, états, accessibilité.
 - `docs/contracts/C-10-produit-carte-navigation.md` — objets, cardinalités, portefeuille
   (`ProductQuery`), projection `MapQuery → MapProjection`, routes, agrégation, codes
   `MAP-*`/`PRD-*`, tests nommés.
-- `technical-specifications.md` §15.0/§15.2 — avenant : l'accueil devient le portefeuille
-  (`/`), la carte passe sur `/map`, l'Atelier reste la surface d'édition.
+- `technical-specifications.md` §15.0/§15.2 — avenant : le portail est l'accueil (`#/`), le
+  portefeuille est sur `#/products`, la carte sur `#/map`, l'Atelier reste la surface
+  d'édition.
 - `docs/contracts/` — contrats MVP3 gelés (C-01..C-09), conservés ; C-10 est additif.
 
 ## État implémenté (v0.4 + MVP3)
 
-L'accueil est le **portefeuille de produits** (`#/`), filtrable (`ProductQuery::home()`,
-ADR-025). La **Carte de l'entreprise** est sur `#/map` (`MapQuery::map_default()`). L'Atelier
-reste la surface d'édition des vues authored.
+L'accueil est le **portail Enterprise Architecture** (`#/`). Le **portefeuille de produits**
+est sur `#/products` (`ProductQuery::home()`, D-025). La **Carte de l'entreprise** est sur
+`#/map` (`MapQuery::map_default()`). L'Atelier reste la surface d'édition des vues authored.
 
-### Le portefeuille de produits (`#/`)
+### Le portail Enterprise Architecture (`#/`)
+
+- header « Enterprise Architecture » et section **Enterprise Landscape** ;
+- quatre projections du même référentiel : capacités, value streams, organisation, domaines ;
+- bandes de familles de capacités avec maturité, applications, BU, criticité et liens vers
+  les fiches capacité ;
+- perspectives Business, Solution, Data, Integration, Technology, Security et bloc
+  Transformation & gouvernance ;
+- **contexte d'architecture** partagé et persisté : business unit, domaine métier, date de
+  référence ; recherche locale au portail ;
+- application du contexte au portail, au portefeuille, aux listes produits/équipes/value
+  streams/capacités de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches
+  domaine ;
+- la date de référence filtre les interfaces de la Carte, des fiches domaine et de
+  l'inventaire du Contrôle ;
+- fiches domaine : capacités, value streams, organisation, applications, interfaces,
+  information, technologie, processus, roadmap, décisions et produits classés ;
+- limites : géographie et état As-Is/Transition/To-Be non modélisés.
+
+### Le portefeuille de produits (`#/products`)
 
 - liste de cartes produit avec recherche et filtres : équipe, type, cycle de vie,
-  criticité, value stream, capacité, application, niveau/exposition d'interface,
-  complétude ;
+  criticité, business unit, domaine métier, value stream, capacité, application,
+  niveau/exposition d'interface, complétude ;
 - chaque carte montre l'équipe accountable, le value stream, les compteurs de capacités,
   applications et interfaces, les signaux et les manques ;
-- filtres sérialisés dans l'URL (`#/?team=…&lifecycle=…&capability=…`) ;
+- filtres sérialisés dans l'URL (`#/products?team=…&lifecycle=…&capability=…`) ;
 - actions : ouvrir la fiche produit, voir le produit sur la carte, créer un produit.
 
 ### La carte v0.4 (`#/map`)
@@ -142,7 +160,7 @@ reste la surface d'édition des vues authored.
 
 Preuves : `cargo test -p archifier-core map::`,
 `cargo test -p archifier-repo --test map_acceptance`, `cargo test -p archifier-ui`.
-Décisions et écarts : `docs/v0.4/decision-log.md`,
+Décisions et écarts : `docs/technical-specifications-decisions.md` (D-030 à D-041),
 `docs/v0.4/implementation-report.md`.
 
 ### L'Atelier (`#/atelier`, `#/design/:id`)
@@ -151,7 +169,7 @@ Décisions et écarts : `docs/v0.4/decision-log.md`,
   ou value stream) et « Vue libre », dans une barre de création collante. Le sujet est
   modifiable dans l'en-tête de la vue ; les fiches produit, capacité et value stream listent
   leurs vues authored. L'espace interne `vues-libres` est créé à la demande ; aucun
-  formulaire de domaine ne précède la première vue (ADR-026).
+  formulaire de domaine ne précède la première vue (D-026).
 - Bus de commandes (`ViewCommand`) validé par `archifier-core` avant projection : pose de
   croquis, objet existant, renommage, formalisation, connexion, reconnexion, déplacement,
   redimensionnement, zone, cadrage, curseur temporel, publication, suppression de
@@ -235,7 +253,7 @@ géométrie stable (C-10 §6 et §10).
 - **Lentilles superposées** : la projection accepte plusieurs lentilles, l'UI applique
   une lentille primaire ; l'encodage cumulé complet reste à raffiner.
 - **Groupe multi-sociétés** : aucune `OrganizationUnit` native n'est encore projetée ;
-  une société n'est pas un périmètre de carte à ce jour (ADR-024 §5).
+  une société n'est pas un périmètre de carte à ce jour (D-024 §5).
 - **E2E Playwright non exécuté dans cet environnement** : `npm` est bloqué par la
   politique PowerShell. Le parcours a été rejoué dans le navigateur intégré.
 - **Budgets de performance non mesurés** : les fixtures 200/500 formes existent, le
@@ -244,7 +262,7 @@ géométrie stable (C-10 §6 et §10).
   les erreurs et les intentions passent par `i18n/fr.json` ; les fiches lot 1/2 conservent
   des libellés en dur (VD-25 partiel).
 - **Pas de disposition automatique** ni de routage avancé des arêtes.
-- **Pas d'IA générative** : aucune clé dans le navigateur (ADR-013).
-- **Collaboration temps réel** : commandes idempotentes prêtes, UI non activée (ADR-014).
+- **Pas d'IA générative** : aucune clé dans le navigateur (D-013).
+- **Collaboration temps réel** : commandes idempotentes prêtes, UI non activée (D-014).
 - **Sécurité simulée** : identités commutables, pas de RBAC.
 - Les données sont propres à ce navigateur et à cette origine.

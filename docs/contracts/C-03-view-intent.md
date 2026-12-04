@@ -5,10 +5,10 @@
 | **Réf.** | C-03 |
 | **Version** | 1.0 — figé G0, 18/11/2026 |
 | **Propriétaires** | UX (contenu), orchestrateur (gel) |
-| **Sources** | FR-046, FR-048, §14.4.1, §15.4, §15.6 ; VD-06, VD-14 ; ADR-022 §4, ADR-026 |
+| **Sources** | FR-046, FR-048, §14.4.1, §15.4, §15.6 ; VD-06, VD-14 ; D-022 §4, D-026 |
 | **Dépend de** | C-02, C-05, C-07 |
 
-> **Avenant ADR-023 (18/11/2026).** Ce contrat reste le catalogue des **vues authored** de l'Atelier. La Carte de l'entreprise n'ajoute aucune variante à `ViewIntent` : elle utilise un catalogue distinct, `MapLens` (`VALUE | CAPABILITY | PRODUCT | ORGANIZATION | APPLICATION | INTERFACE | TECHNOLOGY | DATA | TIME | RISK`), fixé par **C-10**. Les sept intentions ci-dessous deviennent des lentilles ou des actions de détail sur la carte, sans changer leur sémantique dans l'Atelier.
+> **Avenant D-023 (18/11/2026).** Ce contrat reste le catalogue des **vues authored** de l'Atelier. La Carte de l'entreprise n'ajoute aucune variante à `ViewIntent` : elle utilise un catalogue distinct, `MapLens` (`VALUE | CAPABILITY | PRODUCT | ORGANIZATION | APPLICATION | INTERFACE | TECHNOLOGY | DATA | TIME | RISK`), fixé par **C-10**. Les sept intentions ci-dessous deviennent des lentilles ou des actions de détail sur la carte, sans changer leur sémantique dans l'Atelier.
 
 ## 1. Catalogue fermé
 
@@ -241,7 +241,7 @@ puis rattachez les objectifs et les lots de travail. »
 > expose 42 classes et **ne contient pas** `Capability`, `ValueStream`, `CourseOfAction`
 > ni `Resource` (couche Stratégie absente). L'intention `CAPABILITY` exprime donc la
 > capacité avec `BusinessFunction` / `BusinessService` / `Product`, sans inventer de
-> classe « 4 ». Ajouter `Capability` exige une évolution de profil versionnée (ADR-021)
+> classe « 4 ». Ajouter `Capability` exige une évolution de profil versionnée (D-021)
 > et un test de couverture, pas une exception codée dans l'Atelier (VD-06).
 
 ---
@@ -340,4 +340,4 @@ palette(intent) = ⋃ couches(citées par l'intention)
 | `each_intent_has_empty_state_with_action` | NFR-027, VD-14 |
 | `each_intent_template_opens_with_its_layers` | VD-14 |
 | `view_without_intent_is_refused` | DGM-014 |
-| `capability_intent_uses_existing_classes_only` | ADR-021, C-03 §7 |
+| `capability_intent_uses_existing_classes_only` | D-021, C-03 §7 |

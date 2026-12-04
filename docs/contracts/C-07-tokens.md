@@ -5,7 +5,7 @@
 | **Réf.** | C-07 |
 | **Version** | 1.0 — figé G0, 18/11/2026 |
 | **Propriétaire** | UX — `assets/tokens.css` |
-| **Sources** | NFR-028, §15.5, §15.6 ; VD-09, VD-10, VD-12, VD-23 ; ADR-022 §4 |
+| **Sources** | NFR-028, §15.5, §15.6 ; VD-09, VD-10, VD-12, VD-23 ; D-022 §4 |
 | **Dépend de** | C-02, C-04 |
 
 ## 1. Règle

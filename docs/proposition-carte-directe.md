@@ -5,15 +5,15 @@
 | **Date** | 21 novembre 2026 |
 | **Objet** | Clarifier l'intention et faire de la carte la surface principale de travail |
 | **Statut** | Proposition — à arbitrer |
-| **Décisions liées** | ADR-023 (la carte comme point d'entrée), ADR-022 (croquis → objet) |
+| **Décisions liées** | D-023 (la carte comme point d'entrée), D-022 (croquis → objet) |
 | **Maquette** | `docs/proposition-maquette.html` (à ouvrir dans un navigateur) |
 
 > **Suite** : les tranches 1 et 2 (canevas, ancres, sélection, barre unique, palette,
 > création inline, lien, renommage) sont implémentées. Voir
 > `docs/carte-directe-slice-1.md` et `docs/carte-directe-slice-2.md`.
 
-> **Alignement ADR-024/025 (21/11/2026).** Proposition **non normative**. L'accueil et
-> l'onboarding courants sont fixés par ADR-024/025 et `docs/ui-spec.md` §13.1/§13.13 : `/`
+> **Alignement D-024/025 (21/11/2026).** Proposition **non normative**. L'accueil et
+> l'onboarding courants sont fixés par D-024/025 et `docs/ui-spec.md` §13.1/§13.13 : `/`
 > est le **portefeuille de produits** filtrable, `/map` est la carte, et le parcours propose
 > **produit → équipe → value stream**. Les écarts de cette proposition (notamment « pas de
 > parcours en trois étapes ») restent des pistes à arbitrer, pas des règles.
@@ -314,7 +314,7 @@ La proposition ne jette pas l'architecture existante. Elle garde :
 - l'**annulation/rétablissement**, l'enregistrement immédiat, la gestion de conflit ;
 - l'**accessibilité** : formes focusables, clavier, alternatives textuelles, pas de couleur seule ;
 - les **signaux** et la revue, mais à la demande ;
-- les **tests nommés** de l'ADR-023.
+- les **tests nommés** de l'D-023.
 
 ---
 

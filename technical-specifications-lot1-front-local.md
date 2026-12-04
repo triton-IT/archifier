@@ -42,11 +42,11 @@ Ce que cela change, et ce que cela ne change pas :
 
 Toute l'UI passe par un trait unique. Rien d'autre ne touche au stockage.
 
-> **Amendement MVP2 (ADR-016, 18/11/2026).** Le trait `RepositoryPort` n'a pas été
+> **Amendement MVP2 (D-016, 18/11/2026).** Le trait `RepositoryPort` n'a pas été
 > extrait au lot 1. Pour le MVP2, le port effectif est le type concret `Repository`,
 > centralisé par `crates/ui/src/state.rs::repo()` ; aucune vue n'accède au stockage et
 > `boot.rs` reste la seule racine de composition. Voir
-> `docs/adr/ADR-016-port-depot-type-repository.md`.
+> `docs/technical-specifications-decisions.md`.
 
 ```rust
 // crates/repo/src/lib.rs
@@ -83,7 +83,7 @@ Deux implémentations prévues :
 
 **Règle initiale (lot 1) :** `archifier-ui` ne dépend **que** de `RepositoryPort`, jamais d'une implémentation concrète. Le câblage se fait au `main` du bundle, en une ligne. Un test d'architecture échoue si un composant importe `archifier_repo_local`.
 
-> **Amendement MVP2 (ADR-016, 18/11/2026).** Le trait n'a pas été extrait. Le port effectif
+> **Amendement MVP2 (D-016, 18/11/2026).** Le trait n'a pas été extrait. Le port effectif
 > est le type `Repository`, via `state::repo()` ; aucune vue n'accède au stockage. Les tests
 > d'architecture `ui_views_do_not_touch_storage` et `idb_store_is_only_known_by_boot`
 > remplacent la règle « trait unique » pour le MVP2.
@@ -454,7 +454,7 @@ Ce que l’UX ne fait pas, et qui reste volontaire : aucune logique métier, auc
 
 ## 9. Ce qui reste gelé dès F0
 
-Sans ces contrats, le parallélisme est impossible. Ils sont signés à la porte F0 et ne bougent plus sans un ADR.
+Sans ces contrats, le parallélisme est impossible. Ils sont signés à la porte F0 et ne bougent plus sans une décision.
 
 1. `RepositoryPort` et l'ensemble des types qu'il manipule (`Query`, `WriteTx`, `Page`, `Graph`, `DomainOverview`, `ReviewView`, `Playback`, `SearchPage`).
 2. Le schéma IndexedDB : liste des stores, clés, index et leur caractère unique (§3.2).
@@ -521,9 +521,9 @@ impacté.
 
 | ID | Spécifié au § | Implémenté | Raison et conséquence |
 |---|---|---|---|
-| `ADR-011` | 21 object stores IndexedDB, un par table, avec index secondaires (§3.2) | **un seul enregistrement** `snapshot/current` contenant le document complet | L'index en mémoire est le moteur de requête (§4) ; IndexedDB n'est qu'un journal durable. Un `put` unique donne l'atomicité sans orchestration multi-stores. Coût : réécriture complète à chaque écriture (≈ 3 Mo au jeu de démo, quelques ms). Les index secondaires restent inutiles tant que l'hydratation est complète. À revoir si le volume dépasse ~50 Mo. |
-| `ADR-012` | `leptos_router` en mode history avec repli SPA (§15.1) | **routage par fragment** `#/view/elements/01J…`, sans dépendance | Aucune réécriture d'URL côté serveur, donc l'application se sert depuis n'importe quel serveur statique. Les liens `arch://` deviennent de simples ancres, ce qui simplifie aussi le rendu Markdown. |
-| `ADR-013` | Panneau IA simulé livré en F5 (§5, L-01→L-07) | **non livré** | Une clé d'API dans le navigateur serait publique. Le moteur (ChangeSet, validation déterministe, refus sans confirmation) est implémenté **et testé** ; seul le panneau conversationnel manque, en attendant un proxy serveur au lot 2. Aucune simulation trompeuse n'est affichée. |
+| `D-011` | 21 object stores IndexedDB, un par table, avec index secondaires (§3.2) | **un seul enregistrement** `snapshot/current` contenant le document complet | L'index en mémoire est le moteur de requête (§4) ; IndexedDB n'est qu'un journal durable. Un `put` unique donne l'atomicité sans orchestration multi-stores. Coût : réécriture complète à chaque écriture (≈ 3 Mo au jeu de démo, quelques ms). Les index secondaires restent inutiles tant que l'hydratation est complète. À revoir si le volume dépasse ~50 Mo. |
+| `D-012` | `leptos_router` en mode history avec repli SPA (§15.1) | **routage par fragment** `#/view/elements/01J…`, sans dépendance | Aucune réécriture d'URL côté serveur, donc l'application se sert depuis n'importe quel serveur statique. Les liens `arch://` deviennent de simples ancres, ce qui simplifie aussi le rendu Markdown. |
+| `D-013` | Panneau IA simulé livré en F5 (§5, L-01→L-07) | **non livré** | Une clé d'API dans le navigateur serait publique. Le moteur (ChangeSet, validation déterministe, refus sans confirmation) est implémenté **et testé** ; seul le panneau conversationnel manque, en attendant un proxy serveur au lot 2. Aucune simulation trompeuse n'est affichée. |
 
 Deux écarts mineurs supplémentaires :
 

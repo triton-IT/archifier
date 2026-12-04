@@ -5,7 +5,7 @@
 | Date | 19 novembre 2026 |
 | Périmètre | W0/W1/W2 : ontologie native, projection, carte L0–L4, pages d'objet, création inline |
 | Statut | **GO technique** — la carte est le point d'entrée, le parcours vertical fonctionne |
-| Sources | ADR-023/024/025, C-10, `docs/ui-spec.md` v2.2 |
+| Sources | D-023/024/025, C-10, `docs/ui-spec.md` v2.2 |
 
 ## Ce qui est livré
 
@@ -44,7 +44,7 @@ PRD-032, PRD-033.
 
 ### Interface
 
-- `#/` : portefeuille de produits filtrable (`ProductQuery::home()`, ADR-025) ;
+- `#/` : portefeuille de produits filtrable (`ProductQuery::home()`, D-025) ;
 - `#/map` : carte de l'entreprise en lecture Produits (`MapQuery::map_default()`),
   lentilles, niveaux, date, recherche, liste accessible ;
 - `#/map?scope=…&level=…&lens=…&date=…&focus=…` : lien profond reproductible ;
@@ -62,7 +62,7 @@ PRD-032, PRD-033.
 
 | Preuve | Commande / fichier | Résultat |
 |---|---|---|
-| Tests unitaires carte et catalogue | `cargo test -p archifier-core map::` | 15 tests carte verts à la livraison, dont les invariants nommés C-10 ; tests `catalog_*` ajoutés par ADR-025 |
+| Tests unitaires carte et catalogue | `cargo test -p archifier-core map::` | 15 tests carte verts à la livraison, dont les invariants nommés C-10 ; tests `catalog_*` ajoutés par D-025 |
 | Tests d'acceptation dépôt | `cargo test -p archifier-repo --test map_acceptance` | 10 tests verts |
 | Tests UI / routes | `cargo test -p archifier-ui` | 34 tests verts |
 | Suite workspace | `cargo test --workspace` | à exécuter en porte G2 |
@@ -80,17 +80,18 @@ PRD-032, PRD-033.
 
 | Test | Emplacement | Résultat |
 |---|---|---|
-| `home_opens_product_catalog` | router | ajouté ADR-025 |
+| `home_opens_product_catalog` | router | ajouté D-025 |
 | `map_opens_enterprise_map` | router | vert |
 | `map_opens_on_products` | core | vert |
 | `map_default_lens_is_product` | core | vert |
 | `map_products_are_the_only_nodes_at_l0` | core | vert |
-| `catalog_filters_by_team` / `catalog_filters_by_value_stream` | core | ajouté ADR-025 |
-| `catalog_filters_by_capability` / `catalog_filters_by_application` | core | ajouté ADR-025 |
-| `catalog_filter_or_within_facet` / `catalog_filter_and_across_facets` | core | ajouté ADR-025 |
-| `home_deep_link_restores_product_filters` | router | ajouté ADR-025 |
+| `catalog_filters_by_team` / `catalog_filters_by_value_stream` | core | ajouté D-025 |
+| `catalog_filters_by_capability` / `catalog_filters_by_application` | core | ajouté D-025 |
+| `catalog_filter_or_within_facet` / `catalog_filter_and_across_facets` | core | ajouté D-025 |
+| `home_deep_link_restores_product_filters` | router | ajouté D-025 |
 | `map_zooms_enterprise_to_infrastructure` | core + repo | vert |
 | `map_keeps_geometry_across_lenses` | core + repo | vert |
+| `anchor_conflicts_are_offset_visually` | core | ajouté `MAP-024` |
 | `map_aggregate_edge_expands_to_interfaces` | core + repo | vert |
 | `map_does_not_show_components_at_enterprise_level` | core | vert |
 | `map_deep_link_restores_context` | core + repo + router | vert |
@@ -106,12 +107,11 @@ PRD-032, PRD-033.
 
 | Écart | Pourquoi | Suite |
 |---|---|---|
-| Pas de glisser-déposer d'ancre | La commande et le stockage existent ; l'interaction demande une revue UX et une gestion clavier | W3 |
-| Filtres produit/cycle de vie non exposés | La requête les porte déjà ; l'UI garde la date et les lentilles pour ne pas surcharger la première tranche | W3 |
-| Lentille primaire seulement | La projection accepte N lentilles ; l'encodage superposé complet est un raffinement | W3 |
+| Lasso / Grouper un quartier | **Livré** : lasso, nom, persistance du groupe et boîte englobante ; le redimensionnement et la suppression depuis la carte restent à faire | W3 |
+| Lentille primaire seulement | **Livrée** : sélection multi-lentilles, couleur principale, marques de nœud, styles d'arête et légendes secondaires ; le filtre piloté par une lentille secondaire reste à faire | W3 |
 | Capability map visuelle | La page capacité et la lentille existent ; la heatmap complète est un travail de rendu | W3 |
-| Analyse d'impact chemin/dates | Les consommations versionnées sont prêtes ; l'algorithme de chemins est hors première tranche | W3 |
-| Seuil MAP-011 (>500 nœuds) | Non instrumenté dans cette tranche ; la projection reste déterministe mais n'agrège pas encore au-delà du seuil | W3 |
+| Analyse d'impact chemin/dates | **Livrée** : impacts directs et aval depuis l'inspecteur de carte, avec version, produit et équipe ; la vue de chemin dédiée reste à faire | W3 |
+| Seuil MAP-011 (>500 nœuds) | **Livré** : la projection émet `MAP-003` au-delà du seuil du niveau et l'UI demande un filtre ou une date plus précise ; l'agrégation visuelle automatique reste à faire | W3 |
 | E2E Playwright | Non exécuté dans cet environnement ; le parcours a été rejoué dans le navigateur intégré | W4 |
 
 ## Risques

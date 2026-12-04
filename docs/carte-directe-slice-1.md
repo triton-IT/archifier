@@ -8,7 +8,7 @@
 | **Non commité** | Oui, les changements sont dans le répertoire de travail |
 
 > **Périmètre.** Cette tranche couvre le canevas, les ancres, la sélection et la barre
-> unique. L'accueil (`/`) et l'onboarding restent régis par ADR-024/025 et
+> unique. L'accueil (`/`) et l'onboarding restent régis par D-024/025 et
 > `docs/ui-spec.md` §13.1/§13.13 (portefeuille de produits ; carte sur `/map` ;
 > produit → équipe → value stream).
 

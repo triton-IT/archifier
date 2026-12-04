@@ -1,0 +1,511 @@
+//! Fiche d'un domaine métier — portail de lecture du domaine.
+//!
+//! Le domaine classe les produits ; il ne les possède pas. Cette page
+//! rassemble les capacités, value streams, équipes, applications, interfaces,
+//! informations, technologies, initiatives et décisions qui traversent les
+//! produits classés dans le domaine.
+
+use crate::map::create::{BusinessDomainCreate, CreateMenu, CreateSection, ProductCreate};
+use crate::router::Route;
+use crate::state::{fmt_iso_date, repo, App};
+use archifier_core::map::*;
+use archifier_core::ObjectId;
+use leptos::prelude::*;
+use std::collections::BTreeSet;
+
+#[component]
+pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
+    let data = repo().map_data();
+    let Some(domain) = data.domain(id).cloned() else {
+        return view! { <crate::map::BusinessDomainPage app=app id=id /> }.into_any();
+    };
+
+    // La fiche domaine devient le domaine courant du contexte global. La
+    // business unit, elle, reste un filtre transversal.
+    Effect::new(move |_| {
+        app.context_domain.set(Some(id));
+    });
+
+    let products: Vec<&Product> = data
+        .products
+        .iter()
+        .filter(|product| product.business_domain_ids.contains(&id))
+        .filter(|product| {
+            app.context_bu
+                .get()
+                .map_or(true, |bu| product.business_unit_id == Some(bu))
+        })
+        .collect();
+    let product_ids: BTreeSet<ObjectId> = products.iter().map(|product| product.id).collect();
+
+    let mut capability_ids = BTreeSet::new();
+    let mut value_stream_ids = BTreeSet::new();
+    let mut team_ids = BTreeSet::new();
+    let mut business_unit_ids = BTreeSet::new();
+    let mut application_ids = BTreeSet::new();
+    for product in &products {
+        capability_ids.extend(product.capability_ids.iter().copied());
+        value_stream_ids.extend(product.primary_value_stream_id);
+        team_ids.extend(product.accountable_team_id);
+        team_ids.extend(product.contributing_team_ids.iter().copied());
+        business_unit_ids.extend(product.business_unit_id);
+        application_ids.extend(product.application_ids.iter().copied());
+    }
+
+    let mut process_ids = BTreeSet::new();
+    for stream_id in &value_stream_ids {
+        for stage in data
+            .stages
+            .iter()
+            .filter(|stage| stage.value_stream_id == *stream_id)
+        {
+            process_ids.extend(stage.process_ids.iter().copied());
+        }
+    }
+
+    let mut node_ids = BTreeSet::new();
+    let mut data_object_ids = BTreeSet::new();
+    for application_id in &application_ids {
+        if let Some(application) = data.application(*application_id) {
+            node_ids.extend(application.node_ids.iter().copied());
+            data_object_ids.extend(application.data_object_ids.iter().copied());
+        }
+    }
+
+    let mut interface_ids = BTreeSet::new();
+    for interface in &data.interfaces {
+        if interface
+            .provider_product_id
+            .is_some_and(|product| product_ids.contains(&product))
+            || application_ids.contains(&interface.provider_object_id)
+        {
+            interface_ids.insert(interface.id);
+        }
+    }
+    for consumption in &data.consumptions {
+        if product_ids.contains(&consumption.consumer_object_id)
+            || application_ids.contains(&consumption.consumer_object_id)
+        {
+            if let Some(version) = data
+                .versions
+                .iter()
+                .find(|version| version.id == consumption.interface_version_id)
+            {
+                interface_ids.insert(version.interface_id);
+            }
+        }
+    }
+
+    let reference = app.context_date.get();
+    interface_ids.retain(|id| interface_active_on(&data, *id, &reference));
+
+    let initiatives: Vec<&Initiative> = data
+        .initiatives
+        .iter()
+        .filter(|initiative| {
+            initiative
+                .product_ids
+                .iter()
+                .any(|id| product_ids.contains(id))
+                || initiative
+                    .application_ids
+                    .iter()
+                    .any(|id| application_ids.contains(id))
+                || initiative
+                    .interface_ids
+                    .iter()
+                    .any(|id| interface_ids.contains(id))
+        })
+        .collect();
+
+    let capabilities = link_items(
+        capability_ids
+            .iter()
+            .filter_map(|id| {
+                data.capability(*id).map(|capability| {
+                    (
+                        Route::Capability { id: *id }.to_hash(),
+                        capability.name.clone(),
+                    )
+                })
+            })
+            .collect(),
+    );
+    let value_streams = link_items(
+        value_stream_ids
+            .iter()
+            .filter_map(|id| {
+                data.value_stream(*id).map(|stream| {
+                    (
+                        Route::ValueStream { id: *id }.to_hash(),
+                        stream.name.clone(),
+                    )
+                })
+            })
+            .collect(),
+    );
+    let business_units = link_items(
+        business_unit_ids
+            .iter()
+            .filter_map(|id| {
+                data.business_unit(*id).map(|unit| {
+                    (
+                        Route::BusinessUnits { focus: Some(*id) }.to_hash(),
+                        unit.name.clone(),
+                    )
+                })
+            })
+            .collect(),
+    );
+    let teams = link_items(
+        team_ids
+            .iter()
+            .filter_map(|id| {
+                data.team(*id)
+                    .map(|team| (Route::Team { id: *id }.to_hash(), team.name.clone()))
+            })
+            .collect(),
+    );
+    let applications = link_items(
+        application_ids
+            .iter()
+            .filter_map(|id| {
+                data.application(*id).map(|application| {
+                    (
+                        Route::Application { id: *id }.to_hash(),
+                        application.name.clone(),
+                    )
+                })
+            })
+            .collect(),
+    );
+    let interfaces = link_items(
+        interface_ids
+            .iter()
+            .filter_map(|id| {
+                data.interface(*id).map(|interface| {
+                    (
+                        Route::MapInterface { id: *id }.to_hash(),
+                        interface.name.clone(),
+                    )
+                })
+            })
+            .collect(),
+    );
+    let nodes = link_items(
+        node_ids
+            .iter()
+            .filter_map(|id| {
+                data.node(*id).map(|node| {
+                    (
+                        Route::Infrastructure { id: *id }.to_hash(),
+                        node.name.clone(),
+                    )
+                })
+            })
+            .collect(),
+    );
+    let process_items = reference_items(&process_ids);
+    let process_count = process_items.len();
+    let processes = link_items(process_items);
+    let information_items = reference_items(&data_object_ids);
+    let information_count = information_items.len();
+    let information = link_items(information_items);
+
+    let capability_count = capability_ids.len();
+    let application_count = application_ids.len();
+    let bu_count = business_unit_ids.len();
+    let interface_count = interface_ids.len();
+
+    let organisation_body = view! {
+        <div class="domain-hub-group">
+            <span class="domain-hub-group-label">"Business units"</span>
+            {business_units}
+        </div>
+        <div class="domain-hub-group">
+            <span class="domain-hub-group-label">"Équipes"</span>
+            {teams}
+        </div>
+    }
+    .into_any();
+
+    let initiative_count = initiatives.len();
+    let roadmap_body = if initiatives.is_empty() {
+        view! {
+            <p class="empty domain-hub-empty">"Aucune initiative de transformation rattachée."</p>
+        }
+        .into_any()
+    } else {
+        view! {
+            <ul class="domain-hub-initiative-list">
+                {initiatives.into_iter().map(|initiative| view! {
+                    <li>
+                        <strong>{initiative.name.clone()}</strong>
+                        <span>
+                            {initiative.kind.label()}
+                            {" · "}
+                            {initiative.start.clone()}
+                            {initiative.end.clone().map(|end| format!(" → {end}")).unwrap_or_default()}
+                        </span>
+                    </li>
+                }).collect_view()}
+            </ul>
+        }
+        .into_any()
+    };
+
+    let decisions_body = view! {
+        <p class="empty domain-hub-empty">
+            "Aucune décision d'architecture rattachée à ce domaine dans le référentiel."
+        </p>
+    }
+    .into_any();
+
+    let product_rows = if products.is_empty() {
+        view! {
+            <p class="empty domain-hub-empty">"Aucun produit classé dans ce domaine."</p>
+        }
+        .into_any()
+    } else {
+        view! {
+            <div class="domain-hub-product-list">
+                {products.iter().map(|product| {
+                    let team = product
+                        .accountable_team_id
+                        .and_then(|team_id| data.team(team_id))
+                        .map(|team| team.name.clone())
+                        .unwrap_or_else(|| "Sans équipe".into());
+                    view! {
+                        <a class="domain-hub-product" href=Route::Product { id: product.id }.to_hash()>
+                            <span>
+                                <strong>{product.name.clone()}</strong>
+                                <small>{format!("{} · {} · {}", team, product.lifecycle.label(), product.criticality.label())}</small>
+                            </span>
+                            <span class="domain-hub-product-meta">
+                                {plural(product.capability_ids.len(), "capacité", "capacités")}
+                                {" · "}
+                                {plural(product.application_ids.len(), "application", "applications")}
+                            </span>
+                        </a>
+                    }
+                }).collect_view()}
+            </div>
+        }
+        .into_any()
+    };
+
+    view! {
+        <main class="page domain-hub-page">
+            <header class="domain-hub-head">
+                <nav class="map-breadcrumb" aria-label="Fil d'Ariane">
+                    <a href="#/">"Enterprise"</a><span>"›"</span>
+                    <a href="#/library/domains">"Domaines"</a><span>"›"</span>
+                    <span aria-current="page">{domain.name.clone()}</span>
+                </nav>
+                <div class="entity-title domain-hub-title">
+                    <div>
+                        <p class="domain-hub-eyebrow">"Architecture Domain"</p>
+                        <h1>{domain.name.clone()}</h1>
+                        <p class="domain-hub-description">
+                            {if domain.description.trim().is_empty() {
+                                "Description du domaine à documenter.".into()
+                            } else {
+                                domain.description.clone()
+                            }}
+                        </p>
+                        <div class="domain-hub-stats">
+                            <span class="domain-hub-stat"><strong>{products.len()}</strong> {word(products.len(), "produit", "produits")}</span>
+                            <span class="domain-hub-stat"><strong>{capability_count}</strong> {word(capability_count, "capacité", "capacités")}</span>
+                            <span class="domain-hub-stat"><strong>{application_count}</strong> {word(application_count, "application", "applications")}</span>
+                            <span class="domain-hub-stat"><strong>{bu_count}</strong> {word(bu_count, "BU", "BU")}</span>
+                            <span class="domain-hub-stat"><strong>{interface_count}</strong> {word(interface_count, "interface", "interfaces")}</span>
+                        </div>
+                        <p class="domain-hub-note muted">
+                            "Un domaine classe les produits ; il ne les possède pas. La responsabilité reste portée par les équipes."
+                        </p>
+                        {app.context_bu.get().and_then(|bu| data.business_unit(bu)).map(|unit| view! {
+                            <span class="domain-hub-context">
+                                {format!("Contexte : {} · {}", unit.name, fmt_iso_date(&reference))}
+                            </span>
+                        })}
+                    </div>
+                    <div class="actions">
+                        <a class="btn" href="#/map">"Carte de l'entreprise"</a>
+                        <a class="btn" href="#/products">"Portefeuille produits"</a>
+                    </div>
+                </div>
+            </header>
+
+            <section class="domain-hub-grid" aria-label="Lecture du domaine">
+                {hub_card(
+                    "Capabilités",
+                    plural(capability_count, "capacité", "capacités"),
+                    capabilities,
+                    Some(("Explorer les capacités", "#/library/capabilities")),
+                )}
+                {hub_card(
+                    "Value streams",
+                    plural(value_stream_ids.len(), "value stream", "value streams"),
+                    value_streams,
+                    Some(("Explorer les value streams", "#/library/value-streams")),
+                )}
+                {hub_card(
+                    "Organisation",
+                    format!("{} BU · {}", bu_count, plural(team_ids.len(), "équipe", "équipes")),
+                    organisation_body,
+                    Some(("Gérer les business units", "#/business-units")),
+                )}
+                {hub_card(
+                    "Applications",
+                    plural(application_count, "application", "applications"),
+                    applications,
+                    Some(("Voir la carte applicative", "#/map")),
+                )}
+                {hub_card(
+                    "Interfaces",
+                    plural(interface_count, "interface", "interfaces"),
+                    interfaces,
+                    Some(("Explorer les interfaces", "#/library/interfaces")),
+                )}
+                {hub_card(
+                    "Information",
+                    plural(information_count, "objet de données", "objets de données"),
+                    information,
+                    Some(("Explorer les objets", "#/library/objects")),
+                )}
+                {hub_card(
+                    "Technology",
+                    plural(node_ids.len(), "nœud", "nœuds"),
+                    nodes,
+                    Some(("Voir l'infrastructure", "#/map")),
+                )}
+                {hub_card(
+                    "Processus",
+                    plural(process_count, "processus", "processus"),
+                    processes,
+                    Some(("Explorer les processus", "#/library/objects")),
+                )}
+                {hub_card(
+                    "Roadmap",
+                    plural(initiative_count, "initiative", "initiatives"),
+                    roadmap_body,
+                    Some(("Voir les vues & stories", "#/library")),
+                )}
+                {hub_card(
+                    "Décisions d'architecture",
+                    "0 décision".to_string(),
+                    decisions_body,
+                    Some(("Voir les revues", "#/library/reviews")),
+                )}
+            </section>
+
+            <div class="domain-hub-bottom">
+                <section class="card domain-hub-products" aria-labelledby="domain-hub-products-title">
+                    <header class="card-head domain-hub-card-head">
+                        <h2 id="domain-hub-products-title">"Produits classés"</h2>
+                        <span class="domain-hub-count">
+                            {plural(products.len(), "produit", "produits")}
+                        </span>
+                    </header>
+                    <div class="card-body">{product_rows}</div>
+                </section>
+
+                <div class="domain-hub-create">
+                    <CreateMenu>
+                        <CreateSection
+                            title="Produit classé".to_string()
+                            description="Le produit est créé puis classé dans ce domaine. Le domaine ne le possède pas.".to_string()
+                        >
+                            <ProductCreate app=app domain=id />
+                        </CreateSection>
+                        <CreateSection
+                            title="Sous-domaine".to_string()
+                            description="Le domaine est créé comme enfant de celui-ci.".to_string()
+                        >
+                            <BusinessDomainCreate app=app parent=id />
+                        </CreateSection>
+                    </CreateMenu>
+                </div>
+            </div>
+        </main>
+    }
+    .into_any()
+}
+
+fn hub_card(title: &str, meta: String, body: AnyView, footer: Option<(&str, &str)>) -> AnyView {
+    view! {
+        <section class="card domain-hub-card">
+            <header class="card-head domain-hub-card-head">
+                <h2>{title.to_string()}</h2>
+                <span class="domain-hub-count">{meta}</span>
+            </header>
+            <div class="card-body">
+                {body}
+                {footer.map(|(label, href)| view! {
+                    <a class="domain-hub-card-link" href=href.to_string()>{label.to_string()}</a>
+                })}
+            </div>
+        </section>
+    }
+    .into_any()
+}
+
+fn link_items(items: Vec<(String, String)>) -> AnyView {
+    if items.is_empty() {
+        return view! {
+            <p class="empty domain-hub-empty">"Aucun élément rattaché dans ce périmètre."</p>
+        }
+        .into_any();
+    }
+    let mut items = items;
+    items.sort_by(|a, b| a.1.cmp(&b.1));
+    view! {
+        <ul class="detail-list">
+            {items.into_iter().map(|(href, label)| view! {
+                <li><a href=href>{label}</a></li>
+            }).collect_view()}
+        </ul>
+    }
+    .into_any()
+}
+
+fn reference_items(ids: &BTreeSet<ObjectId>) -> Vec<(String, String)> {
+    ids.iter()
+        .filter_map(|id| {
+            repo()
+                .object_ref(*id)
+                .map(|object| (object.href, object.name))
+        })
+        .collect()
+}
+
+fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", word(count, one, many))
+}
+
+fn word<'a>(count: usize, one: &'a str, many: &'a str) -> &'a str {
+    if count > 1 {
+        many
+    } else {
+        one
+    }
+}
+
+fn interface_active_on(data: &MapDataset, interface_id: ObjectId, date: &str) -> bool {
+    let versions: Vec<&MapInterfaceVersion> = data
+        .versions
+        .iter()
+        .filter(|version| version.interface_id == interface_id)
+        .collect();
+    versions.is_empty()
+        || versions.iter().any(|version| {
+            version
+                .available_from
+                .as_deref()
+                .map_or(true, |from| from <= date)
+                && version
+                    .available_until
+                    .as_deref()
+                    .map_or(true, |until| until >= date)
+        })
+}

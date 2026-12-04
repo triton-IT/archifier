@@ -1,4 +1,4 @@
-﻿# Backlog fonctionnel MVP1 — Archifier v0.1
+# Backlog fonctionnel MVP1 — Archifier v0.1
 
 | | |
 |---|---|
@@ -21,7 +21,7 @@ Synthèse honnête de ce qui est effectivement livré et testé, par lot. La col
 | F2 fiches | G-01→G-04, J-02, O-01, O-03 | B-02 (archivage de domaine incomplet), O-02 (snapshots stockés, diff non rendu) | — |
 | F3 visualiser | B-01→B-04, D-03, E-01→E-07, J-01, J-03, J-05 | E-08 (comparaison non rendue), E-09 (filtres d'interface incomplets), J-04 (pas de sélecteur de date T) | D-04 (graphe dédié) |
 | F4 revues/stories | H-03, I-01, I-03, I-04 | H-01/H-05 (lecteur seulement, pas d'éditeur), H-02 (cadrage partiel), H-04, I-02 (7 vues sur 9, entrantes/sortantes manquantes), I-05 | — |
-| F5 recherche/IA | K-03, K-04 | K-01 (index incomplet : descriptions/contrats), K-02 (filtres domaine/notation/catégorie absents) | L-01→L-07 (ADR-013) |
+| F5 recherche/IA | K-03, K-04 | K-01 (index incomplet : descriptions/contrats), K-02 (filtres domaine/notation/catégorie absents) | L-01→L-07 (D-013) |
 | F6 export | P-01 | G-05 (comptage des liens cassés, page de diagnostic absente) | M-01→M-04, N-01→N-03 |
 | F7 robustesse | — | P-02 | P-03, P-04 |
 

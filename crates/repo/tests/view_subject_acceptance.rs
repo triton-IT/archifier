@@ -1,4 +1,4 @@
-//! ADR-026 — la vue a un sujet facultatif, jamais un périmètre obligatoire.
+//! D-026 — la vue a un sujet facultatif, jamais un périmètre obligatoire.
 
 use archifier_core::{DiagramNotation, ObjectId};
 use archifier_repo::map::{NewProduct, NewTeam};

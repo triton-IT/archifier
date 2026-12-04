@@ -73,6 +73,11 @@ pub struct App {
     pub version: RwSignal<u64>,
     pub route: RwSignal<Route>,
     pub toast: RwSignal<Option<Toast>>,
+    /// Contexte d'architecture partagé par le portail et les fiches domaine.
+    pub context_bu: RwSignal<Option<ObjectId>>,
+    pub context_domain: RwSignal<Option<ObjectId>>,
+    /// Date de référence ISO (AAAA-MM-JJ) pour la lecture temporelle.
+    pub context_date: RwSignal<String>,
     /// Palette de création / recherche de la carte (Ctrl/⌘ K).
     pub map_palette: RwSignal<bool>,
     /// Avis d'écriture reçu d'un autre onglet (dialogue global).
@@ -95,6 +100,9 @@ impl App {
             version: RwSignal::new(0),
             route: RwSignal::new(parse_hash(&current_hash())),
             toast: RwSignal::new(None),
+            context_bu: RwSignal::new(read_context_object(CONTEXT_BU_KEY)),
+            context_domain: RwSignal::new(read_context_object(CONTEXT_DOMAIN_KEY)),
+            context_date: RwSignal::new(read_context_date()),
             map_palette: RwSignal::new(false),
             external_write: RwSignal::new(None),
             external_diff: RwSignal::new(None),
@@ -147,6 +155,13 @@ impl App {
 
     pub fn touch(&self) {
         self.version.update(|v| *v += 1);
+    }
+
+    /// Persiste le contexte d'architecture dans le stockage local.
+    pub fn save_context(&self) {
+        write_context_object(CONTEXT_BU_KEY, self.context_bu.get_untracked());
+        write_context_object(CONTEXT_DOMAIN_KEY, self.context_domain.get_untracked());
+        write_context_date(&self.context_date.get_untracked());
     }
 
     pub fn notify(&self, message: impl Into<String>) {
@@ -384,6 +399,9 @@ fn one() -> u32 {
 }
 
 const LAST_VIEW_KEY: &str = "archifier:last_view";
+const CONTEXT_BU_KEY: &str = "archifier:context_bu";
+const CONTEXT_DOMAIN_KEY: &str = "archifier:context_domain";
+const CONTEXT_DATE_KEY: &str = "archifier:context_date";
 
 pub fn save_last_view(last: &LastView) {
     if let Some(window) = web_sys::window() {
@@ -411,5 +429,62 @@ pub fn clear_last_view() {
         if let Ok(Some(storage)) = window.local_storage() {
             let _ = storage.remove_item(LAST_VIEW_KEY);
         }
+    }
+}
+
+fn read_context_object(key: &str) -> Option<ObjectId> {
+    let window = web_sys::window()?;
+    let storage = window.local_storage().ok()??;
+    storage.get_item(key).ok()??.parse::<ObjectId>().ok()
+}
+
+fn write_context_object(key: &str, value: Option<ObjectId>) {
+    if let Some(window) = web_sys::window() {
+        if let Ok(Some(storage)) = window.local_storage() {
+            match value {
+                Some(id) => {
+                    let _ = storage.set_item(key, &id.to_string());
+                }
+                None => {
+                    let _ = storage.remove_item(key);
+                }
+            }
+        }
+    }
+}
+
+fn today_iso() -> String {
+    let now = now();
+    format!(
+        "{:04}-{:02}-{:02}",
+        now.year(),
+        u8::from(now.month()),
+        now.day()
+    )
+}
+
+fn read_context_date() -> String {
+    web_sys::window()
+        .and_then(|window| window.local_storage().ok().flatten())
+        .and_then(|storage| storage.get_item(CONTEXT_DATE_KEY).ok().flatten())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(today_iso)
+}
+
+fn write_context_date(value: &str) {
+    if let Some(window) = web_sys::window() {
+        if let Ok(Some(storage)) = window.local_storage() {
+            let _ = storage.set_item(CONTEXT_DATE_KEY, value);
+        }
+    }
+}
+
+/// Affiche une date ISO `AAAA-MM-JJ` au format français `JJ/MM/AAAA`.
+pub fn fmt_iso_date(value: &str) -> String {
+    let parts: Vec<&str> = value.split('-').collect();
+    if parts.len() == 3 {
+        format!("{}/{}/{}", parts[2], parts[1], parts[0])
+    } else {
+        value.to_string()
     }
 }

@@ -5,7 +5,7 @@
 | **Date** | 21 novembre 2026 |
 | **Périmètre** | Semaine 2 de `docs/proposition-carte-directe.md` |
 | **Statut** | Implémenté et vérifié dans le navigateur intégré |
-| **Routes** | Accueil `/` = portefeuille de produits (ADR-025) ; carte = `#/map` |
+| **Routes** | Accueil `/` = portefeuille de produits (D-025) ; carte = `#/map` |
 | **Non commité** | Oui, les changements sont dans le répertoire de travail |
 
 ## Ce qui est livré

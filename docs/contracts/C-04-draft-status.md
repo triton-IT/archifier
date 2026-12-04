@@ -5,7 +5,7 @@
 | **Réf.** | C-04 |
 | **Version** | 1.0 — figé G0, 18/11/2026 |
 | **Propriétaire** | Dev « Inspecteur & formalisation » — `crates/ui/src/design/formalize.rs` |
-| **Sources** | FR-047, NFR-029, DSG-001/003, §14.4.1, §14.4.3 ; VD-07, VD-11 ; ADR-022 §3 |
+| **Sources** | FR-047, NFR-029, DSG-001/003, §14.4.1, §14.4.3 ; VD-07, VD-11 ; D-022 §3 |
 | **Dépend de** | C-01 (`Formalize`, `DraftShape`), C-02 (`drafts[]`), C-08 |
 
 ## 1. Les trois états

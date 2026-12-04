@@ -937,7 +937,7 @@ pub struct SubjectChoice {
 /// Sujets proposés à la création et dans l'en-tête d'une vue.
 ///
 /// Un sujet est ce que la vue **documente** : produit, capacité ou value
-/// stream. Une équipe est un propriétaire, pas un sujet (ADR-026).
+/// stream. Une équipe est un propriétaire, pas un sujet (D-026).
 pub fn subject_options(include: Option<archifier_core::ObjectId>) -> Vec<SubjectChoice> {
     let mut options: Vec<SubjectChoice> = repo()
         .map_inventory()
@@ -995,7 +995,7 @@ pub fn subject_label(subject_id: Option<archifier_core::ObjectId>) -> String {
 /// Crée une vue et son layout depuis un modèle. Seul point d'écriture de
 /// layout en dehors des commandes : c'est une création, pas une mutation.
 ///
-/// `subject_id` est facultatif (ADR-026) : `None` crée une **vue libre**.
+/// `subject_id` est facultatif (D-026) : `None` crée une **vue libre**.
 /// Aucun périmètre n'est demandé ; l'espace interne « Vues libres » est créé
 /// à la demande et reste invisible dans le parcours.
 pub fn create_view(

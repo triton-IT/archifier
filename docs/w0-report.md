@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 18 novembre 2026 |
-| Portée | W0 : audit, documents, ADR, spike T7-00, remise à niveau des portes |
+| Portée | W0 : audit, documents, décision, spike T7-00, remise à niveau des portes |
 | Porte | **G1 franchie** |
 | Agents | Orchestrateur, analyste/architecte, dev moteur, relecteur fonctionnel, relecteur qualité |
 
@@ -26,21 +26,21 @@
 
 - `docs/backlog-mvp2.md` **v0.3** : 41 points, contrats C-01 → C-10 figés, décisions O-01 → O-07, découpage W0 → W7, portes G1 → G7, historique.
 - `technical-specifications-lot2.md` **v0.3** : schéma CRDT par champ, types auxiliaires, `CollabEdit`, `SyncTransport`, présence/wire, stores v2, projection/historique, fusion, OpenAPI/AsyncAPI, cycle de vie, migration, IA, port de dépôt, résultats du spike.
-- `docs/adr/ADR-011-snapshot-unique-indexeddb.md` (rétro-ADR).
-- `docs/adr/ADR-012-routage-par-fragment.md` (rétro-ADR).
-- `docs/adr/ADR-013-pas-ia-generative-navigateur.md` (rétro-ADR).
-- `docs/adr/ADR-015-transport-synchronisation.md` (accepté).
-- `docs/adr/ADR-016-port-depot-type-repository.md` (accepté).
-- `docs/adr/ADR-017-proxy-llm-local.md` (proposé W6).
-- `docs/adr/ADR-018-contrats-externes-openapi-asyncapi.md` (proposé W1/W5).
-- `docs/adr/ADR-019-politique-cycle-de-vie-interfaces.md` (proposé W5).
-- `docs/adr/ADR-020-virtualisation-canvas.md` (proposé W7).
-- `docs/adr/ADR-021-migration-metamodele-archimate-4.md` (proposé W2).
+- `docs/technical-specifications-decisions.md` (rétro-décision).
+- `docs/technical-specifications-decisions.md` (rétro-décision).
+- `docs/technical-specifications-decisions.md` (rétro-décision).
+- `docs/technical-specifications-decisions.md` (accepté).
+- `docs/technical-specifications-decisions.md` (accepté).
+- `docs/technical-specifications-decisions.md` (proposé W6).
+- `docs/technical-specifications-decisions.md` (proposé W1/W5).
+- `docs/technical-specifications-decisions.md` (proposé W5).
+- `docs/technical-specifications-decisions.md` (proposé W7).
+- `docs/technical-specifications-decisions.md` (proposé W2).
 - `docs/metamodel-coverage.md` régénéré en UTF-8.
 - `README.md` : build via `scripts/build.cmd`, 83 tests, frontière UI corrigée.
 - `backlog-mvp1.md` : synthèse corrigée (partiels réels), baseline de tests.
-- `technical-specifications.md` : amendements ADR-016, ADR-021, §21.4 aligné sur C-03, journal ADR complété.
-- `technical-specifications-lot1-front-local.md` : amendement ADR-016 au §2.
+- `technical-specifications.md` : amendements D-016, D-021, §21.4 aligné sur C-03, journal décision complété.
+- `technical-specifications-lot1-front-local.md` : amendement D-016 au §2.
 
 ### Code et outillage
 
@@ -73,7 +73,7 @@ sur Rust 1.94). Aucun repli Automerge.
 
 | Point | Correction |
 |---|---|
-| Port décrit comme trait | ADR-016 + amendements §21.1 / addendum lot 1 ; tests d'architecture |
+| Port décrit comme trait | D-016 + amendements §21.1 / addendum lot 1 ; tests d'architecture |
 | Scénario « relations incompatibles » | lecture gouvernance : seconde écriture refusée, aucune suppression ; `MERGE_VIOLATION` réservé aux vues fusionnées |
 | 9 tests non rattachés | rattachés à T7-02 / T7-03 / T7-04 / T7-06 |
 | Types CRDT manquants | `CollabSeed`, `CollabChange`, `CollabSnapshot`, `MergeOutcome`, `CollabEvent`, `ProjectionOutcome`, `DocKind`, `PresenceField`, `AwarenessState` |
@@ -85,9 +85,9 @@ sur Rust 1.94). Aucun repli Automerge.
 | Projection vs écriture externe | origine `COLLAB_PROJECTION`, pas de dialogue pour la même session |
 | Import non persisté | `load_json` sauvegarde, test dédié |
 | Reset IndexedDB dans une vue | `Repository::reset_storage` + `request_reseed` |
-| Repli dans `state.rs` | exception anti-panic documentée dans ADR-016 |
+| Repli dans `state.rs` | exception anti-panic documentée dans D-016 |
 | Tests d'architecture annoncés absents | 3 tests ajoutés |
-| ADR-011/012/013 fantômes | rétro-ADR créés |
+| D-011/012/013 fantômes | rétro-décision créés |
 | Rapport de couverture mal encodé | régénéré en UTF-8 |
 | `serde_yaml_ng` / `sha2` non déclarés | ajoutés au workspace et à `core` |
 
@@ -105,6 +105,6 @@ sur Rust 1.94). Aucun repli Automerge.
 
 ## 6. État des portes
 
-- **G1 : franchie.** Contrats C-01 → C-10 figés, spike T7-00 vert, ADR matérialisés, dépendances déclarées, tests d'architecture présents.
+- **G1 : franchie.** Contrats C-01 → C-10 figés, spike T7-00 vert, décision matérialisés, dépendances déclarées, tests d'architecture présents.
 - **G2 : non démarrée.** W1 (T1-01 → T1-11) reste à exécuter.
 - Le bundle UI n'inclut pas encore Yrs : la mesure de +900 Kio est portée par les exemples WASM du crate `collab`, pas par `pkg/archifier_ui_bg.wasm` (mesure à refaire en W4).

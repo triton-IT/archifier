@@ -1,4 +1,4 @@
-//! Routage par fragment d'URL (`#/design/01J…`), conformément à ADR-012.
+//! Routage par fragment d'URL (`#/design/01J…`), conformément à D-012.
 //!
 //! Les chemins de la spécification (§15.2) sont des chemins logiques ; la
 //! forme réelle est `#/<chemin>`. Les alias (`/model/diagrams/:id`,
@@ -124,9 +124,11 @@ impl ViewLink {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Route {
-    /// Portefeuille de produits, accueil `/` (ADR-025).
-    Home(ProductQuery),
-    /// Carte de l'entreprise et navigation par zoom (ADR-023/025).
+    /// Portail Enterprise Landscape, accueil `/`.
+    Landscape,
+    /// Portefeuille de produits, `#/products` (D-025).
+    Products(ProductQuery),
+    /// Carte de l'entreprise et navigation par zoom (D-023/025).
     Map(MapQuery),
     Product {
         id: ObjectId,
@@ -236,7 +238,15 @@ pub fn parse_hash(hash: &str) -> Route {
     let link = ViewLink::from_query(&query);
 
     match segments.as_slice() {
-        [] => Route::Home(product_query_from_params(&query)),
+        [] => {
+            if query.is_empty() {
+                Route::Landscape
+            } else {
+                // Compatibilité des liens de filtres produits antérieurs.
+                Route::Products(product_query_from_params(&query))
+            }
+        }
+        ["landscape"] => Route::Landscape,
         ["atelier"] => Route::Atelier,
         ["map"] | ["map", "enterprise"] => Route::Map(MapQuery::from_params(
             query
@@ -250,9 +260,10 @@ pub fn parse_hash(hash: &str) -> Route {
             query.get("lens").map(String::as_str).unwrap_or("PRODUCT"),
             query.get("date").map(String::as_str),
             query.get("focus").map(String::as_str).unwrap_or_default(),
+            query.get("filter").map(String::as_str),
             query.get("mode").map(String::as_str).unwrap_or("read"),
         )),
-        ["products"] => Route::Home(product_query_from_params(&query)),
+        ["products"] => Route::Products(product_query_from_params(&query)),
         ["products", id] => match ObjectId::from_str(id) {
             Ok(id) => Route::Product { id },
             Err(_) => Route::NotFound(hash.to_string()),
@@ -429,6 +440,7 @@ fn product_query_from_params(query: &BTreeMap<String, String>) -> ProductQuery {
         lifecycles: parse_values(query.get("lifecycle"), LifecycleState::parse),
         criticalities: parse_values(query.get("criticality"), Criticality::parse),
         business_unit_ids: parse_ids(query.get("bu")),
+        business_domain_ids: parse_ids(query.get("domain")),
         value_stream_ids: parse_ids(query.get("vs")),
         capability_ids: parse_ids(query.get("capability")),
         application_ids: parse_ids(query.get("application")),
@@ -492,6 +504,9 @@ fn product_query_params(query: &ProductQuery) -> Vec<String> {
     }
     if !query.business_unit_ids.is_empty() {
         parts.push(format!("bu={}", join_ids(&query.business_unit_ids)));
+    }
+    if !query.business_domain_ids.is_empty() {
+        parts.push(format!("domain={}", join_ids(&query.business_domain_ids)));
     }
     if !query.value_stream_ids.is_empty() {
         parts.push(format!("vs={}", join_ids(&query.value_stream_ids)));
@@ -612,12 +627,13 @@ fn encode(value: &str) -> String {
 impl Route {
     pub fn to_hash(&self) -> String {
         match self {
-            Self::Home(query) => {
+            Self::Landscape => "#/".into(),
+            Self::Products(query) => {
                 let parts = product_query_params(query);
                 if parts.is_empty() {
-                    "#/".into()
+                    "#/products".into()
                 } else {
-                    format!("#/?{}", parts.join("&"))
+                    format!("#/products?{}", parts.join("&"))
                 }
             }
             Self::Map(query) => {
@@ -725,7 +741,11 @@ impl Route {
     }
 
     pub fn is_products(&self) -> bool {
-        matches!(self, Self::Home(_) | Self::Product { .. })
+        matches!(self, Self::Products(_) | Self::Product { .. })
+    }
+
+    pub fn is_landscape(&self) -> bool {
+        matches!(self, Self::Landscape | Self::BusinessDomain { .. })
     }
 
     pub fn is_business_units(&self) -> bool {
@@ -744,7 +764,6 @@ impl Route {
                 | Self::ApplicationComponent { .. }
                 | Self::Infrastructure { .. }
                 | Self::MapInterface { .. }
-                | Self::BusinessDomain { .. }
         )
     }
 }
@@ -761,9 +780,14 @@ mod tests {
     }
 
     #[test]
-    fn home_opens_product_catalog() {
-        assert_eq!(parse_hash(""), Route::Home(ProductQuery::home()));
-        assert_eq!(parse_hash("#/"), Route::Home(ProductQuery::home()));
+    fn home_opens_landscape_and_products_catalog() {
+        assert_eq!(parse_hash(""), Route::Landscape);
+        assert_eq!(parse_hash("#/"), Route::Landscape);
+        assert_eq!(parse_hash("#/landscape"), Route::Landscape);
+        assert_eq!(
+            parse_hash("#/products"),
+            Route::Products(ProductQuery::home())
+        );
         assert_eq!(parse_hash("#/atelier"), Route::Atelier);
     }
 
@@ -790,7 +814,7 @@ mod tests {
             "#/?team={ID}&kind=PLATFORM&lifecycle=RUN&criticality=HIGH&sort=CRITICALITY"
         ));
         match route {
-            Route::Home(query) => {
+            Route::Products(query) => {
                 assert_eq!(query.team_ids, vec![oid()]);
                 assert_eq!(query.kinds, vec![ProductKind::Platform]);
                 assert_eq!(query.lifecycles, vec![LifecycleState::Run]);
@@ -804,7 +828,7 @@ mod tests {
     #[test]
     fn map_deep_link_restores_context() {
         let route = parse_hash(&format!(
-            "#/map?scope=PRODUCT:{}&level=PRODUCT&lens=INTERFACE&lens=TIME&date=2026-11-19&focus={}",
+            "#/map?scope=PRODUCT:{}&level=PRODUCT&lens=INTERFACE&lens=TIME&date=2026-11-19&focus={}&filter=kind%3APLATFORM%2Clifecycle%3ARUN%2Ccriticality%3AHIGH",
             ID, ID
         ));
         match route {
@@ -814,6 +838,15 @@ mod tests {
                 assert_eq!(query.lenses, vec![MapLens::Interface, MapLens::Time]);
                 assert_eq!(query.date.as_deref(), Some("2026-11-19"));
                 assert_eq!(query.focus, vec![oid()]);
+                assert_eq!(query.filters.product_kinds, vec![ProductKind::Platform]);
+                assert_eq!(query.filters.lifecycles, vec![LifecycleState::Run]);
+                assert_eq!(query.filters.criticalities, vec![Criticality::High]);
+                let hash = query.to_query_string();
+                assert!(hash.contains("filter="));
+                match parse_hash(&format!("#/map?{hash}")) {
+                    Route::Map(restored) => assert_eq!(restored.filters, query.filters),
+                    other => panic!("route inattendue : {other:?}"),
+                }
             }
             other => panic!("route inattendue : {other:?}"),
         }
@@ -999,13 +1032,14 @@ mod tests {
     #[test]
     fn hash_roundtrip_for_each_route() {
         for route in [
-            Route::Home(ProductQuery::home()),
+            Route::Landscape,
+            Route::Products(ProductQuery::home()),
             {
                 let mut query = ProductQuery::home();
                 query.team_ids = vec![oid()];
                 query.kinds = vec![ProductKind::Platform];
                 query.sort = ProductSort::Criticality;
-                Route::Home(query)
+                Route::Products(query)
             },
             Route::Map(MapQuery::enterprise()),
             Route::Product { id: oid() },

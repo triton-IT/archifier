@@ -4,9 +4,9 @@
 |---|---|
 | **Réf.** | C-10 |
 | **Version** | 1.4 — 24/11/2026 (business unit, catalogue groupé et gestion) |
-| **Statut** | **ACCEPTÉ / IMPLÉMENTÉ (première tranche)** — adossé à ADR-023/024, complété par ADR-025/027 ; ne modifie aucun contrat gelé |
+| **Statut** | **ACCEPTÉ / IMPLÉMENTÉ (première tranche)** — adossé à D-023/024, complété par D-025/027 ; ne modifie aucun contrat gelé |
 | **Propriétaires** | Produit (ontologie), UX (catalogue et carte), Dev Navigation (routes), Dev Core (projection) |
-| **Sources** | ADR-023, ADR-024, ADR-025, ADR-027 ; `functional-specifications.md` § « Cible v0.4 », FR-055..083 ; `docs/ui-spec.md` v2.2 |
+| **Sources** | D-023, D-024, D-025, D-027 ; `functional-specifications.md` § « Cible v0.4 », FR-055..083 ; `docs/ui-spec.md` v2.2 |
 | **Dépend de** | C-01 (`ViewCommand`), C-02 (layout), C-03 (`ViewIntent`, conservé), C-06 (routes), C-08 (codes), C-09 (dépôt) |
 | **Compatible** | Oui : ajouts only. Aucun champ de C-01..C-09 n'est retiré ni renommé. |
 
@@ -169,7 +169,7 @@ Règles :
 > `orgUnitId` est une référence **optionnelle** à une unité d'organisation
 > (`BusinessActor` ArchiMate). Aucun objet natif `OrganizationUnit` ni quartier
 > d'organisation n'est livré dans la première tranche : la société/groupe reste une cible
-> distincte du produit (ADR-024 §5).
+> distincte du produit (D-024 §5).
 
 ### 4.3 `ValueStream` et `ValueStreamStage`
 
@@ -508,7 +508,7 @@ MapEdge
 | `MAP-012` | Une projection est déterministe : même requête + même révision + mêmes ancres ⇒ même carte. |
 | `MAP-013` | Une lentille indisponible à un niveau est refusée avec `MAP-004`, sans changer le niveau. |
 | `MAP-014` | Un périmètre inconnu retombe sur `ENTERPRISE` et signale `MAP-001`, sans perdre le lien. |
-| `MAP-020` | L'accueil (`/`) est le **catalogue produits** (`ProductQuery::home()`, ADR-025). La carte est servie par `/map` avec `MapQuery::map_default()` : `scope=ENTERPRISE`, `level=ENTERPRISE`, lentille primaire `PRODUCT`. À L0, les nœuds sont des produits ; les quartiers sont le contexte de lecture. Un lien profond explicite reste prioritaire. |
+| `MAP-020` | L'accueil (`/`) est le **catalogue produits** (`ProductQuery::home()`, D-025). La carte est servie par `/map` avec `MapQuery::map_default()` : `scope=ENTERPRISE`, `level=ENTERPRISE`, lentille primaire `PRODUCT`. À L0, les nœuds sont des produits ; les quartiers sont le contexte de lecture. Un lien profond explicite reste prioritaire. |
 
 ### 6.4 Contenu obligatoire par niveau
 
@@ -526,7 +526,7 @@ MapEdge
 > **portefeuille** reste une cible : il n'est pas encore construit par
 > `project_enterprise`.
 
-### 6.5 Catalogue produits (`/`, ADR-025)
+### 6.5 Catalogue produits (`/`, D-025)
 
 L'accueil n'est pas une projection de carte : c'est un **catalogue** du même référentiel.
 
@@ -760,7 +760,7 @@ Règles :
 |---|---|
 | `home_opens_product_catalog` | `/` ouvre le catalogue produits, pas la carte ni un inventaire. |
 | `map_opens_enterprise_map` | `/map` ouvre la carte entreprise, pas l'Atelier ni une galerie d'intentions. |
-| `map_default_lens_is_product` | La lentille par défaut de L0/L1 est `PRODUCT` (ADR-024). |
+| `map_default_lens_is_product` | La lentille par défaut de L0/L1 est `PRODUCT` (D-024). |
 | `map_products_are_the_only_nodes_at_l0` | À L0, les nœuds de carte sont des produits ; les quartiers sont le contexte. |
 | `catalog_lists_all_products` | Le catalogue liste tous les produits du référentiel. |
 | `catalog_filters_by_team` / `catalog_filters_by_value_stream` | Les filtres relationnels équipe et value stream fonctionnent. |
@@ -773,7 +773,7 @@ Règles :
 | `business_unit_delete_detaches_products_and_reparents_children` | Une suppression ne perd aucun produit (`BU-001`). |
 | `business_unit_merge_moves_products_and_children` | Une fusion déplace puis supprime la source (`BU-005`, `BU-006`). |
 | `catalog_filters_by_capability` / `catalog_filters_by_application` | Les filtres capacité et application fonctionnent. |
-| `catalog_filter_or_within_facet` / `catalog_filter_and_across_facets` | Combinaison OU/ET des facettes (ADR-025). |
+| `catalog_filter_or_within_facet` / `catalog_filter_and_across_facets` | Combinaison OU/ET des facettes (D-025). |
 | `catalog_gap_without_value_stream` | Le filtre de complétude signale un produit sans value stream. |
 | `catalog_card_counts_relations` | La carte produit compte capacités, applications et interfaces. |
 | `home_deep_link_restores_product_filters` | `#/?team=…&lifecycle=…&sort=…` restaure les filtres. |
@@ -797,10 +797,10 @@ Règles :
 ## 13. Ce que ce contrat ne couvre pas
 
 - L'algorithme de placement et de routage des arêtes.
-- Le rendu SVG/Canvas et la virtualisation (ADR-020).
+- Le rendu SVG/Canvas et la virtualisation (D-020).
 - Le stockage physique (IndexedDB, serveur) et la migration de données.
-- La collaboration temps réel (ADR-014).
+- La collaboration temps réel (D-014).
 - La conformité BPMN/UML complète.
 - Les politiques RBAC/ABAC.
 - La taxonomie produit au-delà de trois niveaux.
-- Le modèle société/groupe et la projection d'unités d'organisation (ADR-024 §5).
+- Le modèle société/groupe et la projection d'unités d'organisation (D-024 §5).

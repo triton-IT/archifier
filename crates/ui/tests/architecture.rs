@@ -298,21 +298,97 @@ fn map_palette_opens_the_business_unit_form() {
 }
 
 #[test]
-fn home_route_is_product_catalog() {
+fn home_route_is_enterprise_landscape_and_products_is_catalog() {
     let router = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/router.rs");
     let text = source(&router);
     assert!(
-        text.contains("Route::Home"),
-        "la route Home doit exister pour le portefeuille de produits"
+        text.contains("Route::Landscape"),
+        "la route Landscape doit exister pour le portail d'accueil (D-028)"
     );
     assert!(
-        text.contains("ProductQuery::home"),
-        "l'accueil doit appliquer la requête du portefeuille de produits"
+        text.contains("Route::Products(ProductQuery::home())"),
+        "le portefeuille de produits doit être servi sur #/products"
     );
     assert!(
         text.contains("Route::Atelier"),
         "la route Atelier doit exister"
     );
+}
+
+#[test]
+fn map_nodes_can_be_moved_with_the_keyboard() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
+    let text = source(&page);
+    for needle in ["\"ArrowLeft\"", "move_anchor_quiet", "Maj + flèches"] {
+        assert!(
+            text.contains(needle),
+            "la carte doit permettre le déplacement clavier persistant : {needle}"
+        );
+    }
+    let commands = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/commands.rs");
+    assert!(
+        source(&commands).contains("pub fn move_anchor_quiet"),
+        "le déplacement clavier doit passer par une commande de carte"
+    );
+}
+
+#[test]
+fn map_supports_lasso_grouping() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
+    let text = source(&page);
+    for needle in ["map-lasso", "map-group-panel", "create_group", "Lasso"] {
+        assert!(
+            text.contains(needle),
+            "la carte doit permettre le lasso et le groupement : {needle}"
+        );
+    }
+    let commands = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/commands.rs");
+    assert!(
+        source(&commands).contains("pub fn create_group"),
+        "le groupement doit passer par une commande de carte"
+    );
+}
+
+#[test]
+fn map_superposes_lenses() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
+    let text = source(&page);
+    for needle in [
+        "map-lens-toggles",
+        "overlay_marks",
+        "overlay_legends",
+        "\"principale\"",
+        "unavailable_reason",
+    ] {
+        assert!(
+            text.contains(needle),
+            "la carte doit superposer les lentilles : {needle}"
+        );
+    }
+}
+
+#[test]
+fn map_surfaces_the_crowded_level_warning() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
+    let text = source(&page);
+    for needle in ["MAP-003", "map-crowded", "Trop de nœuds visibles"] {
+        assert!(
+            text.contains(needle),
+            "la carte doit demander un filtre au-delà du seuil : {needle}"
+        );
+    }
+}
+
+#[test]
+fn map_inspector_exposes_impact_analysis() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
+    let text = source(&page);
+    for needle in ["impact_of(", "\"Analyse d'impact\"", "Impact au"] {
+        assert!(
+            text.contains(needle),
+            "l'inspecteur de carte doit exposer l'analyse d'impact : {needle}"
+        );
+    }
 }
 
 #[test]
