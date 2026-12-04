@@ -333,6 +333,24 @@ fn map_nodes_can_be_moved_with_the_keyboard() {
 }
 
 #[test]
+fn capability_page_exposes_the_heatmap() {
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/pages.rs");
+    let text = source(&pages);
+    for needle in [
+        "capability_heatmap(",
+        "Capability map",
+        "capability-heatmap",
+        "Non couverte",
+        "Partagée",
+    ] {
+        assert!(
+            text.contains(needle),
+            "la page capacité doit exposer la heatmap : {needle}"
+        );
+    }
+}
+
+#[test]
 fn map_aggregates_crowded_levels_with_drilldown() {
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
     let text = source(&page);

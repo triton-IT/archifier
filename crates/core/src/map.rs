@@ -2185,6 +2185,210 @@ fn consumption_active_at(consumption: &InterfaceConsumption, date: &str) -> bool
 }
 
 // ---------------------------------------------------------------------------
+// Capability heatmap (couverture, maturité, écarts)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CapabilityHeatmapEntry {
+    pub id: ObjectId,
+    pub name: String,
+    pub level: u32,
+    pub parent_id: Option<ObjectId>,
+    pub depth: usize,
+    /// Maturité propre, ou moyenne des enfants si la capacité n'en a pas.
+    pub maturity: Option<f32>,
+    pub criticality: Criticality,
+    pub product_count: usize,
+    pub application_count: usize,
+    pub stage_count: usize,
+    /// Nombre de dimensions couvertes : produit, application, étape (0..3).
+    pub coverage: u8,
+    pub gap: bool,
+    pub shared: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CapabilityHeatmap {
+    pub entries: Vec<CapabilityHeatmapEntry>,
+    pub total: usize,
+    pub covered: usize,
+    pub gaps: usize,
+    pub shared: usize,
+}
+
+/// Construit la capability map : hiérarchie, couverture et maturité.
+///
+/// Les produits sont filtrés par business unit et domaine métier ; les
+/// applications sont déduites de ces produits. Les étapes restent globales à ce
+/// stade. Une capacité sans produit est un écart ; une capacité réalisée par
+/// plusieurs produits est signalée comme partagée.
+pub fn capability_heatmap(
+    data: &MapDataset,
+    business_unit: Option<ObjectId>,
+    business_domain: Option<ObjectId>,
+) -> CapabilityHeatmap {
+    let products: Vec<&Product> = data
+        .products
+        .iter()
+        .filter(|product| {
+            business_unit.is_none_or(|id| product.business_unit_id == Some(id))
+                && business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
+        })
+        .collect();
+
+    let mut children: BTreeMap<Option<ObjectId>, Vec<ObjectId>> = BTreeMap::new();
+    for capability in &data.capabilities {
+        children
+            .entry(capability.parent_id)
+            .or_default()
+            .push(capability.id);
+    }
+    for ids in children.values_mut() {
+        ids.sort_by(|left, right| {
+            let left = data
+                .capability(*left)
+                .map(|capability| capability.name.clone())
+                .unwrap_or_default();
+            let right = data
+                .capability(*right)
+                .map(|capability| capability.name.clone())
+                .unwrap_or_default();
+            left.cmp(&right)
+        });
+    }
+
+    let mut entries: BTreeMap<ObjectId, CapabilityHeatmapEntry> = BTreeMap::new();
+    for capability in &data.capabilities {
+        let mut product_count = 0usize;
+        let mut applications: BTreeSet<ObjectId> = BTreeSet::new();
+        for product in &products {
+            if product.capability_ids.contains(&capability.id) {
+                product_count += 1;
+                applications.extend(product.application_ids.iter().copied());
+            }
+        }
+        let stage_count = data
+            .stages
+            .iter()
+            .filter(|stage| stage.capability_ids.contains(&capability.id))
+            .count();
+        let application_count = applications.len();
+        let coverage = u8::from(product_count > 0)
+            + u8::from(application_count > 0)
+            + u8::from(stage_count > 0);
+        let mut visiting = BTreeSet::new();
+        let maturity = effective_maturity(data, &children, capability.id, &mut visiting);
+        entries.insert(
+            capability.id,
+            CapabilityHeatmapEntry {
+                id: capability.id,
+                name: capability.name.clone(),
+                level: capability.level,
+                parent_id: capability.parent_id,
+                depth: capability_depth(data, capability.id),
+                maturity,
+                criticality: capability.criticality,
+                product_count,
+                application_count,
+                stage_count,
+                coverage,
+                gap: product_count == 0,
+                shared: product_count > 1,
+            },
+        );
+    }
+
+    let mut ordered = Vec::with_capacity(entries.len());
+    let mut visited = BTreeSet::new();
+    for root in children.get(&None).cloned().unwrap_or_default() {
+        collect_capability_order(root, &children, &entries, &mut ordered, &mut visited);
+    }
+    for capability in &data.capabilities {
+        collect_capability_order(
+            capability.id,
+            &children,
+            &entries,
+            &mut ordered,
+            &mut visited,
+        );
+    }
+
+    let total = ordered.len();
+    let covered = ordered.iter().filter(|entry| !entry.gap).count();
+    let gaps = ordered.iter().filter(|entry| entry.gap).count();
+    let shared = ordered.iter().filter(|entry| entry.shared).count();
+    CapabilityHeatmap {
+        entries: ordered,
+        total,
+        covered,
+        gaps,
+        shared,
+    }
+}
+
+fn effective_maturity(
+    data: &MapDataset,
+    children: &BTreeMap<Option<ObjectId>, Vec<ObjectId>>,
+    id: ObjectId,
+    visiting: &mut BTreeSet<ObjectId>,
+) -> Option<f32> {
+    if !visiting.insert(id) {
+        return None;
+    }
+    let own = data
+        .capability(id)
+        .and_then(|capability| capability.maturity)
+        .map(f32::from);
+    let result = own.or_else(|| {
+        let values: Vec<f32> = children
+            .get(&Some(id))
+            .into_iter()
+            .flatten()
+            .filter_map(|child| effective_maturity(data, children, *child, visiting))
+            .collect();
+        (!values.is_empty()).then(|| values.iter().sum::<f32>() / values.len() as f32)
+    });
+    visiting.remove(&id);
+    result
+}
+
+fn capability_depth(data: &MapDataset, id: ObjectId) -> usize {
+    let mut depth = 0usize;
+    let mut visited = BTreeSet::new();
+    let mut current = data
+        .capability(id)
+        .and_then(|capability| capability.parent_id);
+    while let Some(parent) = current {
+        if !visited.insert(parent) {
+            break;
+        }
+        depth += 1;
+        current = data
+            .capability(parent)
+            .and_then(|capability| capability.parent_id);
+    }
+    depth.min(8)
+}
+
+fn collect_capability_order(
+    id: ObjectId,
+    children: &BTreeMap<Option<ObjectId>, Vec<ObjectId>>,
+    entries: &BTreeMap<ObjectId, CapabilityHeatmapEntry>,
+    ordered: &mut Vec<CapabilityHeatmapEntry>,
+    visited: &mut BTreeSet<ObjectId>,
+) {
+    if !visited.insert(id) {
+        return;
+    }
+    if let Some(entry) = entries.get(&id) {
+        ordered.push(entry.clone());
+    }
+    for child in children.get(&Some(id)).cloned().unwrap_or_default() {
+        collect_capability_order(child, children, entries, ordered, visited);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Projection
 // ---------------------------------------------------------------------------
 
@@ -5094,6 +5298,98 @@ mod tests {
             .anomalies
             .iter()
             .any(|issue| issue.code == "MAP-003"));
+    }
+
+    #[test]
+    fn capability_heatmap_counts_coverage_and_sharing() {
+        let heatmap = capability_heatmap(&fixture(), None, None);
+        assert_eq!(heatmap.total, 2);
+        assert_eq!(heatmap.covered, 2);
+        assert_eq!(heatmap.gaps, 0);
+        assert_eq!(heatmap.shared, 1);
+
+        let pricing = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(9))
+            .expect("capacité Tarification");
+        assert_eq!(pricing.product_count, 1);
+        assert_eq!(pricing.application_count, 2);
+        assert_eq!(pricing.stage_count, 1);
+        assert_eq!(pricing.coverage, 3);
+        assert_eq!(pricing.maturity, Some(4.0));
+        assert!(!pricing.shared);
+
+        let cash = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(10))
+            .expect("capacité Encaissement");
+        assert_eq!(cash.product_count, 2);
+        assert!(cash.shared);
+    }
+
+    #[test]
+    fn capability_heatmap_marks_gaps_and_averages_children() {
+        let mut data = fixture();
+        let pricing = data
+            .capabilities
+            .iter_mut()
+            .find(|capability| capability.id == id(9))
+            .expect("capacité Tarification");
+        pricing.maturity = None;
+        data.capabilities.push(Capability {
+            id: id(50),
+            name: "Tarification dynamique".into(),
+            parent_id: Some(id(9)),
+            level: 2,
+            maturity: Some(2),
+            criticality: Criticality::Medium,
+            revision: 1,
+        });
+        data.capabilities.push(Capability {
+            id: id(51),
+            name: "Capacité orpheline".into(),
+            parent_id: None,
+            level: 1,
+            maturity: None,
+            criticality: Criticality::Low,
+            revision: 1,
+        });
+        let heatmap = capability_heatmap(&data, None, None);
+        let parent = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(9))
+            .expect("capacité parente");
+        assert_eq!(parent.maturity, Some(2.0));
+        let child = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(50))
+            .expect("capacité enfant");
+        assert_eq!(child.depth, 1);
+        assert!(child.gap);
+        assert_eq!(child.coverage, 0);
+        let orphan = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(51))
+            .expect("capacité orpheline");
+        assert!(orphan.gap);
+        assert_eq!(heatmap.gaps, 2);
+    }
+
+    #[test]
+    fn capability_heatmap_respects_business_unit_context() {
+        let heatmap = capability_heatmap(&fixture(), Some(id(20)), None);
+        let cash = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(10))
+            .expect("capacité Encaissement");
+        assert_eq!(cash.product_count, 1);
+        assert!(!cash.shared);
     }
 
     #[test]

@@ -109,7 +109,7 @@ PRD-032, PRD-033.
 |---|---|---|
 | Lasso / Grouper un quartier | **Livré** : lasso, nom, persistance, renommage, suppression et redimensionnement du cadre avec retour à la taille automatique | — |
 | Lentille primaire seulement | **Livrée** : sélection multi-lentilles, couleur principale, marques de nœud, styles d'arête et légendes secondaires ; filtres rapides Risque/Interface | W3 |
-| Capability map visuelle | La page capacité et la lentille existent ; la heatmap complète est un travail de rendu | W3 |
+| Capability map visuelle | **Livrée** : heatmap hiérarchique par capacité, couverture produit/application/étape, maturité agrégée, écarts et partages, légende accessible | — |
 | Analyse d'impact chemin/dates | **Livrée** : impacts directs et aval depuis l'inspecteur de carte, avec version, produit et équipe ; la vue de chemin dédiée reste à faire | W3 |
 | Seuil MAP-011 (>500 nœuds) | **Livré** : agrégation par quartier, `aggregateCount`, arêtes inter-quartiers agrégées, drill-down et inspecteur dédié | — |
 | E2E Playwright | Non exécuté dans cet environnement ; le parcours a été rejoué dans le navigateur intégré | W4 |

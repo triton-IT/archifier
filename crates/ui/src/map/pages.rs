@@ -42,6 +42,15 @@ fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count <= 1 { one } else { many })
 }
 
+fn capability_coverage_label(coverage: u8) -> &'static str {
+    match coverage {
+        0 => "Non couverte",
+        1 => "Produit seul",
+        2 => "Partielle",
+        _ => "Complète",
+    }
+}
+
 fn map_href(scope: MapScope, level: MapLevel) -> String {
     Route::Map(MapQuery::default().at_scope(scope).level(level)).to_hash()
 }
@@ -1723,10 +1732,56 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
 #[component]
 pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
     let _ = app.version.get();
+    let context_bu = app.context_bu.get();
+    let context_domain = app.context_domain.get();
     let data = repo().map_data();
     let Some(capability) = data.capability(id).cloned() else {
         return object_not_found("Capacité");
     };
+    let heatmap = capability_heatmap(&data, context_bu, context_domain);
+    let heatmap_summary = format!(
+        "{} · {} couvertes · {} écarts · {} partagées",
+        plural(heatmap.total, "capacité", "capacités"),
+        heatmap.covered,
+        heatmap.gaps,
+        heatmap.shared
+    );
+    let heatmap_rows = heatmap
+        .entries
+        .iter()
+        .map(|entry| {
+            let depth = entry.depth.min(6);
+            let coverage_class = format!("coverage-{}", entry.coverage);
+            let maturity = entry
+                .maturity
+                .map(|value| format!("{value:.1}"))
+                .unwrap_or_else(|| "—".into());
+            let current = entry.id == id;
+            let gap = entry.gap;
+            let shared = entry.shared;
+            let link = format!("#/capabilities/{}", entry.id);
+            view! {
+                <li
+                    class=format!("capability-heatmap-row {coverage_class}")
+                    class:current=current
+                    style=format!("--depth:{depth}")
+                >
+                    <a class="capability-heatmap-name" href=link>{entry.name.clone()}</a>
+                    <span class="capability-heatmap-counts">
+                        {format!(
+                            "{} P · {} A · {} E",
+                            entry.product_count, entry.application_count, entry.stage_count
+                        )}
+                    </span>
+                    <span class="capability-heatmap-maturity">{maturity}</span>
+                    <span class=if gap { "badge warning" } else { "badge ghost" }>
+                        {capability_coverage_label(entry.coverage)}
+                    </span>
+                    {shared.then(|| view! { <span class="badge ghost">"Partagée"</span> })}
+                </li>
+            }
+        })
+        .collect_view();
     let products: Vec<&Product> = data
         .products
         .iter()
@@ -1942,6 +1997,21 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
                 </div>
             </header>
             {focus_layout(left_panels, context_card, right_panels)}
+            <section class="capability-heatmap" aria-labelledby="capability-heatmap-title">
+                <header class="capability-heatmap-head">
+                    <div>
+                        <h2 id="capability-heatmap-title">"Capability map"</h2>
+                        <p class="muted">{heatmap_summary}</p>
+                    </div>
+                    <ul class="capability-heatmap-legend" aria-label="Légende de couverture">
+                        <li><span class="swatch coverage-0"></span>"Non couverte"</li>
+                        <li><span class="swatch coverage-1"></span>"Produit seul"</li>
+                        <li><span class="swatch coverage-2"></span>"Partielle"</li>
+                        <li><span class="swatch coverage-3"></span>"Complète"</li>
+                    </ul>
+                </header>
+                <ul class="capability-heatmap-list">{heatmap_rows}</ul>
+            </section>
         </main>
     }
     .into_any()

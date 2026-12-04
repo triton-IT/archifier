@@ -1224,6 +1224,66 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
 
 /* Fiche produit : le contexte système au centre, les propriétés en panneaux. */
 .entity-focus-page { max-width: 1480px; }
+
+.capability-heatmap {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.capability-heatmap-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+.capability-heatmap-head h2 { margin: 0 0 2px; }
+.capability-heatmap-head p { margin: 0; }
+.capability-heatmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.capability-heatmap-legend li { display: flex; align-items: center; gap: 4px; }
+.capability-heatmap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.capability-heatmap-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px 8px 5px calc(8px + var(--depth, 0) * 18px);
+  border-left: 4px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.capability-heatmap-row.current { outline: 2px solid var(--accent); }
+.capability-heatmap-name { color: var(--ink); font-weight: var(--weight-medium); }
+.capability-heatmap-counts,
+.capability-heatmap-maturity { font-size: 11px; color: var(--muted); }
+.capability-heatmap-row.coverage-0 { border-left-color: #b42318; background: #fef3f2; }
+.capability-heatmap-row.coverage-1 { border-left-color: #b7791f; background: #fffaeb; }
+.capability-heatmap-row.coverage-2 { border-left-color: #2f6feb; background: #eff6ff; }
+.capability-heatmap-row.coverage-3 { border-left-color: #217a4b; background: #ecfdf3; }
+.swatch.coverage-0 { background: #b42318; }
+.swatch.coverage-1 { background: #b7791f; }
+.swatch.coverage-2 { background: #2f6feb; }
+.swatch.coverage-3 { background: #217a4b; }
 .entity-focus {
   display: grid;
   grid-template-columns: minmax(250px, 290px) minmax(0, 1fr) minmax(300px, 350px);

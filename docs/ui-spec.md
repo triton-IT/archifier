@@ -517,6 +517,11 @@ carte ni dans l'Atelier.
 - **Bandeau** : nom, niveau, maturité, criticité.
 - **Carte** : hiérarchie, chaleur de couverture, produits réalisateurs, applications de
   support, étapes de value stream habilitées.
+- **Capability map** : section dédiée sous le contexte système. Chaque capacité affiche
+  sa profondeur, sa maturité (propre ou moyenne des enfants), ses compteurs
+  produit/application/étape, sa couverture (non couverte, produit seul, partielle,
+  complète) et les signaux « Écart » / « Partagée ». Une légende de couverture est
+  toujours visible et le codage ne repose pas seulement sur la couleur.
 - **Deux lectures** : la carte des produits réalisateurs et la **capability map**
   hiérarchique (grille) ; les deux partagent le même modèle, sans duplication.
 - **Sections** : Décomposition · Couverture · Produits · Applications · Value streams ·
