@@ -236,6 +236,7 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
             let _ = app.version.get();
             let business_unit = app.context_bu.get();
             let business_domain = app.context_domain.get();
+            let site = app.context_site.get();
             let data = repo().map_data();
             let products: Vec<&archifier_core::map::Product> = data
                 .products
@@ -247,8 +248,9 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
                     business_domain
                         .is_none_or(|id| product.business_domain_ids.contains(&id))
                 })
+                .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
                 .collect();
-            let has_context = business_unit.is_some() || business_domain.is_some();
+            let has_context = business_unit.is_some() || business_domain.is_some() || site.is_some();
 
             let mut rows: Vec<(String, String, String)> = Vec::new();
             match kind {

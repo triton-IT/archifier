@@ -78,6 +78,22 @@ test("une vue porte son état d'architecture", async ({ page }) => {
   await expect(page.getByLabel("État d'architecture")).toHaveValue("TO_BE");
 });
 
+test("une géographie se crée et apparaît dans le contexte", async ({ page }) => {
+  await page.goto(BASE + "/#/sites");
+  await page.getByLabel("Nom de la nouvelle géographie").fill("Europe");
+  await page
+    .getByLabel("Type de la nouvelle géographie")
+    .selectOption("REGION");
+  await page.getByRole("button", { name: "Créer" }).click();
+  await expect(page.getByLabel("Nom de la géographie").first()).toHaveValue(
+    "Europe",
+  );
+
+  await page.goto(BASE + "/#/");
+  await page.locator("summary.context-trigger").click();
+  await expect(page.getByLabel("Géographie")).toContainText("Europe");
+});
+
 test("un produit expose son analyse d'impact", async ({ page }) => {
   await loadDemo(page);
   await page.goto(BASE + "/#/map");

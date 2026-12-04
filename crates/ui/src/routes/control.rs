@@ -25,9 +25,10 @@ fn context_sets(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
     business_domain: Option<ObjectId>,
+    site: Option<ObjectId>,
     reference: &str,
 ) -> Option<ContextSets> {
-    if business_unit.is_none() && business_domain.is_none() {
+    if business_unit.is_none() && business_domain.is_none() && site.is_none() {
         return None;
     }
     let products: Vec<&archifier_core::map::Product> = data
@@ -37,6 +38,7 @@ fn context_sets(
         .filter(|product| {
             business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
         })
+        .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
         .collect();
 
     let mut sets = ContextSets {
@@ -127,6 +129,7 @@ pub fn Control(app: App, tab: ControlTab) -> impl IntoView {
         let _ = app.version.get();
         let _ = app.context_bu.get();
         let _ = app.context_domain.get();
+        let _ = app.context_site.get();
         let _ = app.context_date.get();
         let data = repo().map_data();
         let views = repo().stats().diagrams;
@@ -134,6 +137,7 @@ pub fn Control(app: App, tab: ControlTab) -> impl IntoView {
             &data,
             app.context_bu.get_untracked(),
             app.context_domain.get_untracked(),
+            app.context_site.get_untracked(),
             &app.context_date.get_untracked(),
         );
         let (products, teams, applications, interfaces, suffix) = match scope {
@@ -269,6 +273,7 @@ fn Inventory(app: App) -> impl IntoView {
         &data,
         app.context_bu.get(),
         app.context_domain.get(),
+        app.context_site.get(),
         &app.context_date.get(),
     );
     let map_items: Vec<archifier_core::map::MapSearchHit> = repo()

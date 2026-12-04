@@ -950,6 +950,57 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
   font: inherit;
   font-size: var(--text-sm);
 }
+
+.context-manage {
+  display: inline-block;
+  margin: 2px 0 6px;
+  font-size: var(--text-sm);
+}
+
+.sites-page .card { margin-bottom: var(--space-4); }
+.site-create {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 150px minmax(180px, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+.site-create input,
+.site-create select,
+.site-row input,
+.site-row select,
+.site-assignment-row select {
+  height: 32px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.site-list,
+.site-assignment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.site-row,
+.site-assignment-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.site-row .site-name { flex: 1; }
+.site-assignment-row .site-assignment-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .design-tools { display: flex; gap: 4px; }
 .tool { border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 6px 10px; cursor: pointer; color: var(--ink-soft); font: inherit; font-size: var(--text-xs); }
 .tool:hover { background: var(--surface-2); }

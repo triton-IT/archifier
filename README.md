@@ -251,8 +251,10 @@ géométrie stable (C-10 §6 et §10).
 
 - **Groupe multi-sociétés** : aucune `OrganizationUnit` native n'est encore projetée ;
   une société n'est pas un périmètre de carte à ce jour (D-024 §5).
-- **Géographie** : non modélisée (D-029). L'état d'architecture As-Is / Transition /
-  To-Be est porté par chaque vue authored, jamais par le produit.
+- **Géographie** : entité `Site` rattachée aux business units et filtrée par le contexte.
+  Le rattachement direct des applications et des nœuds de déploiement reste à faire.
+  L'état d'architecture As-Is / Transition / To-Be est porté par chaque vue authored,
+  jamais par le produit.
 - **E2E Playwright** : la suite portail / contexte / carte / impact tourne en CI ; la
   chaîne historique de l'Atelier reste en `fixme` jusqu'à sa réécriture.
 - **Budgets de performance non mesurés** : les fixtures 200/500 formes existent, le

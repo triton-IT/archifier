@@ -11,11 +11,11 @@
 > **Mise à jour (4 décembre 2026 — D-028 / D-029).** `/` ouvre le portail **Enterprise
 > Architecture** avec la section **Enterprise Landscape**. Le portefeuille de produits décrit
 > au §13.1 reste la référence, mais il est servi sur `#/products`. Les fiches domaine sont des
-> portails de domaine. Le contexte d'architecture (BU, domaine métier, date de référence) est
-> partagé et persisté ; il s'applique au portail, au portefeuille, aux listes de la
-> Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches domaine. La date filtre
-> les interfaces. La géographie n'est pas encore modélisée ; l'état d'architecture
-> As-Is / Transition / To-Be est porté par chaque vue authored.
+> portails de domaine. Le contexte d'architecture (BU, domaine métier, géographie, date de
+> référence) est partagé et persisté ; il s'applique au portail, au portefeuille, aux listes
+> de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches domaine. La date
+> filtre les interfaces. La géographie est une entité `Site` rattachée aux business units ;
+> l'état d'architecture As-Is / Transition / To-Be est porté par chaque vue authored.
 
 ## 0. Portail Enterprise Architecture (accueil `/`)
 
@@ -43,11 +43,10 @@
   roadmap, décisions, produits classés.
 - Les perspectives et le bloc Transformation & gouvernance ouvrent les espaces existants ;
   ils ne créent pas de silos.
-- Le contexte est partagé par la coquille : BU, domaine métier et date de référence sont
-  persistés. La recherche reste locale au portail.
-- Limites : géographie non modélisée ; l'état d'architecture est porté par les vues
-  authored, pas par les produits ; anomalies, couverture et exports du Contrôle restent
-  globaux.
+- Le contexte est partagé par la coquille : BU, domaine métier, géographie et date de
+  référence sont persistés. La recherche reste locale au portail.
+- Limites : les déploiements par application/nœud ne sont pas encore rattachés à une
+  géographie ; anomalies, couverture et exports du Contrôle restent globaux.
 
 Ce document décrit le **portail Enterprise Architecture**, le **portefeuille de produits**, la
 **Carte**, l'**Atelier** et les **fiches d'objet et de domaine**. Il fixe ce que l'architecte
@@ -427,6 +426,16 @@ carte ni dans l'Atelier.
   direct, et la création d'une unité reste accessible en permanence.
 - `?focus=<id>` ouvre l'unité concernée (édition dépliée), utilisé par « Gérer » depuis
   un groupe du catalogue.
+
+### 13.1.2 `#/sites` — Géographies
+
+- **Liste** : nom, type (`Région`, `Pays`, `Ville`, `Site`, `Datacenter`, `Cloud`) et
+  suppression. Renommage et changement de type en place.
+- **Création** : nom, type, description.
+- **Rattachement** : chaque business unit reçoit une géographie unique ou « Aucune ».
+- Les produits héritent de la géographie de leur business unit ; aucune chaîne libre
+  géographique n'est portée par un produit.
+- Le contexte global expose les mêmes géographies et filtre les surfaces de lecture.
 
 ### 13.2 `/map` — Carte de l'entreprise (L0)
 

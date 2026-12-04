@@ -35,6 +35,11 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
                 .get()
                 .is_none_or(|bu| product.business_unit_id == Some(bu))
         })
+        .filter(|product| {
+            app.context_site
+                .get()
+                .is_none_or(|site| data.product_site(product) == Some(site))
+        })
         .collect();
     let product_ids: BTreeSet<ObjectId> = products.iter().map(|product| product.id).collect();
 

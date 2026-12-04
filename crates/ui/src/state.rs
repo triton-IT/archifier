@@ -76,6 +76,8 @@ pub struct App {
     /// Contexte d'architecture partagé par le portail et les fiches domaine.
     pub context_bu: RwSignal<Option<ObjectId>>,
     pub context_domain: RwSignal<Option<ObjectId>>,
+    /// Géographie de référence (site, région, datacenter…).
+    pub context_site: RwSignal<Option<ObjectId>>,
     /// Date de référence ISO (AAAA-MM-JJ) pour la lecture temporelle.
     pub context_date: RwSignal<String>,
     /// Palette de création / recherche de la carte (Ctrl/⌘ K).
@@ -102,6 +104,7 @@ impl App {
             toast: RwSignal::new(None),
             context_bu: RwSignal::new(read_context_object(CONTEXT_BU_KEY)),
             context_domain: RwSignal::new(read_context_object(CONTEXT_DOMAIN_KEY)),
+            context_site: RwSignal::new(read_context_object(CONTEXT_SITE_KEY)),
             context_date: RwSignal::new(read_context_date()),
             map_palette: RwSignal::new(false),
             external_write: RwSignal::new(None),
@@ -161,6 +164,7 @@ impl App {
     pub fn save_context(&self) {
         write_context_object(CONTEXT_BU_KEY, self.context_bu.get_untracked());
         write_context_object(CONTEXT_DOMAIN_KEY, self.context_domain.get_untracked());
+        write_context_object(CONTEXT_SITE_KEY, self.context_site.get_untracked());
         write_context_date(&self.context_date.get_untracked());
     }
 
@@ -401,6 +405,7 @@ fn one() -> u32 {
 const LAST_VIEW_KEY: &str = "archifier:last_view";
 const CONTEXT_BU_KEY: &str = "archifier:context_bu";
 const CONTEXT_DOMAIN_KEY: &str = "archifier:context_domain";
+const CONTEXT_SITE_KEY: &str = "archifier:context_site";
 const CONTEXT_DATE_KEY: &str = "archifier:context_date";
 
 pub fn save_last_view(last: &LastView) {

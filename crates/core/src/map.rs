@@ -484,6 +484,7 @@ pub struct MapFilter {
     pub team_ids: Vec<ObjectId>,
     pub business_unit_ids: Vec<ObjectId>,
     pub business_domain_ids: Vec<ObjectId>,
+    pub site_ids: Vec<ObjectId>,
     pub interface_levels: Vec<InterfaceLevel>,
     pub interface_kinds: Vec<InterfaceKind>,
     pub exposures: Vec<InterfaceExposure>,
@@ -500,6 +501,7 @@ impl Default for MapFilter {
             team_ids: vec![],
             business_unit_ids: vec![],
             business_domain_ids: vec![],
+            site_ids: vec![],
             interface_levels: vec![],
             interface_kinds: vec![],
             exposures: vec![],
@@ -517,6 +519,7 @@ impl MapFilter {
             && self.team_ids.is_empty()
             && self.business_unit_ids.is_empty()
             && self.business_domain_ids.is_empty()
+            && self.site_ids.is_empty()
             && self.interface_levels.is_empty()
             && self.interface_kinds.is_empty()
             && self.exposures.is_empty()
@@ -565,6 +568,11 @@ impl MapFilter {
                 "domain" | "business-domain" | "businessdomain" => {
                     if let Ok(id) = raw.parse::<ObjectId>() {
                         filter.business_domain_ids.push(id);
+                    }
+                }
+                "site" | "geography" | "geo" => {
+                    if let Ok(id) = raw.parse::<ObjectId>() {
+                        filter.site_ids.push(id);
                     }
                 }
                 "level" | "interface-level" | "interfacelevel" => {
@@ -621,6 +629,9 @@ impl MapFilter {
         for id in &self.business_domain_ids {
             clauses.push(format!("domain:{id}"));
         }
+        for id in &self.site_ids {
+            clauses.push(format!("site:{id}"));
+        }
         for level in &self.interface_levels {
             clauses.push(format!("interface-level:{}", level.as_str()));
         }
@@ -643,7 +654,7 @@ impl MapFilter {
         }
     }
 
-    fn accepts_product(&self, product: &Product) -> bool {
+    fn accepts_product(&self, data: &MapDataset, product: &Product) -> bool {
         (self.product_kinds.is_empty() || self.product_kinds.contains(&product.kind))
             && (self.lifecycles.is_empty() || self.lifecycles.contains(&product.lifecycle))
             && (self.criticalities.is_empty() || self.criticalities.contains(&product.criticality))
@@ -660,6 +671,10 @@ impl MapFilter {
                     .business_domain_ids
                     .iter()
                     .any(|id| self.business_domain_ids.contains(id)))
+            && (self.site_ids.is_empty()
+                || data
+                    .product_site(product)
+                    .is_some_and(|id| self.site_ids.contains(&id)))
     }
 
     fn accepts_interface(&self, interface: &MapInterface) -> bool {
@@ -1152,6 +1167,25 @@ pub struct BusinessDomain {
     pub revision: u64,
 }
 
+// Géographie : région, pays, ville, site, datacenter ou cloud.
+string_enum!(SiteKind {
+    Region => "REGION" => "Région",
+    Country => "COUNTRY" => "Pays",
+    City => "CITY" => "Ville",
+    Site => "SITE" => "Site",
+    Datacenter => "DATACENTER" => "Datacenter",
+    Cloud => "CLOUD" => "Cloud",
+} default Site);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Site {
+    pub id: ObjectId,
+    pub name: String,
+    pub kind: SiteKind,
+    pub description: String,
+    pub revision: u64,
+}
+
 /// Business unit : regroupement organisationnel du portefeuille.
 ///
 /// Ce n'est ni une société juridique, ni un domaine métier, ni un value stream :
@@ -1162,6 +1196,14 @@ pub struct BusinessUnit {
     pub name: String,
     pub description: String,
     pub parent_id: Option<ObjectId>,
+    pub revision: u64,
+}
+
+/// Rattachement d'une business unit à une géographie.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BusinessUnitSite {
+    pub business_unit_id: ObjectId,
+    pub site_id: ObjectId,
     pub revision: u64,
 }
 
@@ -1252,6 +1294,10 @@ pub struct MapDataset {
     #[serde(default)]
     pub domains: Vec<BusinessDomain>,
     #[serde(default)]
+    pub sites: Vec<Site>,
+    #[serde(default)]
+    pub business_unit_sites: Vec<BusinessUnitSite>,
+    #[serde(default)]
     pub business_units: Vec<BusinessUnit>,
     #[serde(default)]
     pub portfolios: Vec<Portfolio>,
@@ -1330,6 +1376,23 @@ impl MapDataset {
 
     pub fn business_unit(&self, id: ObjectId) -> Option<&BusinessUnit> {
         self.business_units.iter().find(|unit| unit.id == id)
+    }
+
+    pub fn site(&self, id: ObjectId) -> Option<&Site> {
+        self.sites.iter().find(|site| site.id == id)
+    }
+
+    pub fn business_unit_site(&self, business_unit_id: ObjectId) -> Option<ObjectId> {
+        self.business_unit_sites
+            .iter()
+            .find(|link| link.business_unit_id == business_unit_id)
+            .map(|link| link.site_id)
+    }
+
+    pub fn product_site(&self, product: &Product) -> Option<ObjectId> {
+        product
+            .business_unit_id
+            .and_then(|id| self.business_unit_site(id))
     }
 
     /// Business units parentes, de la plus proche à la racine.
@@ -3535,7 +3598,7 @@ fn visible_products<'a>(data: &'a MapDataset, filter: &MapFilter) -> Vec<&'a Pro
     let mut products: Vec<&Product> = data
         .products
         .iter()
-        .filter(|product| filter.accepts_product(product))
+        .filter(|product| filter.accepts_product(data, product))
         .collect();
     products.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
     products
@@ -4614,6 +4677,8 @@ mod tests {
                 parent_id: None,
                 revision: 1,
             }],
+            sites: vec![],
+            business_unit_sites: vec![],
             business_units: vec![BusinessUnit {
                 id: id(20),
                 name: "R&D".into(),
@@ -5413,6 +5478,38 @@ mod tests {
     }
 
     #[test]
+    fn map_filter_filters_by_site_through_business_unit() {
+        let mut data = fixture();
+        data.sites.push(Site {
+            id: id(60),
+            name: "Europe".into(),
+            kind: SiteKind::Region,
+            description: String::new(),
+            revision: 1,
+        });
+        data.business_unit_sites.push(BusinessUnitSite {
+            business_unit_id: id(20),
+            site_id: id(60),
+            revision: 1,
+        });
+        let filter = MapFilter {
+            site_ids: vec![id(60)],
+            ..Default::default()
+        };
+        let products = visible_products(&data, &filter);
+        assert_eq!(products.len(), 1);
+        assert_eq!(products[0].id, id(6));
+
+        let query = crate::catalog::ProductQuery {
+            site_ids: vec![id(60)],
+            ..Default::default()
+        };
+        let catalog = crate::catalog::product_catalog(&data, &query);
+        assert_eq!(catalog.filtered, 1);
+        assert_eq!(catalog.items[0].id, id(6));
+    }
+
+    #[test]
     fn map_filter_param_round_trips() {
         let filter = MapFilter {
             product_kinds: vec![ProductKind::Platform, ProductKind::Customer],
@@ -5421,6 +5518,7 @@ mod tests {
             team_ids: vec![id(2)],
             business_unit_ids: vec![id(20)],
             business_domain_ids: vec![id(11)],
+            site_ids: vec![id(60)],
             interface_levels: vec![InterfaceLevel::Application],
             interface_kinds: vec![InterfaceKind::Api],
             exposures: vec![InterfaceExposure::Product],

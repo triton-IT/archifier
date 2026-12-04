@@ -205,6 +205,20 @@ pub struct UpdateBusinessUnit {
     pub parent_id: Option<ObjectId>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct NewSite {
+    pub name: String,
+    pub kind: SiteKind,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct UpdateSite {
+    pub name: String,
+    pub kind: SiteKind,
+    pub description: String,
+}
+
 /// Effets d'une suppression de business unit, pour un message exact.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BusinessUnitRemoval {
@@ -590,6 +604,103 @@ impl Repository {
         })
     }
 
+    pub fn map_create_site(&self, input: NewSite) -> RepoResult<ObjectId> {
+        let name = require_name(&input.name)?;
+        let id = self.new_id();
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if data.sites.iter().any(|site| site.name == name) {
+                return Err(RepoError::new(
+                    "SITE-002",
+                    "Une géographie porte déjà ce nom.",
+                ));
+            }
+            data.sites.push(Site {
+                id,
+                name,
+                kind: input.kind,
+                description: input.description,
+                revision: 1,
+            });
+            data.revision += 1;
+            Ok(id)
+        })
+    }
+
+    pub fn map_update_site(&self, id: ObjectId, input: UpdateSite) -> RepoResult<()> {
+        let name = require_name(&input.name)?;
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if data
+                .sites
+                .iter()
+                .any(|site| site.id != id && site.name == name)
+            {
+                return Err(RepoError::new(
+                    "SITE-002",
+                    "Une géographie porte déjà ce nom.",
+                ));
+            }
+            let site = data
+                .sites
+                .iter_mut()
+                .find(|site| site.id == id)
+                .ok_or_else(|| RepoError::new("SITE-404", "Géographie introuvable."))?;
+            if site.name != name || site.kind != input.kind || site.description != input.description
+            {
+                site.name = name;
+                site.kind = input.kind;
+                site.description = input.description;
+                site.revision += 1;
+                data.revision += 1;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn map_delete_site(&self, id: ObjectId) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            let before = data.sites.len();
+            data.sites.retain(|site| site.id != id);
+            if data.sites.len() == before {
+                return Err(RepoError::new("SITE-404", "Géographie introuvable."));
+            }
+            data.business_unit_sites.retain(|link| link.site_id != id);
+            data.revision += 1;
+            Ok(())
+        })
+    }
+
+    pub fn map_assign_business_unit_site(
+        &self,
+        business_unit_id: ObjectId,
+        site_id: Option<ObjectId>,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if data.business_unit(business_unit_id).is_none() {
+                return Err(RepoError::new("BU-404", "Business unit introuvable."));
+            }
+            if let Some(site_id) = site_id {
+                if data.site(site_id).is_none() {
+                    return Err(RepoError::new("SITE-404", "Géographie introuvable."));
+                }
+            }
+            data.business_unit_sites
+                .retain(|link| link.business_unit_id != business_unit_id);
+            if let Some(site_id) = site_id {
+                data.business_unit_sites.push(BusinessUnitSite {
+                    business_unit_id,
+                    site_id,
+                    revision: 1,
+                });
+            }
+            data.revision += 1;
+            Ok(())
+        })
+    }
+
     /// Supprime une business unit.
     ///
     /// Les produits rattachés sont détachés (aucun produit ne disparaît) et les
@@ -604,6 +715,8 @@ impl Repository {
                 .ok_or_else(|| RepoError::new("BU-404", "Business unit introuvable."))?;
             let parent_id = data.business_units[index].parent_id;
             data.business_units.remove(index);
+            data.business_unit_sites
+                .retain(|link| link.business_unit_id != id);
 
             let mut removal = BusinessUnitRemoval::default();
             for product in &mut data.products {

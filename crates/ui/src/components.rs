@@ -23,6 +23,7 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
     Effect::new(move |_| {
         let _ = app.context_bu.get();
         let _ = app.context_domain.get();
+        let _ = app.context_site.get();
         let _ = app.context_date.get();
         app.save_context();
     });
@@ -241,14 +242,25 @@ fn ContextMenu(app: App) -> impl IntoView {
                 .business_unit(id)
                 .map(|unit| unit.name.clone())
                 .unwrap_or_else(|| "Business unit".into())
+        } else if let Some(id) = app.context_site.get() {
+            repo()
+                .map_data()
+                .site(id)
+                .map(|site| site.name.clone())
+                .unwrap_or_else(|| "Géographie".into())
         } else {
             "Contexte".into()
         }
     };
-    let active = move || app.context_bu.get().is_some() || app.context_domain.get().is_some();
+    let active = move || {
+        app.context_bu.get().is_some()
+            || app.context_domain.get().is_some()
+            || app.context_site.get().is_some()
+    };
     let reset = move |_| {
         app.context_bu.set(None);
         app.context_domain.set(None);
+        app.context_site.set(None);
     };
 
     view! {
@@ -310,6 +322,31 @@ fn ContextMenu(app: App) -> impl IntoView {
                     </select>
                 </label>
                 <label class="context-field">
+                    <span>"Géographie"</span>
+                    <select
+                        aria-label="Géographie"
+                        prop:value=move || app.context_site.get().map(|id| id.to_string()).unwrap_or_default()
+                        on:change=move |event| {
+                            app.context_site.set(parse_object_id(&input_value(&event)));
+                        }
+                    >
+                        <option value="">"Toutes les géographies"</option>
+                        {move || {
+                            let _ = app.version.get();
+                            let data = repo().map_data();
+                            data.sites
+                                .iter()
+                                .map(|site| view! {
+                                    <option value=site.id.to_string()>
+                                        {format!("{} · {}", site.name, site.kind.label())}
+                                    </option>
+                                })
+                                .collect_view()
+                        }}
+                    </select>
+                </label>
+                <a class="context-manage" href="#/sites">"Gérer les sites"</a>
+                <label class="context-field">
                     <span>"Date de référence"</span>
                     <input
                         type="date"
@@ -324,11 +361,11 @@ fn ContextMenu(app: App) -> impl IntoView {
                     />
                 </label>
                 <div class="context-facts">
-                    <span><b>"Monde"</b><small>"Géographie"</small></span>
-                    <span><b>"As-Is"</b><small>"État"</small></span>
+                    <span><b>"Géographie"</b><small>{move || app.context_site.get().and_then(|id| repo().map_data().site(id).map(|site| site.name.clone())).unwrap_or_else(|| "Non filtrée".into())}</small></span>
+                    <span><b>"Vues"</b><small>"État d'architecture"</small></span>
                 </div>
                 <p class="context-note">
-                    "Le contexte s'applique au portail, au portefeuille, à la bibliothèque, à la carte, à l'inventaire du Contrôle et aux fiches domaine. La date de référence filtre les interfaces de la carte, des fiches domaine et de l'inventaire ; sur une fiche, son domaine est prioritaire."
+                    "Le contexte s'applique au portail, au portefeuille, à la bibliothèque, à la carte, à l'inventaire du Contrôle et aux fiches domaine. La date de référence filtre les interfaces de la carte, des fiches domaine et de l'inventaire ; sur une fiche, son domaine est prioritaire. La géographie est portée par les business units."
                 </p>
             </div>
         </details>

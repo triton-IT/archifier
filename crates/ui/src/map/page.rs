@@ -62,6 +62,9 @@ pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
     if let Some(business_domain) = app.context_domain.get() {
         query.filters.business_domain_ids = vec![business_domain];
     }
+    if let Some(site) = app.context_site.get() {
+        query.filters.site_ids = vec![site];
+    }
     let reference = app.context_date.get();
     if !reference.trim().is_empty() {
         query.date = Some(reference);

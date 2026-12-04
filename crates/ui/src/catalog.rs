@@ -52,6 +52,20 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
             }
         }
     });
+    let requested_site = query.site_ids.first().copied();
+    if requested_site.is_none() {
+        if let Some(site) = app.context_site.get() {
+            query.site_ids = vec![site];
+        }
+    }
+    let effective_site = query.site_ids.first().copied();
+    Effect::new(move |_| {
+        if let Some(site) = effective_site {
+            if app.context_site.get_untracked() != Some(site) {
+                app.context_site.set(Some(site));
+            }
+        }
+    });
 
     let open = RwSignal::new(false);
     let kind = RwSignal::new(CreateKind::Product);

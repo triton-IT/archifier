@@ -114,6 +114,13 @@ pub fn render(app: App, route: Route) -> AnyView {
             }}
         }
         .into_any(),
+        Route::Sites => view! {
+            {move || {
+                let _ = app.version.get();
+                view! { <crate::sites::SitesPage app=app /> }
+            }}
+        }
+        .into_any(),
         Route::Atelier => view! {
             <atelier::Atelier app=app initial_intent=None initial_subject=None />
         }

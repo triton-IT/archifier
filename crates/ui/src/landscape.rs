@@ -228,12 +228,13 @@ pub fn LandscapePage(app: App) -> impl IntoView {
         let current = mode.get();
         let business_unit = app.context_bu.get();
         let business_domain = app.context_domain.get();
+        let site = app.context_site.get();
         let query = search.get().trim().to_lowercase();
 
         match current {
             LandscapeView::Capabilities => {
                 let landscape = store.with_value(|data| {
-                    build_capability_landscape(data, business_unit, business_domain, &query)
+                    build_capability_landscape(data, business_unit, business_domain, site, &query)
                 });
                 if landscape.bands.is_empty() {
                     let action = if business_unit.is_some()
@@ -263,7 +264,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
             }
             LandscapeView::ValueStreams => {
                 let entries = store.with_value(|data| {
-                    build_value_streams(data, business_unit, business_domain, &query)
+                    build_value_streams(data, business_unit, business_domain, site, &query)
                 });
                 if entries.is_empty() {
                     let action = if business_unit.is_some()
@@ -293,7 +294,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
             }
             LandscapeView::Organisation => {
                 let entries = store.with_value(|data| {
-                    build_organisation(data, business_unit, business_domain, &query)
+                    build_organisation(data, business_unit, business_domain, site, &query)
                 });
                 if entries.is_empty() {
                     let action = view! {
@@ -311,7 +312,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
             }
             LandscapeView::Domains => {
                 let entries = store.with_value(|data| {
-                    build_business_domains(data, business_unit, business_domain, &query)
+                    build_business_domains(data, business_unit, business_domain, site, &query)
                 });
                 if entries.is_empty() {
                     let action = view! {
@@ -671,6 +672,7 @@ fn build_capability_landscape(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
     business_domain: Option<ObjectId>,
+    site: Option<ObjectId>,
     query: &str,
 ) -> CapabilityLandscape {
     let mut domain_caps: Vec<Vec<CapabilityEntry>> =
@@ -684,7 +686,7 @@ fn build_capability_landscape(
     let mut all_bus = BTreeSet::new();
 
     for capability in &data.capabilities {
-        let products = filtered_products(data, capability.id, business_unit, business_domain);
+        let products = filtered_products(data, capability.id, business_unit, business_domain, site);
         if (business_unit.is_some() || business_domain.is_some()) && products.is_empty() {
             continue;
         }
@@ -762,6 +764,7 @@ fn build_value_streams(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
     business_domain: Option<ObjectId>,
+    site: Option<ObjectId>,
     query: &str,
 ) -> Vec<ValueStreamEntry> {
     data.value_streams
@@ -775,6 +778,7 @@ fn build_value_streams(
                     business_unit.is_none_or(|id| product.business_unit_id == Some(id))
                         && business_domain
                             .is_none_or(|id| product.business_domain_ids.contains(&id))
+                        && site.is_none_or(|id| data.product_site(product) == Some(id))
                 })
                 .collect();
             let text_match =
@@ -831,11 +835,13 @@ fn build_organisation(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
     business_domain: Option<ObjectId>,
+    site: Option<ObjectId>,
     query: &str,
 ) -> Vec<OrganisationEntry> {
     data.business_units
         .iter()
         .filter(|unit| business_unit.is_none_or(|id| id == unit.id))
+        .filter(|unit| site.is_none_or(|id| data.business_unit_site(unit.id) == Some(id)))
         .filter_map(|unit| {
             let text_match =
                 text_matches(&unit.name, query) || text_matches(&unit.description, query);
@@ -846,6 +852,7 @@ fn build_organisation(
                 .filter(|product| {
                     business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
                 })
+                .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
                 .filter(|product| {
                     text_match || query.is_empty() || product_matches(data, product, query)
                 })
@@ -888,6 +895,7 @@ fn build_business_domains(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
     business_domain: Option<ObjectId>,
+    site: Option<ObjectId>,
     query: &str,
 ) -> Vec<BusinessDomainEntry> {
     data.domains
@@ -903,6 +911,7 @@ fn build_business_domains(
                 .filter(|product| {
                     business_unit.is_none_or(|id| product.business_unit_id == Some(id))
                 })
+                .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
                 .filter(|product| {
                     text_match || query.is_empty() || product_matches(data, product, query)
                 })
@@ -941,6 +950,7 @@ fn filtered_products(
     capability_id: ObjectId,
     business_unit: Option<ObjectId>,
     business_domain: Option<ObjectId>,
+    site: Option<ObjectId>,
 ) -> Vec<&Product> {
     data.products
         .iter()
@@ -949,6 +959,7 @@ fn filtered_products(
         .filter(|product| {
             business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
         })
+        .filter(|product| site.is_none_or(|id| data.product_site(product) == Some(id)))
         .collect()
 }
 

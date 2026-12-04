@@ -3137,27 +3137,28 @@ interfaces restent, à ce stade, des lectures globales.
 ### Limites assumées
 
 **Mise à jour (4 décembre 2026).** L'**état d'architecture As-Is / Transition /
-To-Be** est désormais porté par chaque **vue authored** (`Diagram.architecture_state`,
+To-Be** est porté par chaque **vue authored** (`Diagram.architecture_state`,
 sélecteur de l'Atelier). Il n'est pas un attribut des produits et n'est pas encore un
 filtre global de contexte.
 
-La **géographie** reste non modélisée. Elle est affichée comme contexte de référence,
-sans filtre.
+La **géographie** est une entité native `Site` (`Région`, `Pays`, `Ville`, `Site`,
+`Datacenter`, `Cloud`) rattachée aux **business units** par `BusinessUnitSite`.
+Les produits héritent de la géographie de leur business unit. Le contexte de
+géographie filtre le portail, le portefeuille, la Carte, la Bibliothèque, le
+Contrôle, les fiches domaine et les inventaires. Les déploiements par application
+ou nœud restent à relier dans une tranche ultérieure.
 
-Une géographie devra être une entité de site ou de localisation reliée aux
-business units, applications ou déploiements ; elle ne doit pas être une chaîne
-libre ajoutée aux produits.
+Une géographie ne doit pas être une chaîne libre ajoutée aux produits.
 
 L'état d'architecture porte sur des vues ; il devra s'étendre aux roadmaps ou aux
 versions d'architecture sans devenir un attribut global des produits.
 
 ### Conséquences
 
-- Les filtres de contexte sont réels pour BU, domaine et date.
+- Les filtres de contexte sont réels pour BU, domaine, géographie et date.
 - L'état d'architecture est visible et persisté au niveau de la vue, pas du produit.
 - Les anomalies, la couverture et les exports du Contrôle restent globaux.
-- La géographie nécessite une extension de métamodèle avant d'être exposée comme
-  filtre.
+- Les déploiements par application ou nœud restent à rattacher à une géographie.
 
 ---
 

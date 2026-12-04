@@ -371,6 +371,56 @@ fn map_groups_are_persisted_and_projected_without_moving_nodes() {
 }
 
 #[test]
+fn geography_filters_products_through_business_units() {
+    let repo = repo();
+    let (team, stream) = seed_minimal(&repo);
+    let business_unit = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "Europe".into(),
+            description: String::new(),
+            parent_id: None,
+        })
+        .unwrap();
+    let site = repo
+        .map_create_site(NewSite {
+            name: "Paris".into(),
+            kind: SiteKind::City,
+            description: String::new(),
+        })
+        .unwrap();
+    repo.map_assign_business_unit_site(business_unit, Some(site))
+        .unwrap();
+    let product = repo
+        .map_create_product(NewProduct {
+            name: "Produit Europe".into(),
+            business_unit_id: Some(business_unit),
+            accountable_team_id: Some(team),
+            primary_value_stream_id: Some(stream),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let mut query = MapQuery::enterprise();
+    query.filters.site_ids = vec![site];
+    let projection = repo.map_projection(&query);
+    assert!(projection
+        .nodes
+        .iter()
+        .any(|node| node.object_id == product));
+
+    let catalog_query = archifier_core::catalog::ProductQuery {
+        site_ids: vec![site],
+        ..Default::default()
+    };
+    let catalog = archifier_core::catalog::product_catalog(&repo.map_data(), &catalog_query);
+    assert_eq!(catalog.filtered, 1);
+    assert_eq!(catalog.items[0].id, product);
+
+    repo.map_delete_site(site).unwrap();
+    assert!(repo.map_data().business_unit_site(business_unit).is_none());
+}
+
+#[test]
 fn map_aggregate_edge_expands_to_interfaces() {
     let repo = repo();
     let (team, stream) = seed_minimal(&repo);

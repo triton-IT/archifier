@@ -333,6 +333,25 @@ fn map_nodes_can_be_moved_with_the_keyboard() {
 }
 
 #[test]
+fn geography_is_a_first_class_entity() {
+    let sites = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sites.rs");
+    let text = source(&sites);
+    for needle in [
+        "map_create_site",
+        "map_assign_business_unit_site",
+        "Rattachement des business units",
+        "Géographies",
+    ] {
+        assert!(
+            text.contains(needle),
+            "la géographie doit être une entité gérée : {needle}"
+        );
+    }
+    let components = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/components.rs");
+    assert!(source(&components).contains("context_site"));
+}
+
+#[test]
 fn authored_view_carries_its_architecture_state() {
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes/design.rs");
     let text = source(&page);

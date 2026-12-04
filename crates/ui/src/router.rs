@@ -166,6 +166,7 @@ pub enum Route {
     BusinessUnits {
         focus: Option<ObjectId>,
     },
+    Sites,
     Atelier,
     ViewNew {
         intent: Option<archifier_core::ViewIntent>,
@@ -320,6 +321,7 @@ pub fn parse_hash(hash: &str) -> Route {
                 .get("focus")
                 .and_then(|value| ObjectId::from_str(value).ok()),
         },
+        ["sites"] => Route::Sites,
         ["design", "new"] => Route::ViewNew {
             intent: query
                 .get("intent")
@@ -441,6 +443,7 @@ fn product_query_from_params(query: &BTreeMap<String, String>) -> ProductQuery {
         criticalities: parse_values(query.get("criticality"), Criticality::parse),
         business_unit_ids: parse_ids(query.get("bu")),
         business_domain_ids: parse_ids(query.get("domain")),
+        site_ids: parse_ids(query.get("site")),
         value_stream_ids: parse_ids(query.get("vs")),
         capability_ids: parse_ids(query.get("capability")),
         application_ids: parse_ids(query.get("application")),
@@ -507,6 +510,9 @@ fn product_query_params(query: &ProductQuery) -> Vec<String> {
     }
     if !query.business_domain_ids.is_empty() {
         parts.push(format!("domain={}", join_ids(&query.business_domain_ids)));
+    }
+    if !query.site_ids.is_empty() {
+        parts.push(format!("site={}", join_ids(&query.site_ids)));
     }
     if !query.value_stream_ids.is_empty() {
         parts.push(format!("vs={}", join_ids(&query.value_stream_ids)));
@@ -665,6 +671,7 @@ impl Route {
                 Some(id) => format!("#/business-units?focus={id}"),
                 None => "#/business-units".into(),
             },
+            Self::Sites => "#/sites".into(),
             Self::Atelier => "#/atelier".into(),
             Self::ViewNew { intent, subject } => {
                 let mut query = Vec::new();
@@ -750,6 +757,10 @@ impl Route {
 
     pub fn is_business_units(&self) -> bool {
         matches!(self, Self::BusinessUnits { .. })
+    }
+
+    pub fn is_sites(&self) -> bool {
+        matches!(self, Self::Sites)
     }
 
     pub fn is_map(&self) -> bool {
@@ -850,6 +861,12 @@ mod tests {
             }
             other => panic!("route inattendue : {other:?}"),
         }
+    }
+
+    #[test]
+    fn sites_route_parses_and_serializes() {
+        assert_eq!(parse_hash("#/sites"), Route::Sites);
+        assert_eq!(Route::Sites.to_hash(), "#/sites");
     }
 
     #[test]

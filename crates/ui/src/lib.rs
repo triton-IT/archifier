@@ -15,6 +15,7 @@ pub mod landscape;
 pub mod map;
 pub mod router;
 pub mod routes;
+pub mod sites;
 pub mod state;
 pub mod tabs;
 pub mod templates;
