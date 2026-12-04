@@ -90,8 +90,10 @@ routes sont fixées par C-06 et C-10.
 - L'inspecteur fait `--inspector-width` (320 px) et **réduit** la zone de carte, il ne
   la recouvre pas. La palette de lentilles fait `--palette-width` (232 px), repliable.
 - La barre d'état fait `--statusbar-height` (28 px) et reste visible en permanence.
-- Une carte affiche au plus **500 nœuds** à L0/L1, **200** à L2, **150** à L3/L4 ;
-  au-delà, elle agrège ou demande un filtre (C-10, `MAP-011`).
+- Une carte affiche au plus **500 nœuds** à L0/L1, **200** à L2, **150** à L3/L4.
+  Au-delà, la projection **agrège par quartier** : un nœud agrégé porte
+  `aggregateCount`, un libellé de quartier et une route de drill-down ; les arêtes
+  entre quartiers sont agrégées de la même façon (C-10, `MAP-011`).
 
 ## 3. Hiérarchie typographique
 
@@ -465,9 +467,9 @@ carte ni dans l'Atelier.
 - La section **Groupes** liste les groupes authored : renommage en place, suppression et
   bouton de retour à la taille automatique. Le cadre se redimensionne par sa poignée
   bas-droit ; sa taille est persistée et respectée par la projection.
-- Au-delà du seuil du niveau (500 à L0/L1, 200 à L2, 150 à L3/L4), la carte émet `MAP-003`,
-  affiche un bandeau « Trop de nœuds visibles » et invite à filtrer. Elle ne masque jamais
-  silencieusement des objets.
+- Au-delà du seuil du niveau (500 à L0/L1, 200 à L2, 150 à L3/L4), la projection agrège
+  par quartier en nœuds `aggregateCount`, agrège les arêtes entre quartiers et expose un
+  drill-down. L'UI affiche le bandeau de contexte et un inspecteur dédié, non éditable.
 - Le mode **Grouper** trace un lasso et encadre les objets sélectionnés dans un groupe
   authored nommé. Le groupe est persisté, se dessine par une boîte englobante et ne déplace
   aucun nœud.

@@ -953,6 +953,51 @@ fn node_inspector(
     };
     let node = node.clone();
     let level = projection.query.level;
+    if let Some(count) = node.aggregate_count {
+        let route = node.route.clone();
+        let label = node.label.clone();
+        let kind = node.object_kind.label();
+        let sublabel = node.sublabel.clone().unwrap_or_default();
+        let node_x = node.x;
+        let node_y = node.y;
+        let node_w = node.w;
+        let node_h = node.h;
+        let close = move |_| selected.set(None);
+        let recenter = move |_| {
+            viewport.update(|viewport| {
+                *viewport = viewport.centered_on(node_x + node_w / 2.0, node_y + node_h / 2.0);
+            });
+        };
+        return view! {
+            <aside class="map-inspector" aria-label="Agrégat sélectionné">
+                <header class="map-inspector-head">
+                    <span class="map-inspector-kind">{kind}</span>
+                    <button
+                        class="icon-btn"
+                        type="button"
+                        aria-label="Fermer le panneau"
+                        on:click=close
+                    >
+                        "×"
+                    </button>
+                </header>
+                <div class="map-inspector-body">
+                    <p class="map-inspector-title">{label}</p>
+                    <p class="muted small">{sublabel}</p>
+                    <p class="muted small">
+                        {format!("Agrégat de {count} objets : la projection regroupe ce quartier pour rester lisible.")}
+                    </p>
+                    <div class="map-inspector-actions">
+                        <a class="btn small" href=route>"Ouvrir le périmètre"</a>
+                        <button class="btn small" type="button" on:click=recenter>
+                            "Recentrer"
+                        </button>
+                    </div>
+                </div>
+            </aside>
+        }
+        .into_any();
+    }
     let has_anchor = repo()
         .map_data()
         .anchors
@@ -2222,6 +2267,7 @@ fn map_node_view(
     let color_key = node.color_key.clone();
     let focused = node.focused;
     let terminal = !node.expandable;
+    let aggregated = node.aggregate_count.is_some();
     let selected_id = node.id.clone();
     let drag_id = node.id.clone();
     let aria_id = node.id.clone();
@@ -2275,6 +2321,9 @@ fn map_node_view(
         ev.stop_propagation();
         selected.set(Some(MapSelection::Node(on_down_id.clone())));
         drawer.set(None);
+        if aggregated {
+            return;
+        }
         let Some(svg) = svg_from_target(ev.current_target()) else {
             return;
         };
@@ -2392,13 +2441,15 @@ fn map_node_view(
             {(!visible_secondary.is_empty()).then(|| view! {
                 <text x=node.x + 12.0 y=node.y + 56.0 class="map-node-badge">{visible_secondary}</text>
             })}
-            <circle
-                class="map-node-link-handle"
-                cx=handle_x
-                cy=handle_y
-                r="6"
-                on:pointerdown=on_handle
-            ></circle>
+            {(!aggregated).then(|| view! {
+                <circle
+                    class="map-node-link-handle"
+                    cx=handle_x
+                    cy=handle_y
+                    r="6"
+                    on:pointerdown=on_handle
+                ></circle>
+            })}
             <title>{format!("{} — {}", label, kind)}</title>
         </g>
     }
@@ -2578,6 +2629,9 @@ fn navigate_to(route: &str) {
 /// Un produit mène à la carte du produit, une application à la carte de
 /// l'application ; les autres objets gardent leur page.
 fn enter_node(node: &MapNode, level: MapLevel) -> String {
+    if node.aggregate_count.is_some() {
+        return node.route.clone();
+    }
     match (level, node.object_kind) {
         (MapLevel::Enterprise | MapLevel::Portfolio, MapObjectKind::Product) => Route::Map(
             MapQuery::default()

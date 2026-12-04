@@ -333,6 +333,18 @@ fn map_nodes_can_be_moved_with_the_keyboard() {
 }
 
 #[test]
+fn map_aggregates_crowded_levels_with_drilldown() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
+    let text = source(&page);
+    for needle in ["aggregate_count", "Agrégat de", "Ouvrir le périmètre"] {
+        assert!(
+            text.contains(needle),
+            "la carte doit rendre les agrégats MAP-011 : {needle}"
+        );
+    }
+}
+
+#[test]
 fn map_finishes_interface_and_group_controls() {
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
     let text = source(&page);

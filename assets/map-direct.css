@@ -337,6 +337,18 @@
   stroke-width: 2.5;
 }
 
+.map-node.c-aggregate rect {
+  fill: var(--surface-2);
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+}
+
+.map-node.c-aggregate .map-node-badge {
+  fill: var(--accent);
+  font-weight: 600;
+}
+
 .map-legend-pop li {
   display: flex;
   align-items: center;

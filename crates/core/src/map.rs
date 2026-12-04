@@ -2992,10 +2992,15 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
         }
     }
     resolve_anchor_conflicts(&mut layout.nodes);
-    let groups = group_views(data, &query, &layout.nodes);
+    let raw_nodes = layout.nodes.len();
+    let limit = node_limit(query.level);
+    let mut edge_nodes = node_membership(&layout.nodes);
+    if raw_nodes > limit {
+        edge_nodes = aggregate_layout(&mut layout, &query);
+    }
+    let groups = group_views(data, &query, &layout.nodes, &edge_nodes);
 
-    let visible: BTreeSet<String> = layout.nodes.iter().map(|node| node.id.clone()).collect();
-    let edges = build_edges(data, &query, &visible);
+    let edges = build_edges(data, &query, &edge_nodes);
     let ports = if query.level == MapLevel::Product {
         query
             .scope
@@ -3008,13 +3013,12 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
 
     let dataset_anomalies = dataset_anomalies(data);
     anomalies.extend(dataset_anomalies.iter().cloned());
-    let visible_nodes = layout.nodes.len();
-    let limit = node_limit(query.level);
-    if visible_nodes > limit {
+    if raw_nodes > limit {
         anomalies.push(MapAnomaly::new(
             "MAP-003",
             format!(
-                "{visible_nodes} nœuds visibles à ce niveau : affinez les filtres ou la date (limite {limit})."
+                "{raw_nodes} nœuds visibles : agrégation par quartier en {} nœuds (limite {limit}).",
+                layout.nodes.len()
             ),
             false,
             None,
@@ -3092,15 +3096,25 @@ fn resolve_anchor_conflicts(nodes: &mut [MapNode]) {
     }
 }
 
-fn group_views(data: &MapDataset, query: &MapQuery, nodes: &[MapNode]) -> Vec<MapGroupView> {
+fn group_views(
+    data: &MapDataset,
+    query: &MapQuery,
+    nodes: &[MapNode],
+    membership: &BTreeMap<ObjectId, String>,
+) -> Vec<MapGroupView> {
     let mut groups: Vec<MapGroupView> = data
         .groups
         .iter()
         .filter(|group| group.level == query.level)
         .filter_map(|group| {
+            let member_ids: BTreeSet<String> = group
+                .object_ids
+                .iter()
+                .filter_map(|id| membership.get(id).cloned())
+                .collect();
             let members: Vec<&MapNode> = nodes
                 .iter()
-                .filter(|node| group.object_ids.contains(&node.object_id))
+                .filter(|node| member_ids.contains(&node.id))
                 .collect();
             if members.is_empty() {
                 return None;
@@ -3149,6 +3163,148 @@ fn group_views(data: &MapDataset, query: &MapQuery, nodes: &[MapNode]) -> Vec<Ma
         .collect();
     groups.sort_by(|left, right| left.name.cmp(&right.name));
     groups
+}
+
+fn node_membership(nodes: &[MapNode]) -> BTreeMap<ObjectId, String> {
+    nodes
+        .iter()
+        .map(|node| (node.object_id, node.id.clone()))
+        .collect()
+}
+
+fn aggregate_kind(level: MapLevel) -> MapObjectKind {
+    match level {
+        MapLevel::Enterprise | MapLevel::Portfolio => MapObjectKind::Product,
+        MapLevel::Product => MapObjectKind::Application,
+        MapLevel::Application => MapObjectKind::Component,
+        MapLevel::Infrastructure => MapObjectKind::Node,
+    }
+}
+
+fn synthetic_object_id(seed: &str) -> ObjectId {
+    let mut hash: u128 = 0xcbf2_9ce4_8422_2325;
+    for byte in seed.bytes() {
+        hash ^= byte as u128;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    ObjectId::from_parts((hash >> 64) as u64, hash)
+}
+
+fn aggregate_route(query: &MapQuery, district: Option<&MapDistrict>) -> String {
+    let Some(district) = district else {
+        return "#/map".into();
+    };
+    match (query.level, district.kind) {
+        (MapLevel::Enterprise | MapLevel::Portfolio, DistrictKind::ValueStream) => {
+            let Some(id) = district.object_id else {
+                return "#/map".into();
+            };
+            let level = if query.level == MapLevel::Enterprise {
+                MapLevel::Portfolio
+            } else {
+                MapLevel::Product
+            };
+            format!(
+                "#/map?{}",
+                MapQuery::default()
+                    .at_scope(MapScope::value_stream(id))
+                    .level(level)
+                    .to_query_string()
+            )
+        }
+        (MapLevel::Enterprise | MapLevel::Portfolio, DistrictKind::PlatformGroup) => {
+            let mut next = MapQuery::default().level(query.level);
+            next.filters.product_kinds = vec![ProductKind::Platform];
+            format!("#/map?{}", next.to_query_string())
+        }
+        (MapLevel::Enterprise | MapLevel::Portfolio, DistrictKind::Unassigned) => {
+            "#/products".into()
+        }
+        (MapLevel::Product, _) => query
+            .scope
+            .id
+            .map(|id| format!("#/products/{id}"))
+            .unwrap_or_else(|| "#/map".into()),
+        (MapLevel::Application, _) => query
+            .scope
+            .id
+            .map(|id| format!("#/applications/{id}"))
+            .unwrap_or_else(|| "#/map".into()),
+        _ => "#/map".into(),
+    }
+}
+
+fn aggregate_layout(layout: &mut Layout, query: &MapQuery) -> BTreeMap<ObjectId, String> {
+    let mut order: Vec<Option<String>> = Vec::new();
+    let mut by_district: BTreeMap<Option<String>, Vec<MapNode>> = BTreeMap::new();
+    for node in std::mem::take(&mut layout.nodes) {
+        let key = node.district_id.clone();
+        if !by_district.contains_key(&key) {
+            order.push(key.clone());
+        }
+        by_district.entry(key).or_default().push(node);
+    }
+
+    let mut mapping = BTreeMap::new();
+    let mut nodes = Vec::with_capacity(order.len());
+    for key in order {
+        let Some(members) = by_district.remove(&key) else {
+            continue;
+        };
+        let district = key
+            .as_deref()
+            .and_then(|id| layout.districts.iter().find(|district| district.id == id));
+        let label = district
+            .map(|district| district.label.clone())
+            .unwrap_or_else(|| "Agrégat".into());
+        let route = aggregate_route(query, district);
+        let aggregate_id = format!(
+            "aggregate:{}:{}",
+            query.level.as_str().to_ascii_lowercase(),
+            key.as_deref().unwrap_or("none")
+        );
+        let object_id = synthetic_object_id(&aggregate_id);
+        let count = members.len();
+        let x = members
+            .iter()
+            .map(|node| node.x)
+            .fold(f64::INFINITY, f64::min);
+        let y = members
+            .iter()
+            .map(|node| node.y)
+            .fold(f64::INFINITY, f64::min);
+        let criticality = members
+            .iter()
+            .filter_map(|node| node.criticality)
+            .reduce(max_criticality);
+        for member in &members {
+            mapping.insert(member.object_id, aggregate_id.clone());
+        }
+        nodes.push(MapNode {
+            id: aggregate_id,
+            object_id,
+            object_kind: aggregate_kind(query.level),
+            label,
+            sublabel: Some(format!("{count} objets agrégés")),
+            status: None,
+            criticality,
+            parent_node_id: None,
+            district_id: key,
+            x,
+            y,
+            w: NODE_W,
+            h: NODE_H,
+            aggregate_count: Some(count),
+            expandable: route != "#/map",
+            color_key: "aggregate".into(),
+            route,
+            badges: vec![format!("{count} objets")],
+            overlay_marks: vec![],
+            focused: false,
+        });
+    }
+    layout.nodes = nodes;
+    mapping
 }
 
 fn node_limit(level: MapLevel) -> usize {
@@ -3625,7 +3781,11 @@ fn product_ports(data: &MapDataset, product_id: ObjectId) -> Vec<MapPort> {
         .collect()
 }
 
-fn build_edges(data: &MapDataset, query: &MapQuery, visible: &BTreeSet<String>) -> Vec<MapEdge> {
+fn build_edges(
+    data: &MapDataset,
+    query: &MapQuery,
+    node_ids: &BTreeMap<ObjectId, String>,
+) -> Vec<MapEdge> {
     #[derive(Default)]
     struct Accumulator {
         kind: MapEdgeKind,
@@ -3657,13 +3817,14 @@ fn build_edges(data: &MapDataset, query: &MapQuery, visible: &BTreeSet<String>) 
         let consumer_objects =
             consumer_objects_for(data, query.level, consumption.consumer_object_id);
         for source_id in &provider_objects {
-            let source = node_key(query.level, *source_id);
-            if !visible.contains(&source) {
+            let Some(source) = node_ids.get(source_id).cloned() else {
                 continue;
-            }
+            };
             for target_id in &consumer_objects {
-                let target = node_key(query.level, *target_id);
-                if !visible.contains(&target) || source == target {
+                let Some(target) = node_ids.get(target_id).cloned() else {
+                    continue;
+                };
+                if source == target {
                     continue;
                 }
                 let entry = accumulators
@@ -3724,15 +3885,6 @@ fn build_edges(data: &MapDataset, query: &MapQuery, visible: &BTreeSet<String>) 
             }
         })
         .collect()
-}
-
-fn node_key(level: MapLevel, id: ObjectId) -> String {
-    match level {
-        MapLevel::Enterprise | MapLevel::Portfolio => format!("product:{id}"),
-        MapLevel::Product => format!("application:{id}"),
-        MapLevel::Application => format!("component:{id}"),
-        MapLevel::Infrastructure => format!("node:{id}"),
-    }
 }
 
 fn products_of_object(data: &MapDataset, id: ObjectId) -> Vec<ObjectId> {
@@ -4854,6 +5006,76 @@ mod tests {
 
     #[test]
     fn map_flags_crowded_level_with_map_003() {
+        let data = crowded_fixture();
+        let projection = project(&data, &MapQuery::enterprise());
+        assert!(projection.nodes.len() <= 500);
+        let aggregated: usize = projection
+            .nodes
+            .iter()
+            .filter_map(|node| node.aggregate_count)
+            .sum();
+        assert_eq!(aggregated, data.products.len());
+        assert!(projection
+            .anomalies
+            .iter()
+            .any(|issue| issue.code == "MAP-003" && !issue.blocking));
+    }
+
+    #[test]
+    fn map_aggregation_is_deterministic_and_drills_down() {
+        let data = crowded_fixture();
+        let first = project(&data, &MapQuery::enterprise());
+        let second = project(&data, &MapQuery::enterprise());
+        assert_eq!(first.nodes, second.nodes);
+        assert_eq!(first.edges, second.edges);
+        assert!(first
+            .nodes
+            .iter()
+            .all(|node| node.aggregate_count.is_some()));
+        let value_stream = first
+            .nodes
+            .iter()
+            .find(|node| node.route.contains("scope=VALUE_STREAM"))
+            .expect("agrégat de value stream avec route de drill-down");
+        assert!(value_stream.expandable);
+        assert!(value_stream.id.starts_with("aggregate:enterprise:"));
+    }
+
+    #[test]
+    fn map_aggregated_edges_connect_districts() {
+        let data = crowded_fixture();
+        let projection = project(&data, &MapQuery::enterprise());
+        let edge = projection
+            .edges
+            .iter()
+            .find(|edge| {
+                edge.source_node_id.starts_with("aggregate:")
+                    && edge.target_node_id.starts_with("aggregate:")
+            })
+            .expect("une route agrégée relie les quartiers");
+        assert!(edge.count >= 1);
+    }
+
+    #[test]
+    fn groups_survive_aggregation_through_membership() {
+        let mut data = crowded_fixture();
+        data.groups.push(MapGroup {
+            id: id(40),
+            name: "Paiement".into(),
+            level: MapLevel::Enterprise,
+            object_ids: vec![id(6), id(12)],
+            bounds: None,
+            revision: 1,
+        });
+        let projection = project(&data, &MapQuery::enterprise());
+        assert_eq!(projection.groups.len(), 1);
+        assert!(projection.groups[0]
+            .node_ids
+            .iter()
+            .all(|node_id| node_id.starts_with("aggregate:")));
+    }
+
+    fn crowded_fixture() -> MapDataset {
         let mut data = fixture();
         let template = data.products[0].clone();
         for index in 0..501u64 {
@@ -4862,12 +5084,7 @@ mod tests {
             product.name = format!("Produit {index}");
             data.products.push(product);
         }
-        let projection = project(&data, &MapQuery::enterprise());
-        assert!(projection.nodes.len() > 500);
-        assert!(projection
-            .anomalies
-            .iter()
-            .any(|issue| issue.code == "MAP-003" && !issue.blocking));
+        data
     }
 
     #[test]
