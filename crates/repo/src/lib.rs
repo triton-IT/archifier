@@ -2429,6 +2429,7 @@ impl Repository {
                 publication_status: archifier_core::PublicationStatus::Draft,
                 published_at: None,
                 subject_id,
+                architecture_state: Default::default(),
                 layout: DiagramLayout::default(),
             });
             inner.record(id, format!("Création de la vue « {name} »"), now, &user);
@@ -2463,6 +2464,36 @@ impl Repository {
             diagram.object.updated_at = now;
             diagram.object.updated_by = user.clone();
             inner.record(diagram_id, "Rattachement du sujet de la vue", now, &user);
+            Ok(())
+        })
+    }
+
+    /// Porte l'état d'architecture sur la vue (D-029), pas sur le produit.
+    pub fn set_diagram_architecture_state(
+        &self,
+        diagram_id: ObjectId,
+        state: archifier_core::ArchitectureState,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            inner.require_active(diagram_id)?;
+            let now = self.now();
+            let user = self.current_user();
+            let diagram = inner
+                .data
+                .diagrams
+                .iter_mut()
+                .find(|d| d.object.id == diagram_id)
+                .ok_or_else(|| RepoError::not_found("Diagramme"))?;
+            diagram.architecture_state = state;
+            diagram.object.revision += 1;
+            diagram.object.updated_at = now;
+            diagram.object.updated_by = user.clone();
+            inner.record(
+                diagram_id,
+                format!("État d'architecture : {}", state.label()),
+                now,
+                &user,
+            );
             Ok(())
         })
     }
@@ -3365,6 +3396,7 @@ impl Repository {
                             publication_status: archifier_core::PublicationStatus::Draft,
                             published_at: None,
                             subject_id: None,
+                            architecture_state: Default::default(),
                             layout: DiagramLayout::default(),
                         });
                         inner.record(

@@ -335,7 +335,48 @@ pub struct Diagram {
     /// `None` désigne une **vue libre** : aucun prérequis, aucun classement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject_id: Option<ObjectId>,
+    /// État d'architecture porté par la vue (D-029), jamais par le produit.
+    #[serde(default)]
+    pub architecture_state: ArchitectureState,
     pub layout: DiagramLayout,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ArchitectureState {
+    #[default]
+    AsIs,
+    Transition,
+    ToBe,
+}
+
+impl ArchitectureState {
+    pub const ALL: &'static [Self] = &[Self::AsIs, Self::Transition, Self::ToBe];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AsIs => "AS_IS",
+            Self::Transition => "TRANSITION",
+            Self::ToBe => "TO_BE",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "AS_IS" | "AS-IS" => Some(Self::AsIs),
+            "TRANSITION" => Some(Self::Transition),
+            "TO_BE" | "TO-BE" => Some(Self::ToBe),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AsIs => "As-Is",
+            Self::Transition => "Transition",
+            Self::ToBe => "To-Be",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

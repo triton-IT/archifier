@@ -1852,6 +1852,7 @@ mod tests {
             publication_status: crate::model::PublicationStatus::Draft,
             published_at: None,
             subject_id: None,
+            architecture_state: crate::model::ArchitectureState::AsIs,
             layout: DiagramLayout {
                 schema: 1,
                 viewport: Viewport::default(),

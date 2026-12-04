@@ -333,6 +333,23 @@ fn map_nodes_can_be_moved_with_the_keyboard() {
 }
 
 #[test]
+fn authored_view_carries_its_architecture_state() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes/design.rs");
+    let text = source(&page);
+    for needle in [
+        "ArchitectureState",
+        "design-state",
+        "set_diagram_architecture_state",
+        "design.architecture_state",
+    ] {
+        assert!(
+            text.contains(needle),
+            "l'Atelier doit porter l'état d'architecture sur la vue : {needle}"
+        );
+    }
+}
+
+#[test]
 fn capability_page_exposes_the_heatmap() {
     let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/pages.rs");
     let text = source(&pages);

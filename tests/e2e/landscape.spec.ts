@@ -67,6 +67,17 @@ test("la carte expose les filtres et la superposition de lentilles", async ({
   await expect(page).toHaveURL(/lens=/);
 });
 
+test("une vue porte son état d'architecture", async ({ page }) => {
+  await page.goto(BASE + "/#/atelier");
+  await page.getByRole("button", { name: /Paysage applicatif/ }).click();
+  await page.getByRole("button", { name: "Créer cette vue" }).click();
+  const state = page.getByLabel("État d'architecture");
+  await expect(state).toHaveValue("AS_IS");
+  await state.selectOption("TO_BE");
+  await page.reload();
+  await expect(page.getByLabel("État d'architecture")).toHaveValue("TO_BE");
+});
+
 test("un produit expose son analyse d'impact", async ({ page }) => {
   await loadDemo(page);
   await page.goto(BASE + "/#/map");

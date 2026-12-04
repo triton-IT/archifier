@@ -9,9 +9,10 @@ use crate::design::{Selection, SubjectPicker, Tool};
 use crate::i18n::{t, tf};
 use crate::inspector::Inspector;
 use crate::router::{Route, ViewLink};
-use crate::state::{download_text, new_object_id, parse_date, repo, App};
+use crate::state::{download_text, input_value, new_object_id, parse_date, repo, App};
 use archifier_core::{
-    DiagramFraming, DraftZone, StoryBlock, ViewCommandBody, ViewFraming, ZoneKind,
+    ArchitectureState, DiagramFraming, DraftZone, StoryBlock, ViewCommandBody, ViewFraming,
+    ZoneKind,
 };
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -195,6 +196,11 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
     let change_subject = Callback::new(move |subject: Option<archifier_core::ObjectId>| {
         app.run(repo().set_diagram_subject(id, subject));
     });
+    let current_state = repo()
+        .diagram_detail(designer.view_id)
+        .map(|detail| detail.diagram.architecture_state)
+        .unwrap_or_default();
+    let state_value = RwSignal::new(current_state);
     let posture_href = if reading {
         let link = share_link(designer.view_id, &designer.layout.get_untracked());
         format!("#/design/{}{}", designer.view_id, link.to_query())
@@ -231,6 +237,21 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
                         on_change=change_subject
                         aria_label=t("design.subject")
                     />
+                    <select
+                        class="design-state"
+                        aria-label=t("design.architecture_state")
+                        prop:value=move || state_value.get().as_str()
+                        on:change=move |ev| {
+                            if let Some(state) = ArchitectureState::parse(&input_value(&ev)) {
+                                state_value.set(state);
+                                app.run(repo().set_diagram_architecture_state(id, state));
+                            }
+                        }
+                    >
+                        {ArchitectureState::ALL.iter().copied().map(|state| view! {
+                            <option value=state.as_str()>{state.label()}</option>
+                        }).collect_view()}
+                    </select>
                     <span class="muted small">{save_label}</span>
                 </div>
                 <div class="design-tools" role="toolbar" aria-label=t("design.tool.select")>

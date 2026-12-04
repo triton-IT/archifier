@@ -940,6 +940,16 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
 .design-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface); position: relative; }
 .design-title { display: flex; align-items: center; gap: 10px; min-width: 260px; }
 .design-title h1 { font-size: var(--text-lg); margin: 0; }
+.design-state {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+}
 .design-tools { display: flex; gap: 4px; }
 .tool { border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 6px 10px; cursor: pointer; color: var(--ink-soft); font: inherit; font-size: var(--text-xs); }
 .tool:hover { background: var(--surface-2); }

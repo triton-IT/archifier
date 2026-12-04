@@ -14,7 +14,8 @@
 > portails de domaine. Le contexte d'architecture (BU, domaine métier, date de référence) est
 > partagé et persisté ; il s'applique au portail, au portefeuille, aux listes de la
 > Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches domaine. La date filtre
-> les interfaces. La géographie et l'état d'architecture ne sont pas encore modélisés.
+> les interfaces. La géographie n'est pas encore modélisée ; l'état d'architecture
+> As-Is / Transition / To-Be est porté par chaque vue authored.
 
 ## 0. Portail Enterprise Architecture (accueil `/`)
 
@@ -44,8 +45,9 @@
   ils ne créent pas de silos.
 - Le contexte est partagé par la coquille : BU, domaine métier et date de référence sont
   persistés. La recherche reste locale au portail.
-- Limites : géographie et état As-Is/Transition/To-Be non modélisés ; anomalies, couverture
-  et exports du Contrôle restent globaux.
+- Limites : géographie non modélisée ; l'état d'architecture est porté par les vues
+  authored, pas par les produits ; anomalies, couverture et exports du Contrôle restent
+  globaux.
 
 Ce document décrit le **portail Enterprise Architecture**, le **portefeuille de produits**, la
 **Carte**, l'**Atelier** et les **fiches d'objet et de domaine**. Il fixe ce que l'architecte
@@ -582,6 +584,7 @@ carte ni dans l'Atelier.
 - Palette à gauche (repliable), canevas au centre, inspecteur à droite (repliable).
 - Barre d'outils : titre de vue éditable, intention (badge, cliquable pour changer avec
   avertissement), sélecteur de **sujet** (produit, capacité, value stream, vue libre),
+  sélecteur d'**état d'architecture** (`As-Is`, `Transition`, `To-Be`) porté par la vue,
   outils, curseur temporel, bascule lecture, menu de vue.
 - Barre d'état : `Enregistré · révision N`, nombre de croquis, alerte de conflit, légende
   temporelle, zoom.

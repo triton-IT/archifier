@@ -418,11 +418,11 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                                 <span class="dot" aria-hidden="true">"·"</span>
                                 <span>{selected_domain_label}</span>
                                 <span class="dot" aria-hidden="true">"·"</span>
-                                <span>"As-Is"</span>
+                                <span>"État porté par les vues"</span>
                             </span>
                             <span class="landscape-context-facts">
-                                <span><b>"Monde"</b><small>"Géographie"</small></span>
-                                <span><b>"As-Is"</b><small>"État"</small></span>
+                                <span><b>"—"</b><small>"Géographie"</small></span>
+                                <span><b>"Vues"</b><small>"État d'architecture"</small></span>
                                 <span><b>{reference.clone()}</b><small>"Référence"</small></span>
                             </span>
                         </div>

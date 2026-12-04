@@ -3136,22 +3136,28 @@ interfaces restent, à ce stade, des lectures globales.
 
 ### Limites assumées
 
-La **géographie** et l'**état d'architecture As-Is / Transition / To-Be** ne sont
-pas modélisés. Ils restent affichés comme contexte de référence, sans filtre.
+**Mise à jour (4 décembre 2026).** L'**état d'architecture As-Is / Transition /
+To-Be** est désormais porté par chaque **vue authored** (`Diagram.architecture_state`,
+sélecteur de l'Atelier). Il n'est pas un attribut des produits et n'est pas encore un
+filtre global de contexte.
+
+La **géographie** reste non modélisée. Elle est affichée comme contexte de référence,
+sans filtre.
 
 Une géographie devra être une entité de site ou de localisation reliée aux
 business units, applications ou déploiements ; elle ne doit pas être une chaîne
 libre ajoutée aux produits.
 
-L'état d'architecture devra porter sur des vues, des roadmaps ou des versions
-d'architecture ; il ne doit pas être un attribut global des produits.
+L'état d'architecture porte sur des vues ; il devra s'étendre aux roadmaps ou aux
+versions d'architecture sans devenir un attribut global des produits.
 
 ### Conséquences
 
 - Les filtres de contexte sont réels pour BU, domaine et date.
+- L'état d'architecture est visible et persisté au niveau de la vue, pas du produit.
 - Les anomalies, la couverture et les exports du Contrôle restent globaux.
-- La géographie et l'état d'architecture nécessitent une extension de
-  métamodèle avant d'être exposés comme filtres.
+- La géographie nécessite une extension de métamodèle avant d'être exposée comme
+  filtre.
 
 ---
 

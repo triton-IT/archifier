@@ -1,6 +1,6 @@
 //! D-026 — la vue a un sujet facultatif, jamais un périmètre obligatoire.
 
-use archifier_core::{DiagramNotation, ObjectId};
+use archifier_core::{ArchitectureState, DiagramNotation, ObjectId};
 use archifier_repo::map::{NewProduct, NewTeam};
 use archifier_repo::{MemoryStore, Repository, FREE_VIEW_DOMAIN_NAME, FREE_VIEW_DOMAIN_SLUG};
 use std::rc::Rc;
@@ -82,6 +82,43 @@ fn view_subject_is_persisted_and_can_be_changed() {
 
     repo.set_diagram_subject(view, None).unwrap();
     assert_eq!(repo.diagram_detail(view).unwrap().diagram.subject_id, None);
+}
+
+#[test]
+fn architecture_state_is_persisted_on_the_view_not_on_products() {
+    let repo = repo();
+    let product = make_product(&repo, "Paiements");
+    let domain = repo.ensure_free_view_domain().unwrap();
+    let view = repo
+        .create_diagram_with_subject(
+            domain,
+            "Cible — Paiements",
+            DiagramNotation::Archimate,
+            Some(product),
+        )
+        .unwrap();
+    assert_eq!(
+        repo.diagram_detail(view)
+            .unwrap()
+            .diagram
+            .architecture_state,
+        ArchitectureState::AsIs
+    );
+
+    repo.set_diagram_architecture_state(view, ArchitectureState::ToBe)
+        .unwrap();
+    assert_eq!(
+        repo.diagram_detail(view)
+            .unwrap()
+            .diagram
+            .architecture_state,
+        ArchitectureState::ToBe
+    );
+    assert_eq!(
+        repo.map_data().product(product).unwrap().revision,
+        1,
+        "l'état d'architecture ne touche pas le produit"
+    );
 }
 
 #[test]

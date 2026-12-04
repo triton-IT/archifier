@@ -124,6 +124,7 @@
   "design.domain": "Espace responsable",
   "design.domain.none": "— Choisir un espace —",
   "design.subject": "Rattacher la vue à",
+  "design.architecture_state": "État d'architecture",
   "design.version": "Version",
   "design.add_version": "Créer une version",
   "design.status.sketch": "Croquis",
