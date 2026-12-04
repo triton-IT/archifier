@@ -342,7 +342,8 @@ Panneau latéral droit, non bloquant, sections dans cet ordre :
 7. **Historique** — révisions, diff à la demande.
 8. **Impact** — pour un produit ou une application, calcule les objets impactés à la date
    de référence : version expirée ou pas encore disponible, puis dépendances aval, avec
-   interface, version, produit et équipe. Chaque impact renvoie vers sa fiche.
+   interface, version, produit et équipe. Chaque impact affiche son **chemin complet**
+   (source → objets intermédiaires → impact), sa profondeur et renvoie vers sa fiche.
 
 Il ne masque jamais la carte (il réduit la zone), ne prend jamais le focus de force, et
 `Échap` le referme en rendant le focus à la carte. Un formulaire modal n'existe ni dans la

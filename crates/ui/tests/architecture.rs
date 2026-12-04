@@ -437,7 +437,13 @@ fn map_surfaces_the_crowded_level_warning() {
 fn map_inspector_exposes_impact_analysis() {
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
     let text = source(&page);
-    for needle in ["impact_of(", "\"Analyse d'impact\"", "Impact au"] {
+    for needle in [
+        "impact_of(",
+        "\"Analyse d'impact\"",
+        "Impact au",
+        "map-impact-path",
+        "path_labels",
+    ] {
         assert!(
             text.contains(needle),
             "l'inspecteur de carte doit exposer l'analyse d'impact : {needle}"

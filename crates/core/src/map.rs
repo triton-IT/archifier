@@ -2025,6 +2025,9 @@ pub struct ImpactEntry {
     pub reason: ImpactReason,
     pub depth: usize,
     pub path: Vec<ObjectId>,
+    /// Libellés lisibles du chemin, dans le même ordre que `path`.
+    #[serde(default)]
+    pub path_labels: Vec<String>,
     pub via_interface_id: Option<ObjectId>,
     pub via_interface_name: Option<String>,
     pub via_version_id: Option<ObjectId>,
@@ -2118,6 +2121,14 @@ pub fn impact_of(data: &MapDataset, source: ObjectId, date: &str) -> ImpactAnaly
                         .and_then(|id| data.team(id));
                     let mut entry_path = path.clone();
                     entry_path.push(consumer);
+                    let path_labels: Vec<String> = entry_path
+                        .iter()
+                        .map(|id| {
+                            data.object_label(*id)
+                                .map(|(_, label)| label)
+                                .unwrap_or_else(|| id.to_string())
+                        })
+                        .collect();
                     impacts.push(ImpactEntry {
                         object_id: consumer,
                         object_kind: kind,
@@ -2126,6 +2137,7 @@ pub fn impact_of(data: &MapDataset, source: ObjectId, date: &str) -> ImpactAnaly
                         reason,
                         depth: depth + 1,
                         path: entry_path.clone(),
+                        path_labels,
                         via_interface_id: Some(interface.id),
                         via_interface_name: Some(interface.name.clone()),
                         via_version_id: Some(version.id),
@@ -5171,6 +5183,10 @@ mod tests {
         assert_eq!(entry.product_name.as_deref(), Some("Parcours Souscription"));
         assert_eq!(entry.team_name.as_deref(), Some("Équipe Souscription"));
         assert_eq!(entry.path, vec![id(12), id(7)]);
+        assert_eq!(
+            entry.path_labels,
+            vec!["Hub Paiements", "Portail Souscription"]
+        );
         assert_eq!(entry.route, format!("#/applications/{}", id(7)));
     }
 
@@ -5206,6 +5222,10 @@ mod tests {
         assert_eq!(downstream.reason, ImpactReason::Dependency);
         assert_eq!(downstream.depth, 2);
         assert_eq!(downstream.path, vec![id(12), id(7), id(8)]);
+        assert_eq!(
+            downstream.path_labels,
+            vec!["Hub Paiements", "Portail Souscription", "Payment Hub"]
+        );
     }
 
     #[test]

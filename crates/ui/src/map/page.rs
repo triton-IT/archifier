@@ -1144,6 +1144,9 @@ fn node_inspector(
                             (None, Some(team)) => team.clone(),
                             (None, None) => String::new(),
                         };
+                        let path = entry.path_labels.join(" → ");
+                        let path_title = path.clone();
+                        let depth = entry.depth;
                         view! {
                             <li class="map-impact-item">
                                 <div class="map-impact-title">
@@ -1151,6 +1154,12 @@ fn node_inspector(
                                     <span class="badge ghost">{entry.object_kind.label()}</span>
                                 </div>
                                 <p class="muted small">{entry.reason.label()}</p>
+                                {(!path.is_empty()).then(|| view! {
+                                    <p class="map-impact-path" title=path_title>
+                                        <span class="muted small">{format!("Chemin · profondeur {depth}")}</span>
+                                        <span>{path}</span>
+                                    </p>
+                                })}
                                 {(!via.is_empty()).then(|| view! {
                                     <p class="small">{via}</p>
                                 })}

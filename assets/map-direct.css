@@ -506,6 +506,17 @@
   margin: 4px 0 0;
 }
 
+.map-impact-path {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 11px;
+}
+
 .map-crowded {
   display: flex;
   flex-wrap: wrap;
