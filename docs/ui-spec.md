@@ -2,20 +2,21 @@
 
 | | |
 |---|---|
-| **Document** | Grammaire visuelle, navigation, lentilles et pages produit / domaine / équipe / value stream / application / infrastructure |
-| **Version** | 2.5 — 4 décembre 2026 (portail Enterprise Landscape, contexte transversal, fiches domaine) |
+| **Document** | Grammaire visuelle, navigation, lentilles et pages produit / business unit / équipe / value stream / application / infrastructure |
+| **Version** | 2.6 — 4 décembre 2026 (portail Enterprise Landscape, contexte transversal, fiches business unit) |
 | **Statut** | **v2.5 — cible portail ; remplace le point d'entrée de D-022/D-025 par D-028** |
 | **Sources** | `functional-specifications.md` § « Cible v0.4 », FR-040..083, NFR-021..036 ; `docs/contracts/C-10-produit-carte-navigation.md` ; `docs/technical-specifications-decisions.md` (D-011 à D-029) ; `docs/contracts/*` |
 | **Opposable en revue** | Oui. Une violation est un motif de NO-GO (voir §16). |
 
-> **Mise à jour (4 décembre 2026 — D-028 / D-029).** `/` ouvre le portail **Enterprise
+> **Mise à jour (4 décembre 2026 — D-028 / D-029 / D-042).** `/` ouvre le portail **Enterprise
 > Architecture** avec la section **Enterprise Landscape**. Le portefeuille de produits décrit
-> au §13.1 reste la référence, mais il est servi sur `#/products`. Les fiches domaine sont des
-> portails de domaine. Le contexte d'architecture (BU, domaine métier, géographie, date de
+> au §13.1 reste la référence, mais il est servi sur `#/products`. Les fiches business unit sont des
+> portails de business unit. Le contexte d'architecture (business unit, géographie, date de
 > référence) est partagé et persisté ; il s'applique au portail, au portefeuille, aux listes
-> de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches domaine. La date
+> de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches business unit. La date
 > filtre les interfaces. La géographie est une entité `Site` rattachée aux business units ;
 > l'état d'architecture As-Is / Transition / To-Be est porté par chaque vue authored.
+> **D-042 : la business unit reste l'unité d'organisation ; le domaine métier séparé est supprimé.**
 
 ## 0. Portail Enterprise Architecture (accueil `/`)
 
@@ -25,10 +26,10 @@
 ├──────────────────────────────────────────────────────────────────────────┤
 │ Portail d'architecture / Enterprise Architecture                        │
 │ Référentiel · N capacités · N applications · N BU                       │
-│ Contexte : BU · domaine · date · recherche                              │
+│ Contexte : business unit · date · recherche                             │
 │ ┌ Enterprise Landscape ───────────────────────────────────────────────┐  │
-│ │ [Capacités] [Value streams] [Organisation] [Domaines]               │  │
-│ │ bandes de capacités et domaines, ou cartes de la projection choisie │  │
+│ │ [Capacités] [Value streams] [Business units]                        │  │
+│ │ tuiles de capacités, value streams ou business units                │  │
 │ └─────────────────────────────────────────────────────────────────────┘  │
 │ Perspectives : Business · Solution · Data · Integration · Technology ·  │
 │ Security · Transformation & gouvernance                                  │
@@ -36,20 +37,20 @@
 ```
 
 - Le portail lit le même référentiel ; il ne crée ni objet ni relation.
-- Quatre projections : **Capacités** (bandes de familles de capacités), **Value streams**,
-  **Organisation** (BU + équipes), **Domaines** (domaines métier).
-- Chaque domaine métier a une fiche portail (`#/business-domains/:id`) : capacités, value
+- Trois projections : **Capacités** (tuiles réelles, sans familles inventées), **Value streams**,
+  **Business units** (unités d'organisation et équipes).
+- Chaque business unit a une fiche portail (`#/business-units/:id`) : capacités, value
   streams, organisation, applications, interfaces, information, technologie, processus,
-  roadmap, décisions, produits classés.
+  roadmap, décisions, produits de la business unit.
 - Les perspectives et le bloc Transformation & gouvernance ouvrent les espaces existants ;
   ils ne créent pas de silos.
-- Le contexte est partagé par la coquille : BU, domaine métier, géographie et date de
+- Le contexte est partagé par la coquille : business unit, géographie et date de
   référence sont persistés. La recherche reste locale au portail.
 - Limites : les déploiements par application/nœud ne sont pas encore rattachés à une
   géographie ; anomalies, couverture et exports du Contrôle restent globaux.
 
 Ce document décrit le **portail Enterprise Architecture**, le **portefeuille de produits**, la
-**Carte**, l'**Atelier** et les **fiches d'objet et de domaine**. Il fixe ce que l'architecte
+**Carte**, l'**Atelier** et les **fiches d'objet et de business unit**. Il fixe ce que l'architecte
 **voit**, **comprend** et **fait**. Les contrats de données sont dans `docs/contracts/` ; les
 routes sont fixées par C-06 et C-10.
 
@@ -63,7 +64,7 @@ routes sont fixées par C-06 et C-10.
    tableau de bord ou une galerie d'intentions (D-028).
 2. **Le produit est le pivot de lecture et de responsabilité, pas le centre du
    référentiel.** Un produit appartient à une équipe ; une application est utilisée par un
-   ou plusieurs produits ; un domaine métier classifie, il ne possède pas. Une capacité,
+   ou plusieurs produits ; une business unit regroupe le produit dans l'organisation, elle ne le possède pas. Une capacité,
    une application, une interface ou une donnée peuvent se lire sans passer par un produit ;
    la société/groupe reste une dimension à part, pas un attribut du produit.
 3. **Le zoom est sémantique et géographique.** Cinq niveaux : entreprise, portefeuille,
@@ -103,7 +104,7 @@ routes sont fixées par C-06 et C-10.
 | 1 | Nom de la carte ou de la page (barre d'outils) | `--text-xl` / `--weight-strong` | `--ink` |
 | 2 | Nom de quartier / produit / application | `--node-title-size` / `--node-title-weight` | `--ink` |
 | 3 | Type d'objet (produit, application, nœud) | `--node-type-size` / `--weight-regular` | `--ink-soft` |
-| 4 | Équipe / domaine métier | `--node-domain-size` / `--weight-regular` | `--muted` |
+| 4 | Équipe / business unit | `--node-domain-size` / `--weight-regular` | `--muted` |
 | 5 | État temporel ou cycle de vie | `--node-status-size` / `--weight-medium` | badge + motif |
 | 6 | Annotation de carte (route, légende, compteur) | `--text-sm` italique | `--muted` |
 
@@ -147,12 +148,12 @@ Règles :
 | **Utilitaire** | Produit plateforme ou nœud partagé | Placé en bordure de quartier ; relié par des routes. |
 | **Route** | Interface ou flux agrégé | Dépliable ; jamais une flèche anonyme. |
 | **Port** | Interface exposée | Posé sur la frontière du produit ou de l'application. |
-| **Zone `BUSINESS_DOMAIN`** | Domaine métier | Classification visuelle, pas un territoire de propriété ; ne crée jamais d'équipe. |
+| **Zone `BUSINESS_DOMAIN`** | Domaine | Regroupement visuel, pas un territoire de propriété ; ne crée jamais d'équipe. |
 | **Groupe** | Regroupement visuel | Couloir, environnement, lot ; bordure pointillée. |
 
 Règles :
 
-- Une zone de domaine métier **ne crée jamais** de domaine ni d'équipe.
+- Une zone de domaine **ne crée jamais** de domaine ni d'équipe dans le référentiel.
 - Un bloc applicatif dessiné dans un produit est un **usage**, pas une possession : une
   application partagée apparaît dans plusieurs produits.
 - Un quartier qui représente un value stream affiche ses étapes comme une **bande de lecture**
@@ -336,7 +337,7 @@ Panneau latéral droit, non bloquant, sections dans cet ordre :
    formalisation.
 2. **Propriétés** — générées depuis le profil ; champ requis marqué ; propriété inconnue
    refusée (`MM-PROP-001`).
-3. **Appartenance** — value streams, capacités, domaine métier.
+3. **Appartenance** — value streams, capacités, business unit.
 4. **Applications / interfaces** — usages, exposition, consommation, versions.
 5. **Documentation** — Markdown, aperçu filtré.
 6. **Liens** — entrants/sortants, `arch://` résolus.
@@ -360,7 +361,7 @@ carte ni dans l'Atelier.
 ├──────────────────────────────────────────────────────────────────────────┤
 │ Produits                          [Carte de l'entreprise] [+ Créer]      │
 │ 12 produits · 7 affichés · 2 filtres actifs                             │
-│ ┌ Rechercher ─────┐ ┌ Business unit ┐ ┌ Équipe ─┐ ┌ Type ─┐ …          │
+│ ┌ Rechercher ─────┐ ┌ Business unit ┐ ┌ Équipe ─┐ ┌ Type ─┐ …      │
 │ ┌ R&D Pneu ──────────────────────────────────────────────────────────┐  │
 │ │ ┌ Parcours Souscription ─────────┐ ┌ Hub Paiements ────────────────┐ │  │
 │ │ │ Client · Découverte · Élevée   │ │ Plateforme · Run · Haute      │ │  │
@@ -375,25 +376,25 @@ carte ni dans l'Atelier.
   inventaire. Les compteurs restent une ligne de statut.
 - La requête d'accueil est `ProductQuery::home()` ; elle est sérialisée dans l'URL
   (`#/?team=…&bu=…&lifecycle=…&capability=…`) et reste partageable.
-- Le catalogue **groupe par business unit** dès qu'il en existe : un en-tête par business
-  unit, puis la grille de cards. Les produits sans business unit forment « Sans business
-  unit ». Sans aucune business unit, la grille reste plate et propose d'en créer une.
+- Le catalogue **groupe par business unit** dès qu'il en existe : un en-tête par business unit,
+  puis la grille de cards. Les produits sans business unit forment « Sans business unit ». Sans aucune
+  business unit, la grille reste plate et propose d'en créer une.
 - L'en-tête garde une entrée **permanente** : menu « ＋ Créer » (produit, business unit,
   équipe, value stream, capacité, application, nœud, interface) et lien « Business units ».
   L'invitation de l'état vide n'est jamais le seul chemin de création.
 - Chaque groupe propose **« ＋ Produit »** (business unit présélectionnée) et **« Gérer »**
-  (ouvre la page d'organisation sur l'unité). Le groupe « Sans business unit » n'affiche
+  (ouvre la page de la business unit). Le groupe « Sans business unit » n'affiche
   que « ＋ Produit ».
-- Filtres : recherche, équipe, **business unit**, **domaine métier**, type, cycle de vie, criticité, value stream,
+- Filtres : recherche, équipe, **business unit**, type, cycle de vie, criticité, value stream,
   capacité, application, niveau d'interface, exposition, complétude, tri. Combinaison **OU
-  dans une facette, ET entre facettes** (D-025, D-027, D-028).
+  dans une facette, ET entre facettes** (D-025, D-042).
 - Chaque carte produit montre : nom, type, cycle de vie, criticité, équipe accountable,
   **business unit**, value stream, nombre de capacités/applications/interfaces, signaux et
   manques. Actions : ouvrir la fiche, voir sur la carte.
 - État vide : « Votre portefeuille est vide » + créer un produit, charger l'exemple, ouvrir
   la carte.
 - Le premier lancement propose d'abord un **premier produit**, puis l'**équipe
-  responsable** (§13.13). Aucun formulaire de domaine, aucune galerie d'intentions.
+  responsable** (§13.13). Aucun formulaire de business unit, aucune galerie d'intentions.
 
 ### 13.1.1 `#/business-units` — Gestion des business units
 
@@ -403,9 +404,9 @@ carte ni dans l'Atelier.
 │ 4 business units · 9 produits rattachés · 3 sans business unit          │
 ├──────────────────────────────────────────────┬───────────────────────────┤
 │ Groupe                                      │ Nouvelle business unit    │
-│ › R&D            3 produits  · Modifier …   │ Nom · Parente · Desc.     │
-│   › Matériaux    2 produits  · Modifier …   │ [Créer la business unit]  │
-│ Industrie        4 produits  · Modifier …   ├───────────────────────────┤
+│ › R&D            3 produits  · Ouvrir …     │ Nom · Parente · Desc.     │
+│   › Matériaux    2 produits  · Ouvrir …     │ [Créer la business unit]  │
+│ Industrie        4 produits  · Ouvrir …     ├───────────────────────────┤
 │                                              │ Produits à rattacher      │
 │                                              │ Produit X  [BU ▾] [Ratt.]│
 └──────────────────────────────────────────────┴───────────────────────────┘
@@ -415,17 +416,17 @@ carte ni dans l'Atelier.
   restent accessibles par leur fiche et le portefeuille.
 - Création : nom (unique, insensible à la casse), description, parente facultative.
   L'erreur de doublon est affichée **avant** la soumission.
-- Chaque unité expose : renommage, description, déplacement dans la hiérarchie,
-  **fusion** dans une autre unité, **suppression**. Les cibles de fusion et de
+- Chaque business unit expose : renommage, description, déplacement dans la hiérarchie,
+  **fusion** dans une autre business unit, **suppression**. Les cibles de fusion et de
   déplacement excluent l'unité et ses descendantes.
 - Suppression : les produits sont **détachés** (jamais supprimés) et les sous-unités
   remontent à la parente ou à la racine.
 - Fusion : produits et sous-unités sont déplacés vers la cible, puis la source est
   supprimée. Le message indique les compteurs déplacés.
 - Le panneau latéral liste les **produits sans business unit** avec un rattachement
-  direct, et la création d'une unité reste accessible en permanence.
-- `?focus=<id>` ouvre l'unité concernée (édition dépliée), utilisé par « Gérer » depuis
-  un groupe du catalogue.
+  direct, et la création d'une business unit reste accessible en permanence.
+- `?focus=<id>` ouvre la business unit concernée (édition dépliée), utilisé par « Gérer » depuis
+  un groupe du catalogue. `#/business-units/:id` ouvre la fiche de la business unit.
 
 ### 13.1.2 `#/sites` — Géographies
 
@@ -472,7 +473,7 @@ carte ni dans l'Atelier.
 - Les **filtres de carte** (type de produit, cycle de vie, criticité, équipe accountable,
   niveau/type/exposition d'interface, objets externes, interfaces expirées) sont exposés dans
   « Calques » ; ils sont sérialisés dans le lien profond par `filter=…`. Les filtres de
-  contexte (BU, domaine) restent appliqués en amont et ne sont pas effaçables depuis ce
+  contexte (business unit) restent appliqués en amont et ne sont pas effaçables depuis ce
   panneau.
 - Quand une lentille secondaire **Risque** ou **Interface** est active, un filtre rapide
   associé apparaît : « Risque : critique et élevé » ou « Inclure les interfaces expirées ».
@@ -491,7 +492,7 @@ carte ni dans l'Atelier.
 ### 13.3 `/products/:id` — Page produit (L2)
 
 - **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, **business unit**,
-  value streams, domaine métier, complétude.
+  value streams, complétude.
 - **Carte** : frontière du produit, ports d'interfaces exposées, applications à
   l'intérieur, produits/applications externes atténués, socle technique en bas.
 - **Panneau** : valeur, utilisateurs, objectifs, capacités, applications, interfaces,
@@ -637,7 +638,7 @@ proposé en premier (D-024/025) ; si aucune équipe n'existe, le formulaire de p
 explique la condition `PRD-001` et propose de la créer. La carte (`/map`) reste accessible
 à tout moment. Objectif : première valeur en moins de 3 minutes. « Passer » est toujours
 visible et n'a pas de conséquences. Le premier lancement ne demande **jamais** de créer un
-domaine ni de choisir une intention.
+business unit ni de choisir une intention.
 
 ### 13.14 `/_design` — Galerie interne
 
@@ -646,16 +647,18 @@ publié, temporel, conflit, erreur, vide, chargement), quartiers, bâtiments, ro
 lentilles. Elle n'est pas dans la navigation produit. Elle sert de test visuel et de
 contrat.
 
-### 13.15 `/business-domains/:id` — Domaine métier (classification)
+### 13.15 `/business-units/:id` — Business unit (unité d'organisation)
 
-- **Bandeau** : nom, domaine parent, description.
-- **Carte** : produits classifiés, capacités, applications ; aucun territoire de propriété,
-  aucune équipe implicite.
-- **Sections** : Produits · Capacités · Applications · Interfaces · Vues & Stories.
-- **État vide** : « Ce domaine métier ne classifie encore aucun objet. Rattachez-lui un
-  produit ou une capacité. »
-- **Règle** : un domaine métier ne possède pas d'objet ; il classe. La propriété reste
-  l'équipe accountable.
+- **Bandeau** : nom, business unit parente, description, compteurs produits/capacités/applications/interfaces.
+- **Carte** : produits de la business unit (y compris sous-unités), capacités, applications,
+  interfaces ; équipes et sous-unités dans la carte Organisation.
+- **Sections** : Produits · Capacités · Value streams · Organisation · Applications ·
+  Interfaces · Information · Technologie · Processus · Roadmap · Décisions.
+- **État vide** : « Aucun produit rattaché à cette business unit. Rattachez-lui un produit ou
+  créez une sous-unité. »
+- **Règle** : la business unit est une unité d'organisation ; elle ne possède pas le produit.
+  La propriété reste l'équipe accountable.
+- **Alias** : `#/domains/:id`, `#/business-domains/:id`, `#/library/domains/:id`, `#/view/domains/:id`.
 
 ### 13.16 `/portfolios/:id` — Portefeuille
 
@@ -680,7 +683,7 @@ contrat.
 | `/capabilities/:id` | hiérarchie squelettes | « Aucune capacité réalisée » | capacité introuvable | — | couverture partielle → signal |
 | `/applications/:id` | composants squelettes | « Application feuille » + ajouter un composant | application introuvable | — | nœud manquant → badge |
 | `/infrastructure/:id` | nœuds squelettes | « Aucun nœud décrit » | nœud introuvable | — | application non déployée → signal |
-| `/business-domains/:id` | liste squelettes | « Aucun objet classifié » | domaine introuvable | — | objet sans domaine → signal |
+| `/business-units/:id` | liste squelettes | « Aucun produit rattaché » | business unit introuvable | — | produit sans business unit → signal |
 | `/portfolios/:id` | liste squelettes | « Aucun produit » | portefeuille introuvable | — | produit sans portefeuille → signal |
 | `/interfaces/:id` | versions squelettes | « Aucune version » + créer | interface introuvable | — | version non publiée → bandeau |
 | `/design/:id` | canevas + barre d'état | croquis d'exemple du modèle | vue introuvable → Atelier + recherche | `REV-409` : recharger/comparer/forcer | objets manquants → formes fantômes |
@@ -715,7 +718,7 @@ Une porte est **NO-GO** si l'une de ces réponses est fausse :
    contexte ?
 3. Les lentilles changent-elles l'encodage sans déplacer aucun objet ?
 4. Une route agrégée se déplie-t-elle vers des interfaces et versions réelles ?
-5. Un produit est-il possédé par une équipe, et non par un domaine ?
+5. Un produit est-il possédé par une équipe, et non par une business unit ?
 6. Une application est-elle utilisée par des produits, et non possédée par eux ?
 7. Peut-on créer un produit, une application ou une interface depuis la carte sans modal et
    sans changer de route ?

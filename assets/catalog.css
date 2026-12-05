@@ -834,6 +834,14 @@
 /* ----------------------------------------------------- création */
 .quick-create { position: relative; }
 
+.quick-create > summary {
+  list-style: none;
+}
+
+.quick-create > summary::-webkit-details-marker {
+  display: none;
+}
+
 .quick-create-menu {
   position: absolute;
   right: 0;

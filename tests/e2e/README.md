@@ -24,7 +24,7 @@ Le serveur statique est démarré automatiquement par `playwright.config.ts`
 |---|---|---|
 | `/` ouvre le portail Enterprise Architecture, `#/products` le portefeuille | `design-chain.spec.ts`, `landscape.spec.ts` | D-028 |
 | Charger l'exemple, lire le paysage, ouvrir le portefeuille | `landscape.spec.ts` | D-028 |
-| Contexte BU / domaine / date persisté après rechargement | `landscape.spec.ts` | D-029 |
+| Contexte Domaine / date persisté après rechargement | `landscape.spec.ts` | D-029 / D-042 |
 | Géographie créée et proposée dans le contexte | `landscape.spec.ts` | D-029 |
 | État d'architecture porté par une vue authored | `landscape.spec.ts` | D-029 |
 | Filtres de carte et superposition de lentilles | `landscape.spec.ts` | C-10, `MAP-016` |

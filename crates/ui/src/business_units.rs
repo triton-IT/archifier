@@ -1,9 +1,9 @@
 //! `#/business-units` — gestion de l'axe organisationnel du portefeuille.
 //!
-//! La business unit est facultative et ne possède rien : elle regroupe les
-//! produits pour raconter l'organisation. Cette page expose donc les gestes qui
-//! manquaient au catalogue : créer une deuxième unité, renommer, déplacer dans
-//! la hiérarchie, fusionner, supprimer et rattacher les produits orphelins.
+//! La business unit est une unité d'organisation : elle regroupe les produits,
+//! peut avoir une business unit parente et porte la géographie. Cette page
+//! expose les gestes du cycle de vie : créer, renommer, déplacer dans la
+//! hiérarchie, fusionner, supprimer et rattacher les produits orphelins.
 
 use crate::router::Route;
 use crate::state::{input_value, parse_object_id, repo, App};
@@ -121,7 +121,7 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
                     <p class="catalog-eyebrow">"Organisation du portefeuille"</p>
                     <h1>"Business units"</h1>
                     <p class="muted">
-                        "Un axe organisationnel facultatif : il dit qui porte le portefeuille, sans remplacer l'équipe accountable ni le value stream."
+                        "L'axe organisationnel du portefeuille : il dit qui porte les produits, sans remplacer l'équipe accountable ni le value stream."
                     </p>
                 </div>
                 <div class="actions">
@@ -156,10 +156,10 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
                             <div class="catalog-empty">
                                 <h2>"Aucune business unit pour l'instant."</h2>
                                 <p class="muted">
-                                    "Le portefeuille reste lisible à plat. Créez une première unité pour regrouper les produits par entité organisationnelle."
+                                    "Le portefeuille reste lisible à plat. Créez une première business unit pour regrouper les produits par entité organisationnelle."
                                 </p>
                                 <p class="muted small">
-                                    "Une business unit peut avoir une unité parente, sans imposer une hiérarchie complète."
+                                    "Une business unit peut avoir une business unit parente, sans imposer une hiérarchie complète."
                                 </p>
                             </div>
                         }.into_any()
@@ -218,6 +218,7 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
                                             </header>
 
                                             <div class="bu-row-actions">
+                                                <a class="btn ghost small" href=Route::BusinessUnit { id: row.id }.to_hash()>"Ouvrir"</a>
                                                 <details class="bu-action" open=focused>
                                                     <summary>"Modifier"</summary>
                                                     <div class="bu-action-body">
@@ -234,7 +235,7 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
                                                 </details>
 
                                                 <details class="bu-action">
-                                                    <summary>"Ajouter une sous-unité"</summary>
+                                                    <summary>"Ajouter un sous-unité"</summary>
                                                     <div class="bu-action-body">
                                                         <CreateUnitForm
                                                             app=app
@@ -384,7 +385,7 @@ fn CreateUnitForm(
             <label class="field">
                 <span>"Nom"</span>
                 <input
-                    placeholder="R&D Pneu"
+                    placeholder="R&D"
                     prop:value=move || name.get()
                     on:input=move |ev| {
                         name.set(input_value(&ev));
@@ -546,7 +547,7 @@ fn MergeUnitForm(
         <form class="form-grid bu-form" on:submit=submit>
             <p class="field-help field-wide">
                 {format!(
-                    "Les produits et sous-unités de « {source_name} » seront déplacés, puis « {source_name} » sera supprimée."
+                    "Les produits et sous-unités de « {source_name} » seront déplacés, puis « {source_name} » sera supprimé."
                 )}
             </p>
             <label class="field field-wide">
@@ -581,7 +582,7 @@ fn DeleteUnitForm(
             ev.prevent_default();
             if let Some(removal) = app.run(repo().map_delete_business_unit(unit_id)) {
                 app.notify(format!(
-                    "Business unit supprimée : {} produit(s) détaché(s), {} sous-unité(s) replacée(s).",
+                    "Business unit supprimée : {} produit(s) détaché(s), {} sous-unité(s) replacé(s).",
                     removal.products_detached, removal.children_reparented
                 ));
                 app.navigate(Route::BusinessUnits { focus: None });
@@ -589,7 +590,7 @@ fn DeleteUnitForm(
         }>
             <p class="field-help field-wide">
                 {format!(
-                    "« {name} » sera supprimée. {product_count} produit(s) seront détachés ; {children_count} sous-unité(s) {target}."
+                    "« {name} » sera supprimé. {product_count} produit(s) seront détachés ; {children_count} sous-unité(s) {target}."
                 )}
             </p>
             <div class="actions field-wide">

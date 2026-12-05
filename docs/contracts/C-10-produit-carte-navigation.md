@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Réf.** | C-10 |
-| **Version** | 1.4 — 24/11/2026 (business unit, catalogue groupé et gestion) |
+| **Version** | 1.6 — 4/12/2026 (D-042 : business unit = unité d'organisation) |
 | **Statut** | **ACCEPTÉ / IMPLÉMENTÉ (première tranche)** — adossé à D-023/024, complété par D-025/027 ; ne modifie aucun contrat gelé |
 | **Propriétaires** | Produit (ontologie), UX (catalogue et carte), Dev Navigation (routes), Dev Core (projection) |
 | **Sources** | D-023, D-024, D-025, D-027 ; `functional-specifications.md` § « Cible v0.4 », FR-055..083 ; `docs/ui-spec.md` v2.2 |
@@ -26,20 +26,19 @@ Il ne fixe pas l'algorithme de placement, le rendu SVG, ni le stockage physique.
 
 | Terme | Type natif | Définition | N'est pas |
 |---|---|---|---|
-| **Produit** | `Product` | Unité durable de valeur, possédée par une équipe, avec cycle de vie, capacités, applications, interfaces et données. | Une application, un projet, un domaine. |
-| **Équipe** | `Team` | Unité durable de responsabilité, avec un type de topologie et une mission. | Un service, un département, un domaine. |
+| **Produit** | `Product` | Unité durable de valeur, possédée par une équipe, avec cycle de vie, capacités, applications, interfaces et données. | Une application, un projet, une business unit. |
+| **Équipe** | `Team` | Unité durable de responsabilité, avec un type de topologie et une mission. | Un service, un département, une business unit. |
 | **Value stream** | `ValueStream` | Flux de bout en bout qui produit un résultat pour un client ou un ayant droit. | Un processus BPMN, un produit. |
 | **Étape de value stream** | `ValueStreamStage` | Étape ordonnée du flux, avec la valeur produite. | Une tâche BPMN. |
 | **Capacité** | `Capability` | Aptitude stable et hiérarchique de l'entreprise. | Une fonction, un processus, une application. |
 | **Portefeuille** | `Portfolio` | Regroupement de produits pour l'investissement ou la navigation. | Un value stream. |
-| **Business unit** | `BusinessUnit` | Regroupement organisationnel facultatif du portefeuille. | Une société juridique, une équipe, un domaine. |
+| **Business unit** | `BusinessUnit` | Unité d'organisation facultative et hiérarchique du portefeuille. | Une société juridique, une équipe, une classification de connaissance. |
 | **Application** | `Application` | Système logiciel déployé, composé de composants et exposant/consommant des interfaces. | Un produit. |
 | **Composant applicatif** | `ApplicationComponent` | Partie d'une application (module, service, batch, adaptateur). | Une application. |
 | **Interface** | `Interface` | Point d'accès versionné et contractualisé entre un fournisseur et des consommateurs. | Une intégration, une flèche. |
 | **Version d'interface** | `InterfaceVersion` | Contrat daté, publiable et consommable. | L'interface elle-même. |
 | **Consommation** | `InterfaceConsumption` | Usage d'une version précise par un consommateur identifié. | Un simple lien graphique. |
 | **Nœud technique** | `TechnologyNode` | Infrastructure, plateforme, environnement ou réseau. | Une application. |
-| **Domaine métier** | `BusinessDomain` | Classification de connaissance ou de compétence. | Un propriétaire. |
 | **Initiative** | `Initiative` | Lot de changement daté (migration, programme, vague). | Un produit. |
 
 ## 3. Énumérations
@@ -84,13 +83,12 @@ Product
   lifecycle: LifecycleState
   criticality: Criticality
   parentProductId?: ProductId          // profondeur max 3
-  businessUnitId?: BusinessUnitId      // appartenance organisationnelle, 1
+  businessUnitId?: BusinessUnitId      // business unit d'appartenance, 0..1
   portfolioIds: PortfolioId[]
   accountableTeamId: TeamId            // exactement 1
   contributingTeamIds: TeamId[]
   primaryValueStreamId?: ValueStreamId // quartier d'accueil à L0
   primaryPortfolioId?: PortfolioId     // repli si pas de value stream
-  businessDomainIds: BusinessDomainId[]
   valuePropositionMarkdown?
   userIds: ObjectId[]                  // personas, acteurs, segments
   outcomeIds: ObjectId[]               // objectifs, OKR, résultats
@@ -115,8 +113,8 @@ Règles :
 | `PRD-006` | Une application utilisée par plus d'un produit est marquée `shared=true` et exposée comme couplage. |
 | `PRD-007` | Un produit plateforme expose au moins une interface à d'autres produits, ou porte l'anomalie `PLATFORM_WITHOUT_INTERFACE`. |
 | `PRD-033` | Un produit a un **value stream principal** (ou un portefeuille de repli) qui détermine son quartier d'accueil à L0. Il n'apparaît qu'une fois sur la carte ; ses contributions aux autres value streams sont des liens de contexte, jamais des duplications. Sans value stream principal, il est placé dans « Non rattaché » et signalé. |
-| `BU-001` | Un produit appartient à **au plus une business unit**. La business unit est un axe d'organisation, pas une taxonomie : elle ne remplace ni le value stream, ni le domaine métier, ni l'équipe accountable. |
-| `BU-002` | Une business unit a un nom unique et peut avoir une business unit parente. Elle ne crée ni équipe ni domaine métier. |
+| `BU-001` | Un produit appartient à **au plus une business unit**. La business unit est un axe d'organisation, pas une taxonomie : elle ne remplace ni le value stream ni l'équipe accountable. |
+| `BU-002` | Une business unit a un nom unique et peut avoir une business unit parente. Elle ne crée ni équipe ni value stream. |
 | `BU-003` | Le catalogue regroupe les produits par business unit lorsqu'il en existe ; les produits sans business unit forment le groupe « Sans business unit ». |
 | `BU-004` | Une business unit ne peut pas être sa propre parente. |
 | `BU-005` | Une fusion de business units exige une source et une cible distinctes. |
@@ -133,7 +131,7 @@ BusinessUnit
   revision
 ```
 
-- Axe **organisationnel** du portefeuille, distinct de la société juridique et du domaine métier.
+- Axe **organisationnel** du portefeuille, distinct de la société juridique. L'interface l'appelle **business unit**.
 - Un produit y est rattaché au plus une fois (`BU-001`).
 - Le catalogue peut grouper par business unit ; la carte L0 conserve les value streams comme quartiers et utilise la business unit comme filtre/lentille dans un premier temps.
 - Le cycle de vie (renommage, déplacement, fusion, suppression) est exposé par `#/business-units`. Une suppression détache les produits et replace les sous-unités ; une fusion déplace produits et sous-unités avant de supprimer la source.
@@ -321,7 +319,7 @@ Règles :
 | `PRD-029` | Une interface d'infrastructure a un fournisseur `TechnologyNode` et ne peut pas être exposée `PARTNER` ou `PUBLIC`. |
 | `PRD-030` | Une rupture de contrat crée une nouvelle version ; une consommation existante reste attachée à l'ancienne version jusqu'à migration explicite. |
 
-### 4.7 `TechnologyNode`, `BusinessDomain`, `Portfolio`, `Initiative`
+### 4.7 `TechnologyNode`, `Portfolio`, `Initiative`
 
 ```text
 TechnologyNode
@@ -334,14 +332,6 @@ TechnologyNode
   applicationIds: ApplicationId[]
   interfaceIds: InterfaceId[]
   lifecycle: LifecycleState
-  revision
-
-BusinessDomain
-  id
-  name
-  description?
-  parentId?: BusinessDomainId
-  classifiedObjectIds: ObjectId[]       // lecture ; la relation est portée par l'objet
   revision
 
 Portfolio
@@ -383,7 +373,7 @@ Initiative
 | `INTERFACE_HAS_VERSION` | Interface → Version | 1..n | Versionnage |
 | `CONSUMPTION_OF_VERSION` | Consumption → Version | 1 | Contrat |
 | `APPLICATION_DEPLOYED_ON` | Application → TechnologyNode | 1..n | Déploiement |
-| `BUSINESS_DOMAIN_CLASSIFIES` | BusinessDomain → Object | 0..n | Classification |
+| `BUSINESS_UNIT_GROUPS_PRODUCTS` | BusinessUnit → Product | 0..n | Appartenance organisationnelle |
 | `PRODUCT_DEPENDS_ON_PRODUCT` | Product → Product | 0..n | **Dérivée** des consommations d'interface ; non saisie par défaut |
 | `PLATFORM_PROVIDES_TO_PRODUCT` | Product → Product | 0..n | **Dérivée** des interfaces exposées par un produit plateforme |
 | `PROCESS_REALIZES_STAGE` | BPMN Process → Stage | 0..n | Traçabilité BPMN |
@@ -658,7 +648,8 @@ Une arête de carte représente un ensemble de `InterfaceConsumption`. Elle est 
 /applications/:id/components/:compId   Composant
 /infrastructure/:id                    Page nœud (L4)
 /interfaces/:id                        Page interface
-/business-domains/:id                  Page domaine métier (classification)
+/business-units                        Gestion des business units
+/business-units/:id                    Page business unit (unité d'organisation)
 /portfolios/:id                        Page portefeuille
 /library/products                      Bibliothèque, onglet Produits
 /library/teams                         Bibliothèque, onglet Équipes
@@ -684,7 +675,7 @@ Règles :
 1. Un lien partagé ouvre toujours en `read`, même pour l'auteur.
 2. Le lien ne transporte ni sélection d'édition, ni secret, ni état de formulaire.
 3. Le lien est reproductible : mêmes paramètres + même révision ⇒ même projection.
-4. Les anciennes routes `/library/domains/:id` et `/view/domains/:id` restent des alias de `/business-domains/:id`.
+4. Les anciennes routes `#/domains`, `#/business-domains/:id`, `/library/domains/:id` et `/view/domains/:id` restent des alias de `/business-units` et `/business-units/:id`.
 5. Les routes `/design/:id` et `/view/diagrams/:id` restent celles de l'Atelier ; la carte ne les remplace pas.
 
 ### 9.1 URIs canoniques
@@ -698,7 +689,7 @@ Règles :
 | Capacité | `arch://capability/{id}` | `/capabilities/{id}` |
 | Application | `arch://application/{id}` | `/applications/{id}` |
 | Nœud technique | `arch://node/{id}` | `/infrastructure/{id}` |
-| Domaine métier | `arch://business-domain/{id}` | `/business-domains/{id}` |
+| Business unit | `arch://business-unit/{id}` | `/business-units/{id}` |
 | Interface | `arch://interface/{id}` | `/interfaces/{id}` |
 | Version | `arch://version/{id}` | `/interfaces/{interfaceId}` (version ciblée) |
 

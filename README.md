@@ -6,8 +6,8 @@ les applications et les interfaces.
 
 | | |
 |---|---|
-| **Cible produit** | v0.4 — portail Enterprise Architecture à l'accueil, portefeuille `#/products`, carte `#/map`, contexte transversal, fiches domaine (D-023/024/025/027/028/029) |
-| **Implémentation présente** | v0.4 : portail Enterprise Landscape, portefeuille filtrable, carte L0–L4, contexte BU/domaine/géographie/date, géographies et état d'architecture, fiches domaine, ontologie native, création inline ; Atelier MVP3 conservé |
+| **Cible produit** | v0.4 — portail Enterprise Architecture à l'accueil, portefeuille `#/products`, carte `#/map`, contexte transversal, fiches business unit (D-023/024/025/027/028/029/042) |
+| **Implémentation présente** | v0.4 : portail Enterprise Landscape, portefeuille filtrable, carte L0–L4, contexte business unit/géographie/date, géographies et état d'architecture, fiches business unit, ontologie native, création inline ; Atelier MVP3 conservé |
 | **Statut de ce dépôt** | **Le portail, la carte produit et le contexte géographique sont implémentés et testés** ; les roadmaps/versions d'architecture restent à modéliser. |
 | **Front** | Rust + Leptos 0.8 → WebAssembly |
 | **Moteur** | `archifier-core` : règles, temporalité, `arch://`, bus `ViewCommand` |
@@ -26,11 +26,11 @@ classification et regroupement.
 La cible v0.4 renverse le parcours (D-023) :
 
 1. `/` ouvre le **portail Enterprise Architecture** (D-028) ; le **portefeuille de produits**
-   est sur `#/products` (D-025), groupé par **business unit** lorsqu'il en existe (D-027) ; la
+   est sur `#/products` (D-025), groupé par **business unit** lorsqu'il en existe (D-042) ; la
    carte est sur `#/map` ;
-2. le **contexte d'architecture** (BU, domaine métier, date de référence) est partagé et
+2. le **contexte d'architecture** (business unit, date de référence) est partagé et
    persisté ; il filtre le portail, le portefeuille, la Bibliothèque, la Carte, l'inventaire du
-   Contrôle et les fiches domaine (D-029) ;
+   Contrôle et les fiches business unit (D-029) ;
 3. on zoome sur un **value stream**, un **produit**, une **application**, puis une
    **infrastructure** ;
 4. les **interfaces** sont visibles à chaque niveau, avec fournisseur, consommateurs,
@@ -39,13 +39,14 @@ La cible v0.4 renverse le parcours (D-023) :
    la lecture sans déplacer la géographie ;
 6. l'**Atelier** reste la surface d'édition des vues authored, atteinte depuis la carte.
 
-Le domaine devient un **domaine métier** : une classification. La responsabilité est portée
-par une **équipe** qui possède des **produits** et opère des **applications**.
+La **business unit** est l'unité d'organisation : elle regroupe les produits.
+La responsabilité est portée par une **équipe** qui possède des **produits** et opère des
+**applications**. Le domaine métier séparé est supprimé (D-042).
 
 | Avant (MVP3) | Après (cible v0.4) |
 |---|---|
 | Accueil = Atelier, choix d'une intention | Accueil = portail Enterprise Architecture ; portefeuille = `#/products` |
-| Domaine = pivot de propriété et de navigation | Produit + équipe ; domaine = classification |
+| Domaine = pivot de propriété et de navigation | Produit + équipe ; business unit = unité d'organisation |
 | Intention de vue = préalable | Lentille de carte ou action de détail |
 | Interface = flèche ou domaine fournisseur | Interface = objet versionné, fournisseur/consommateurs |
 | Application = composant ArchiMate | Application = système utilisé par des produits ; composant = partie |
@@ -93,7 +94,7 @@ L0  Entreprise        quartiers = value streams / portefeuilles
   ontologie, règles `PRD-*`, portefeuille, carte, lentilles, pages, interfaces, migration,
   FR-055..082, scénarios d'acceptation, trajectoire.
 - `docs/ui-spec.md` v2.5 — portail Enterprise Landscape, portefeuille, carte, cinq niveaux,
-  lentilles, fiches produit/domaine/équipe/value stream/capacité/application/infrastructure,
+  lentilles, fiches produit/business unit/équipe/value stream/capacité/application/infrastructure,
   contexte transversal, états, accessibilité.
 - `docs/contracts/C-10-produit-carte-navigation.md` — objets, cardinalités, portefeuille
   (`ProductQuery`), projection `MapQuery → MapProjection`, routes, agrégation, codes
@@ -112,26 +113,26 @@ est sur `#/products` (`ProductQuery::home()`, D-025). La **Carte de l'entreprise
 ### Le portail Enterprise Architecture (`#/`)
 
 - header « Enterprise Architecture » et section **Enterprise Landscape** ;
-- quatre projections du même référentiel : capacités, value streams, organisation, domaines ;
-- bandes de familles de capacités avec maturité, applications, BU, criticité et liens vers
-  les fiches capacité ;
+- trois projections du même référentiel : capacités, value streams, business units ;
+- tuiles de capacités avec maturité, applications, business units, criticité et liens vers les
+  fiches capacité ;
 - perspectives Business, Solution, Data, Integration, Technology, Security et bloc
   Transformation & gouvernance ;
-- **contexte d'architecture** partagé et persisté : business unit, domaine métier, date de
+- **contexte d'architecture** partagé et persisté : business unit, date de
   référence ; recherche locale au portail ;
 - application du contexte au portail, au portefeuille, aux listes produits/équipes/value
   streams/capacités de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches
-  domaine ;
-- la date de référence filtre les interfaces de la Carte, des fiches domaine et de
+  business unit ;
+- la date de référence filtre les interfaces de la Carte, des fiches business unit et de
   l'inventaire du Contrôle ;
-- fiches domaine : capacités, value streams, organisation, applications, interfaces,
-  information, technologie, processus, roadmap, décisions et produits classés ;
+- fiches business unit : capacités, value streams, organisation, applications, interfaces,
+  information, technologie, processus, roadmap, décisions et produits de la business unit ;
 - limites : géographie et état As-Is/Transition/To-Be non modélisés.
 
 ### Le portefeuille de produits (`#/products`)
 
 - liste de cartes produit avec recherche et filtres : équipe, type, cycle de vie,
-  criticité, business unit, domaine métier, value stream, capacité, application,
+  criticité, business unit, value stream, capacité, application,
   niveau/exposition d'interface, complétude ;
 - chaque carte montre l'équipe accountable, le value stream, les compteurs de capacités,
   applications et interfaces, les signaux et les manques ;
@@ -153,7 +154,7 @@ est sur `#/products` (`ProductQuery::home()`, D-025). La **Carte de l'entreprise
 - création inline non modale : produit, équipe, value stream, application, interface,
   capacité, nœud ;
 - pages d'objet : produit, équipe, value stream, étape, capacité, application,
-  composant, interface, infrastructure, domaine métier ;
+  composant, interface, infrastructure, business unit ;
 - bouton « Charger un exemple » pour un référentiel de démonstration (recherche,
   développement et industrialisation d'un manufacturier de pneumatiques),
   jamais chargé automatiquement et jamais destructif.
@@ -215,7 +216,7 @@ node scripts\serve.mjs 4173
 
 Puis <http://127.0.0.1:4173/>. Le premier lancement ouvre le **portail Enterprise
 Architecture** sur un référentiel **vide** : chargez l'exemple, ou commencez par le
-portefeuille de produits. Aucun formulaire de domaine n'est demandé.
+portefeuille de produits. Aucun formulaire de business unit n'est demandé.
 
 ```powershell
 cargo test --workspace

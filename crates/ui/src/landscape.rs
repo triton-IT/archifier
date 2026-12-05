@@ -1,9 +1,9 @@
 //! `/` — portail Enterprise Landscape.
 //!
 //! La page d'accueil est une lecture synthétique du référentiel, pas un
-//! inventaire : capacités, valeur, organisation et domaines sont quatre
-//! projections du même modèle. Les filtres de contexte (business unit,
-//! domaine, recherche) restent locaux à la page ; ils ne cloisonnent pas les
+//! inventaire : capacités, valeur et business units sont trois
+//! projections du même modèle. Les filtres de contexte (business unit, géographie,
+//! recherche) restent locaux à la page ; ils ne cloisonnent pas les
 //! espaces de modélisation.
 
 use crate::router::{ControlTab, LibraryTab, Route};
@@ -13,59 +13,13 @@ use archifier_core::ObjectId;
 use leptos::prelude::*;
 use std::collections::BTreeSet;
 
-/// Quatre projections d'un même référentiel.
+/// Trois projections d'un même référentiel. La business unit est l'unité
+/// d'organisation ; il n'existe plus de classification métier séparée.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LandscapeView {
     Capabilities,
     ValueStreams,
-    Organisation,
-    Domains,
-}
-
-/// Les bandes sont une lecture de présentation : elles ne créent aucun objet
-/// dans le référentiel et ne remplacent pas la hiérarchie des capacités.
-const BAND_LABELS: [&str; 4] = [
-    "Concevoir & développer",
-    "Industrialiser & délivrer",
-    "Gouverner & garantir",
-    "Capacités transverses",
-];
-
-const DOMAIN_LABELS: [&str; 7] = [
-    "Ingénierie produit",
-    "Matériaux & formulation",
-    "Essais & validation",
-    "Industrialisation",
-    "Chaîne d'approvisionnement",
-    "Qualité & conformité",
-    "Autres capacités",
-];
-
-const DOMAIN_BANDS: [usize; 7] = [0, 0, 0, 1, 1, 2, 3];
-
-fn domain_index(name: &str) -> usize {
-    let name = name.to_lowercase();
-    if name.contains("essai") || name.contains("test") {
-        2
-    } else if name.contains("matière") || name.contains("matériau") || name.contains("formulation")
-    {
-        1
-    } else if name.contains("industrial") {
-        3
-    } else if name.contains("fournisseur") || name.contains("achat") || name.contains("approvision")
-    {
-        4
-    } else if name.contains("qualit") || name.contains("homolog") || name.contains("conform") {
-        5
-    } else if name.contains("architect")
-        || name.contains("ingénierie")
-        || name.contains("simulation")
-        || name.contains("produit")
-    {
-        0
-    } else {
-        6
-    }
+    BusinessUnits,
 }
 
 #[derive(Clone)]
@@ -73,26 +27,13 @@ struct CapabilityEntry {
     id: ObjectId,
     name: String,
     criticality: Criticality,
+    maturity: Option<u8>,
     product_count: usize,
-}
-
-struct DomainEntry {
-    label: &'static str,
-    capabilities: Vec<CapabilityEntry>,
     application_count: usize,
-    business_unit_count: usize,
-    average_maturity: Option<f32>,
-}
-
-struct BandEntry {
-    label: &'static str,
-    color: usize,
-    capability_count: usize,
-    domains: Vec<DomainEntry>,
 }
 
 struct CapabilityLandscape {
-    bands: Vec<BandEntry>,
+    capabilities: Vec<CapabilityEntry>,
     capability_count: usize,
     application_count: usize,
     business_unit_count: usize,
@@ -109,17 +50,7 @@ struct ValueStreamEntry {
     application_count: usize,
 }
 
-struct OrganisationEntry {
-    id: ObjectId,
-    name: String,
-    description: String,
-    product_count: usize,
-    capability_count: usize,
-    application_count: usize,
-    teams: Vec<(ObjectId, String)>,
-}
-
-struct BusinessDomainEntry {
+struct BusinessUnitEntry {
     id: ObjectId,
     name: String,
     description: String,
@@ -127,6 +58,7 @@ struct BusinessDomainEntry {
     capability_count: usize,
     business_unit_count: usize,
     application_count: usize,
+    teams: Vec<(ObjectId, String)>,
 }
 
 #[component]
@@ -153,29 +85,18 @@ pub fn LandscapePage(app: App) -> impl IntoView {
             )
         })
         .collect();
-    let domain_options: Vec<(String, String)> = data
-        .domains
-        .iter()
-        .map(|domain| (domain.id.to_string(), domain.name.clone()))
-        .collect();
     let bu_names: Vec<(ObjectId, String)> = data
         .business_units
         .iter()
         .map(|unit| (unit.id, unit.name.clone()))
         .collect();
-    let domain_names: Vec<(ObjectId, String)> = data
-        .domains
-        .iter()
-        .map(|domain| (domain.id, domain.name.clone()))
-        .collect();
     let bu_names_scope = bu_names.clone();
-    let domain_names_scope = domain_names.clone();
 
     let status = if empty {
         "Référentiel vide".to_string()
     } else {
         format!(
-            "Référentiel · {} · {} · {} BU",
+            "Référentiel · {} · {} · {} business units",
             plural(data.capabilities.len(), "capacité", "capacités"),
             plural(data.applications.len(), "application", "applications"),
             data.business_units.len()
@@ -186,7 +107,6 @@ pub fn LandscapePage(app: App) -> impl IntoView {
 
     let reset = move |_: web_sys::MouseEvent| {
         app.context_bu.set(None);
-        app.context_domain.set(None);
         search.set(String::new());
     };
     let reset_context = reset;
@@ -200,18 +120,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                     .find(|(candidate, _)| *candidate == id)
                     .map(|(_, name)| name.clone())
             })
-            .unwrap_or_else(|| "Toutes les BU".into())
-    };
-    let selected_domain_label = move || {
-        app.context_domain
-            .get()
-            .and_then(|id| {
-                domain_names_scope
-                    .iter()
-                    .find(|(candidate, _)| *candidate == id)
-                    .map(|(_, name)| name.clone())
-            })
-            .unwrap_or_else(|| "Tous les domaines".into())
+            .unwrap_or_else(|| "Toutes les business units".into())
     };
 
     let data_objects = data
@@ -227,20 +136,16 @@ pub fn LandscapePage(app: App) -> impl IntoView {
     let content = move || {
         let current = mode.get();
         let business_unit = app.context_bu.get();
-        let business_domain = app.context_domain.get();
         let site = app.context_site.get();
         let query = search.get().trim().to_lowercase();
 
         match current {
             LandscapeView::Capabilities => {
                 let landscape = store.with_value(|data| {
-                    build_capability_landscape(data, business_unit, business_domain, site, &query)
+                    build_capability_landscape(data, business_unit, site, &query)
                 });
-                if landscape.bands.is_empty() {
-                    let action = if business_unit.is_some()
-                        || business_domain.is_some()
-                        || !query.is_empty()
-                    {
+                if landscape.capabilities.is_empty() {
+                    let action = if business_unit.is_some() || !query.is_empty() {
                         view! {
                             <button class="btn" type="button" on:click=reset>
                                 "Réinitialiser le contexte"
@@ -263,14 +168,10 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                 }
             }
             LandscapeView::ValueStreams => {
-                let entries = store.with_value(|data| {
-                    build_value_streams(data, business_unit, business_domain, site, &query)
-                });
+                let entries =
+                    store.with_value(|data| build_value_streams(data, business_unit, site, &query));
                 if entries.is_empty() {
-                    let action = if business_unit.is_some()
-                        || business_domain.is_some()
-                        || !query.is_empty()
-                    {
+                    let action = if business_unit.is_some() || !query.is_empty() {
                         view! {
                             <button class="btn" type="button" on:click=reset>
                                 "Réinitialiser le contexte"
@@ -292,10 +193,9 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                     render_value_streams(entries)
                 }
             }
-            LandscapeView::Organisation => {
-                let entries = store.with_value(|data| {
-                    build_organisation(data, business_unit, business_domain, site, &query)
-                });
+            LandscapeView::BusinessUnits => {
+                let entries = store
+                    .with_value(|data| build_business_units(data, business_unit, site, &query));
                 if entries.is_empty() {
                     let action = view! {
                         <a class="btn" href="#/business-units">"Gérer les business units"</a>
@@ -303,29 +203,11 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                     .into_any();
                     landscape_no_result(
                         "Aucune business unit dans ce périmètre.",
-                        "L'organisation se renseigne dans la page Business units.",
+                        "Une business unit est une unité d'organisation qui regroupe les produits.",
                         action,
                     )
                 } else {
-                    render_organisation(entries)
-                }
-            }
-            LandscapeView::Domains => {
-                let entries = store.with_value(|data| {
-                    build_business_domains(data, business_unit, business_domain, site, &query)
-                });
-                if entries.is_empty() {
-                    let action = view! {
-                        <a class="btn" href="#/library/domains">"Parcourir les domaines"</a>
-                    }
-                    .into_any();
-                    landscape_no_result(
-                        "Aucun domaine dans ce périmètre.",
-                        "Les domaines métier classifient les produits ; ils ne les possèdent pas.",
-                        action,
-                    )
-                } else {
-                    render_business_domains(entries)
+                    render_business_units(entries)
                 }
             }
         }
@@ -338,7 +220,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                     <p class="landscape-eyebrow">"Portail d'architecture"</p>
                     <h1>"Enterprise Architecture"</h1>
                     <p class="landscape-subtitle">
-                        "La lecture commune du groupe : capacités, valeur, organisation et domaines."
+                        "La lecture commune du groupe : capacités, valeur et business units."
                     </p>
                     <p class="landscape-scope-line">{status}</p>
                 </div>
@@ -360,7 +242,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                     <section class="landscape-context" aria-label="Contexte d'architecture">
                         <div class="landscape-context-filters">
                             <label class="landscape-field">
-                                <span>"Périmètre"</span>
+                                <span>"Business unit"</span>
                                 <select
                                     aria-label="Business unit"
                                     prop:value=move || app.context_bu.get().map(|id| id.to_string()).unwrap_or_default()
@@ -368,23 +250,8 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                                         app.context_bu.set(parse_object_id(&input_value(&event)));
                                     }
                                 >
-                                    <option value="">"Toutes les BU"</option>
+                                    <option value="">"Toutes les business units"</option>
                                     {bu_options.into_iter().map(|(id, label)| view! {
-                                        <option value=id>{label}</option>
-                                    }).collect_view()}
-                                </select>
-                            </label>
-                            <label class="landscape-field">
-                                <span>"Domaine métier"</span>
-                                <select
-                                    aria-label="Domaine métier"
-                                    prop:value=move || app.context_domain.get().map(|id| id.to_string()).unwrap_or_default()
-                                    on:change=move |event| {
-                                        app.context_domain.set(parse_object_id(&input_value(&event)));
-                                    }
-                                >
-                                    <option value="">"Tous les domaines"</option>
-                                    {domain_options.into_iter().map(|(id, label)| view! {
                                         <option value=id>{label}</option>
                                     }).collect_view()}
                                 </select>
@@ -405,7 +272,6 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                                 on:click=reset_context
                                 class:hidden=move || {
                                     app.context_bu.get().is_none()
-                                        && app.context_domain.get().is_none()
                                         && search.get().trim().is_empty()
                                 }
                             >
@@ -416,8 +282,6 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                             <span class="landscape-context-summary">
                                 <span class="landscape-context-label">"Contexte sélectionné"</span>
                                 <span>{selected_bu_label}</span>
-                                <span class="dot" aria-hidden="true">"·"</span>
-                                <span>{selected_domain_label}</span>
                                 <span class="dot" aria-hidden="true">"·"</span>
                                 <span>"État porté par les vues"</span>
                             </span>
@@ -434,7 +298,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                             <div>
                                 <h2 id="enterprise-landscape-title">"Enterprise Landscape"</h2>
                                 <p class="muted">
-                                    "Vue synthétique du groupe par capacités, valeur, organisation et domaines."
+                                    "Vue synthétique du groupe par capacités, valeur et business units."
                                 </p>
                             </div>
                             <div class="landscape-views" role="group" aria-label="Représentation du paysage">
@@ -452,16 +316,10 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                                 >"Value streams"</button>
                                 <button
                                     type="button"
-                                    class:active=move || mode.get() == LandscapeView::Organisation
-                                    aria-pressed=move || (mode.get() == LandscapeView::Organisation).to_string()
-                                    on:click=move |_| mode.set(LandscapeView::Organisation)
-                                >"Organisation"</button>
-                                <button
-                                    type="button"
-                                    class:active=move || mode.get() == LandscapeView::Domains
-                                    aria-pressed=move || (mode.get() == LandscapeView::Domains).to_string()
-                                    on:click=move |_| mode.set(LandscapeView::Domains)
-                                >"Domaines"</button>
+                                    class:active=move || mode.get() == LandscapeView::BusinessUnits
+                                    aria-pressed=move || (mode.get() == LandscapeView::BusinessUnits).to_string()
+                                    on:click=move |_| mode.set(LandscapeView::BusinessUnits)
+                                >"Business units"</button>
                             </div>
                         </header>
 
@@ -653,7 +511,7 @@ fn landscape_empty(app: App) -> AnyView {
                 <span class="catalog-step-num">"2"</span>
                 <div>
                     <strong>"Lire le paysage"</strong>
-                    <span>"Capacités, value streams, organisation et domaines."</span>
+                    <span>"Capacités, value streams et business units."</span>
                 </div>
             </div>
             <div class="catalog-start-step">
@@ -671,99 +529,56 @@ fn landscape_empty(app: App) -> AnyView {
 fn build_capability_landscape(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
-    business_domain: Option<ObjectId>,
     site: Option<ObjectId>,
     query: &str,
 ) -> CapabilityLandscape {
-    let mut domain_caps: Vec<Vec<CapabilityEntry>> =
-        (0..DOMAIN_LABELS.len()).map(|_| Vec::new()).collect();
-    let mut domain_apps: Vec<BTreeSet<ObjectId>> =
-        (0..DOMAIN_LABELS.len()).map(|_| BTreeSet::new()).collect();
-    let mut domain_bus: Vec<BTreeSet<ObjectId>> =
-        (0..DOMAIN_LABELS.len()).map(|_| BTreeSet::new()).collect();
-    let mut domain_maturity: Vec<(u32, usize)> = (0..DOMAIN_LABELS.len()).map(|_| (0, 0)).collect();
+    let mut capabilities = Vec::new();
     let mut all_apps = BTreeSet::new();
-    let mut all_bus = BTreeSet::new();
+    let mut all_units = BTreeSet::new();
 
     for capability in &data.capabilities {
-        let products = filtered_products(data, capability.id, business_unit, business_domain, site);
-        if (business_unit.is_some() || business_domain.is_some()) && products.is_empty() {
+        let products = filtered_products(data, capability.id, business_unit, site);
+        if business_unit.is_some() && products.is_empty() {
             continue;
         }
         if !capability_matches(data, capability, &products, query) {
             continue;
         }
-        let index = domain_index(&capability.name);
-        if let Some(maturity) = capability.maturity {
-            let entry = &mut domain_maturity[index];
-            entry.0 += u32::from(maturity);
-            entry.1 += 1;
-        }
+        let applications: BTreeSet<ObjectId> = products
+            .iter()
+            .flat_map(|product| product.application_ids.iter().copied())
+            .collect();
+        all_apps.extend(applications.iter().copied());
         for product in &products {
-            domain_apps[index].extend(product.application_ids.iter().copied());
-            all_apps.extend(product.application_ids.iter().copied());
-            if let Some(bu) = product.business_unit_id {
-                domain_bus[index].insert(bu);
-                all_bus.insert(bu);
-            }
+            all_units.extend(product.business_unit_id);
         }
-        domain_caps[index].push(CapabilityEntry {
+        capabilities.push(CapabilityEntry {
             id: capability.id,
             name: capability.name.clone(),
             criticality: capability.criticality,
+            maturity: capability.maturity,
             product_count: products.len(),
+            application_count: applications.len(),
         });
     }
-
-    let mut bands: Vec<BandEntry> = BAND_LABELS
-        .iter()
-        .enumerate()
-        .map(|(index, label)| BandEntry {
-            label,
-            color: index,
-            capability_count: 0,
-            domains: Vec::new(),
-        })
-        .collect();
-
-    for (index, mut capabilities) in domain_caps.into_iter().enumerate() {
-        if capabilities.is_empty() {
-            continue;
-        }
-        capabilities.sort_by(|a, b| {
-            a.criticality
-                .cmp(&b.criticality)
-                .then_with(|| a.name.cmp(&b.name))
-        });
-        let capability_count = capabilities.len();
-        let (sum, count) = domain_maturity[index];
-        let average_maturity = (count > 0).then(|| sum as f32 / count as f32);
-        let domain = DomainEntry {
-            label: DOMAIN_LABELS[index],
-            capabilities,
-            application_count: domain_apps[index].len(),
-            business_unit_count: domain_bus[index].len(),
-            average_maturity,
-        };
-        let band = DOMAIN_BANDS[index];
-        bands[band].capability_count += capability_count;
-        bands[band].domains.push(domain);
-    }
-    bands.retain(|band| !band.domains.is_empty());
-    let capability_count = bands.iter().map(|band| band.capability_count).sum();
+    capabilities.sort_by(|a, b| {
+        a.criticality
+            .cmp(&b.criticality)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let capability_count = capabilities.len();
 
     CapabilityLandscape {
-        bands,
+        capabilities,
         capability_count,
         application_count: all_apps.len(),
-        business_unit_count: all_bus.len(),
+        business_unit_count: all_units.len(),
     }
 }
 
 fn build_value_streams(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
-    business_domain: Option<ObjectId>,
     site: Option<ObjectId>,
     query: &str,
 ) -> Vec<ValueStreamEntry> {
@@ -776,8 +591,6 @@ fn build_value_streams(
                 .filter(|product| product.primary_value_stream_id == Some(stream.id))
                 .filter(|product| {
                     business_unit.is_none_or(|id| product.business_unit_id == Some(id))
-                        && business_domain
-                            .is_none_or(|id| product.business_domain_ids.contains(&id))
                         && site.is_none_or(|id| data.product_has_site(product, id))
                 })
                 .collect();
@@ -789,7 +602,7 @@ fn build_value_streams(
             if !query.is_empty() && !text_match && !product_match {
                 return None;
             }
-            if (business_unit.is_some() || business_domain.is_some()) && products.is_empty() {
+            if business_unit.is_some() && products.is_empty() {
                 return None;
             }
 
@@ -831,13 +644,12 @@ fn build_value_streams(
         .collect()
 }
 
-fn build_organisation(
+fn build_business_units(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
-    business_domain: Option<ObjectId>,
     site: Option<ObjectId>,
     query: &str,
-) -> Vec<OrganisationEntry> {
+) -> Vec<BusinessUnitEntry> {
     data.business_units
         .iter()
         .filter(|unit| business_unit.is_none_or(|id| id == unit.id))
@@ -849,18 +661,12 @@ fn build_organisation(
                 .products
                 .iter()
                 .filter(|product| product.business_unit_id == Some(unit.id))
-                .filter(|product| {
-                    business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
-                })
                 .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
                 .filter(|product| {
                     text_match || query.is_empty() || product_matches(data, product, query)
                 })
                 .collect();
             if !query.is_empty() && !text_match && products.is_empty() {
-                return None;
-            }
-            if business_domain.is_some() && products.is_empty() {
                 return None;
             }
 
@@ -878,68 +684,15 @@ fn build_organisation(
                 .filter_map(|id| data.team(id).map(|team| (id, team.name.clone())))
                 .collect();
 
-            Some(OrganisationEntry {
+            Some(BusinessUnitEntry {
                 id: unit.id,
                 name: unit.name.clone(),
                 description: unit.description.clone(),
                 product_count: products.len(),
                 capability_count: capability_ids.len(),
+                business_unit_count: data.business_unit_descendants(unit.id).len(),
                 application_count: application_ids.len(),
                 teams,
-            })
-        })
-        .collect()
-}
-
-fn build_business_domains(
-    data: &MapDataset,
-    business_unit: Option<ObjectId>,
-    business_domain: Option<ObjectId>,
-    site: Option<ObjectId>,
-    query: &str,
-) -> Vec<BusinessDomainEntry> {
-    data.domains
-        .iter()
-        .filter(|domain| business_domain.is_none_or(|id| id == domain.id))
-        .filter_map(|domain| {
-            let text_match =
-                text_matches(&domain.name, query) || text_matches(&domain.description, query);
-            let products: Vec<&Product> = data
-                .products
-                .iter()
-                .filter(|product| product.business_domain_ids.contains(&domain.id))
-                .filter(|product| {
-                    business_unit.is_none_or(|id| product.business_unit_id == Some(id))
-                })
-                .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
-                .filter(|product| {
-                    text_match || query.is_empty() || product_matches(data, product, query)
-                })
-                .collect();
-            if !query.is_empty() && !text_match && products.is_empty() {
-                return None;
-            }
-            if business_unit.is_some() && products.is_empty() {
-                return None;
-            }
-
-            let mut capability_ids = BTreeSet::new();
-            let mut business_units = BTreeSet::new();
-            let mut application_ids = BTreeSet::new();
-            for product in &products {
-                capability_ids.extend(product.capability_ids.iter().copied());
-                business_units.extend(product.business_unit_id);
-                application_ids.extend(product.application_ids.iter().copied());
-            }
-
-            Some(BusinessDomainEntry {
-                id: domain.id,
-                name: domain.name.clone(),
-                description: domain.description.clone(),
-                product_count: products.len(),
-                capability_count: capability_ids.len(),
-                business_unit_count: business_units.len(),
-                application_count: application_ids.len(),
             })
         })
         .collect()
@@ -949,16 +702,12 @@ fn filtered_products(
     data: &MapDataset,
     capability_id: ObjectId,
     business_unit: Option<ObjectId>,
-    business_domain: Option<ObjectId>,
     site: Option<ObjectId>,
 ) -> Vec<&Product> {
     data.products
         .iter()
         .filter(|product| product.capability_ids.contains(&capability_id))
         .filter(|product| business_unit.is_none_or(|id| product.business_unit_id == Some(id)))
-        .filter(|product| {
-            business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
-        })
         .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
         .collect()
 }
@@ -972,9 +721,7 @@ fn capability_matches(
     if query.is_empty() {
         return true;
     }
-    if text_matches(&capability.name, query)
-        || text_matches(DOMAIN_LABELS[domain_index(&capability.name)], query)
-    {
+    if text_matches(&capability.name, query) {
         return true;
     }
     products
@@ -1010,12 +757,6 @@ fn product_matches(data: &MapDataset, product: &Product, query: &str) -> bool {
     {
         return true;
     }
-    if product.business_domain_ids.iter().any(|id| {
-        data.domain(*id)
-            .is_some_and(|domain| text_matches(&domain.name, query))
-    }) {
-        return true;
-    }
     for application_id in &product.application_ids {
         if data
             .application(*application_id)
@@ -1046,51 +787,44 @@ fn render_capability_landscape(landscape: CapabilityLandscape) -> AnyView {
                 {" · "}
                 {plural(landscape.application_count, "application", "applications")}
                 {" · "}
-                {format!("{} BU", landscape.business_unit_count)}
+                {plural(landscape.business_unit_count, "business unit", "business units")}
             </span>
         </div>
-        <div class="landscape-bands">
-            {landscape.bands.into_iter().map(|band| view! {
-                <section class=format!("landscape-band band-{}", band.color)>
-                    <header class="landscape-band-head">
-                        <span class="landscape-band-dot" aria-hidden="true"></span>
-                        <h3>{band.label}</h3>
-                        <span class="landscape-band-count">
-                            {plural(band.capability_count, "capacité", "capacités")}
-                        </span>
-                    </header>
-                    <div class="landscape-domains">
-                        {band.domains.into_iter().map(render_domain_tile).collect_view()}
-                    </div>
-                </section>
-            }).collect_view()}
+        <div class="landscape-domains">
+            {landscape.capabilities.into_iter().map(render_capability_tile).collect_view()}
         </div>
     }
     .into_any()
 }
 
-fn render_domain_tile(domain: DomainEntry) -> AnyView {
-    let maturity_label = domain
-        .average_maturity
-        .map(|value| format!("Maturité {value:.1}/5"))
+fn render_capability_tile(capability: CapabilityEntry) -> AnyView {
+    let maturity_label = capability
+        .maturity
+        .map(|value| format!("Maturité {value}/5"))
         .unwrap_or_else(|| "Maturité à renseigner".into());
-    let maturity_width = domain
-        .average_maturity
-        .map(|value| format!("{:.0}%", (value / 5.0 * 100.0).clamp(0.0, 100.0)))
+    let maturity_width = capability
+        .maturity
+        .map(|value| format!("{:.0}%", (f32::from(value) / 5.0 * 100.0).clamp(0.0, 100.0)))
         .unwrap_or_else(|| "0%".into());
 
     view! {
         <article class="landscape-domain">
             <header class="landscape-domain-head">
-                <h4>{domain.label}</h4>
+                <h4>
+                    <a class="landscape-capability-link" href=Route::Capability { id: capability.id }.to_hash()>
+                        {capability.name}
+                    </a>
+                </h4>
                 <span class="landscape-domain-count">
-                    {plural(domain.capabilities.len(), "capacité", "capacités")}
+                    {plural(capability.product_count, "produit", "produits")}
                 </span>
             </header>
             <p class="landscape-domain-meta">
-                <span>{plural(domain.application_count, "application", "applications")}</span>
+                <span>{plural(capability.application_count, "application", "applications")}</span>
                 <span class="dot" aria-hidden="true">"·"</span>
-                <span>{format!("{} BU", domain.business_unit_count)}</span>
+                <span class=format!("tag {}", criticality_tag(capability.criticality))>
+                    {capability.criticality.label()}
+                </span>
             </p>
             <div class="landscape-maturity">
                 <div class="landscape-maturity-bar" aria-hidden="true">
@@ -1098,24 +832,6 @@ fn render_domain_tile(domain: DomainEntry) -> AnyView {
                 </div>
                 <span class="landscape-maturity-label">{maturity_label}</span>
             </div>
-            <ul class="landscape-capability-list">
-                {domain.capabilities.into_iter().map(|capability| view! {
-                    <li class="landscape-capability">
-                        <a
-                            class="landscape-capability-link"
-                            href=Route::Capability { id: capability.id }.to_hash()
-                        >
-                            <span>{capability.name}</span>
-                            <span class="landscape-capability-count">
-                                {plural(capability.product_count, "produit", "produits")}
-                            </span>
-                        </a>
-                        <span class=format!("tag {}", criticality_tag(capability.criticality))>
-                            {capability.criticality.label()}
-                        </span>
-                    </li>
-                }).collect_view()}
-            </ul>
         </article>
     }
     .into_any()
@@ -1151,7 +867,7 @@ fn render_value_streams(entries: Vec<ValueStreamEntry>) -> AnyView {
     .into_any()
 }
 
-fn render_organisation(entries: Vec<OrganisationEntry>) -> AnyView {
+fn render_business_units(entries: Vec<BusinessUnitEntry>) -> AnyView {
     view! {
         <div class="landscape-organisation">
             {entries.into_iter().map(|unit| view! {
@@ -1163,14 +879,15 @@ fn render_organisation(entries: Vec<OrganisationEntry>) -> AnyView {
                         </div>
                         <a
                             class="landscape-card-link"
-                            href=Route::BusinessUnits { focus: Some(unit.id) }.to_hash()
+                            href=Route::BusinessUnit { id: unit.id }.to_hash()
                             aria-label="Ouvrir la business unit"
-                        >"Gérer"</a>
+                        >"Ouvrir"</a>
                     </header>
                     <div class="landscape-org-stats">
                         <span>{plural(unit.product_count, "produit", "produits")}</span>
                         <span>{plural(unit.capability_count, "capacité", "capacités")}</span>
                         <span>{plural(unit.application_count, "application", "applications")}</span>
+                        <span>{plural(unit.business_unit_count, "sous-unité", "sous-unités")}</span>
                     </div>
                     {(!unit.teams.is_empty()).then(|| view! {
                         <div class="landscape-team-list">
@@ -1180,32 +897,6 @@ fn render_organisation(entries: Vec<OrganisationEntry>) -> AnyView {
                         </div>
                     })}
                 </article>
-            }).collect_view()}
-        </div>
-    }
-    .into_any()
-}
-
-fn render_business_domains(entries: Vec<BusinessDomainEntry>) -> AnyView {
-    view! {
-        <div class="landscape-domains-view">
-            {entries.into_iter().map(|domain| view! {
-                <a
-                    class="landscape-domain-card"
-                    href=Route::BusinessDomain { id: domain.id }.to_hash()
-                >
-                    <header>
-                        <h3>{domain.name}</h3>
-                        <svg class="icon icon-xs" aria-hidden="true"><use href="#i-arrow"></use></svg>
-                    </header>
-                    <p class="landscape-value-proposition">{domain.description}</p>
-                    <div class="landscape-domain-card-meta">
-                        <span>{plural(domain.product_count, "produit", "produits")}</span>
-                        <span>{plural(domain.capability_count, "capacité", "capacités")}</span>
-                        <span>{format!("{} BU", domain.business_unit_count)}</span>
-                        <span>{plural(domain.application_count, "application", "applications")}</span>
-                    </div>
-                </a>
             }).collect_view()}
         </div>
     }

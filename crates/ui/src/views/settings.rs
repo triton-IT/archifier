@@ -123,7 +123,7 @@ pub fn Settings(app: App) -> impl IntoView {
                                 <span><strong>{data.applications.len()}</strong>" applications"</span>
                                 <span><strong>{data.interfaces.len()}</strong>" interfaces"</span>
                                 <span><strong>{data.nodes.len()}</strong>" nœuds"</span>
-                                <span><strong>{data.domains.len()}</strong>" domaines métier"</span>
+                                <span><strong>{data.business_units.len()}</strong>" business units"</span>
                             </>
                         }
                     }}
@@ -134,7 +134,7 @@ pub fn Settings(app: App) -> impl IntoView {
                         let s = stats();
                         view! {
                             <>
-                                <span><strong>{s.domains}</strong>" domaines"</span>
+                                <span><strong>{s.domains}</strong>" espaces de vues"</span>
                                 <span><strong>{s.elements}</strong>" éléments"</span>
                                 <span><strong>{s.relationships}</strong>" relations"</span>
                                 <span><strong>{s.interfaces}</strong>" interfaces"</span>

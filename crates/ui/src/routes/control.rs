@@ -24,20 +24,16 @@ struct ContextSets {
 fn context_sets(
     data: &MapDataset,
     business_unit: Option<ObjectId>,
-    business_domain: Option<ObjectId>,
     site: Option<ObjectId>,
     reference: &str,
 ) -> Option<ContextSets> {
-    if business_unit.is_none() && business_domain.is_none() && site.is_none() {
+    if business_unit.is_none() && site.is_none() {
         return None;
     }
     let products: Vec<&archifier_core::map::Product> = data
         .products
         .iter()
         .filter(|product| business_unit.is_none_or(|id| product.business_unit_id == Some(id)))
-        .filter(|product| {
-            business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
-        })
         .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
         .collect();
 
@@ -128,7 +124,6 @@ pub fn Control(app: App, tab: ControlTab) -> impl IntoView {
     let counts_line = move || {
         let _ = app.version.get();
         let _ = app.context_bu.get();
-        let _ = app.context_domain.get();
         let _ = app.context_site.get();
         let _ = app.context_date.get();
         let data = repo().map_data();
@@ -136,7 +131,6 @@ pub fn Control(app: App, tab: ControlTab) -> impl IntoView {
         let scope = context_sets(
             &data,
             app.context_bu.get_untracked(),
-            app.context_domain.get_untracked(),
             app.context_site.get_untracked(),
             &app.context_date.get_untracked(),
         );
@@ -174,7 +168,7 @@ pub fn Control(app: App, tab: ControlTab) -> impl IntoView {
                 <p class="muted">{t("control.subtitle")}</p>
                 <p class="muted small">{counts_line}</p>
                 {move || {
-                    (app.context_bu.get().is_some() || app.context_domain.get().is_some()).then(|| view! {
+                    app.context_bu.get().is_some().then(|| view! {
                         <p class="muted small">
                             "Contexte appliqué à l’inventaire ; les anomalies, la couverture et les exports restent globaux."
                         </p>
@@ -272,7 +266,6 @@ fn Inventory(app: App) -> impl IntoView {
     let scope = context_sets(
         &data,
         app.context_bu.get(),
-        app.context_domain.get(),
         app.context_site.get(),
         &app.context_date.get(),
     );
@@ -324,7 +317,7 @@ fn Inventory(app: App) -> impl IntoView {
                         <table class="table">
                             <thead>
                                 <tr>
-                                    <th>"Nom"</th><th>"Type"</th><th>"Domaine"</th><th>"Cycle"</th>
+                                    <th>"Nom"</th><th>"Type"</th><th>"Espace de vues"</th><th>"Cycle"</th>
                                 </tr>
                             </thead>
                             <tbody>

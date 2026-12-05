@@ -31,7 +31,6 @@ pub fn render(app: App, route: Route) -> AnyView {
                 {move || {
                     let _ = app.version.get();
                     let _ = app.context_bu.get();
-                    let _ = app.context_domain.get();
                     view! { <crate::catalog::ProductCatalogPage app=app query=query.clone() /> }
                 }}
             }
@@ -41,7 +40,6 @@ pub fn render(app: App, route: Route) -> AnyView {
             {move || {
                 let _ = app.version.get();
                 let _ = app.context_bu.get();
-                let _ = app.context_domain.get();
                 let _ = app.context_date.get();
                 view! { <crate::map::MapPage app=app query=query.clone() /> }
             }}
@@ -98,12 +96,19 @@ pub fn render(app: App, route: Route) -> AnyView {
             {move || { let _ = app.version.get(); view! { <crate::map::MapInterfacePage app=app id=id /> } }}
         }
         .into_any(),
-        Route::BusinessDomain { id } => view! {
+        Route::BusinessUnit { id } => view! {
             {move || {
                 let _ = app.version.get();
                 let _ = app.context_bu.get();
                 let _ = app.context_date.get();
-                view! { <crate::domain_hub::DomainHubPage app=app id=id /> }
+                if repo().map_data().domain(id).is_some() {
+                    view! { <crate::domain_hub::BusinessUnitHubPage app=app id=id /> }.into_any()
+                } else if repo().domain(id).is_some() {
+                    // Le Domain historique reste lisible comme espace de vues.
+                    view! { <library::DomainSummary app=app id=id /> }.into_any()
+                } else {
+                    not_found(format!("business unit {id}"))
+                }
             }}
         }
         .into_any(),
@@ -157,7 +162,6 @@ pub fn render(app: App, route: Route) -> AnyView {
             {move || {
                 let _ = app.version.get();
                 let _ = app.context_bu.get();
-                let _ = app.context_domain.get();
                 let _ = app.context_date.get();
                 view! { <control::Control app=app tab=tab.clone() /> }
             }}

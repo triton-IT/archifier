@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | **Réf.** | C-06 |
-| **Version** | 1.3 — 24/11/2026 (D-027 : page `#/business-units`) |
+| **Version** | 1.6 — 4/12/2026 (D-042 : business unit = unité d'organisation) |
 | **Propriétaire** | Dev « Navigation & espaces » — `crates/ui/src/router.rs` |
 | **Sources** | §15.2, §15.4 ; FR-040, FR-048, FR-051 ; VD-01, VD-13, VD-18, VD-19 ; D-012, D-026, D-027 |
 | **Dépend de** | C-03 (`ViewIntent`), C-02 (`ViewFraming`) |
 
-> **Avenant D-023 (18/11/2026), D-024, D-025 et D-027 (23/11/2026).** Le chemin `/` décrit ci-dessous comme « Atelier » devient le **portefeuille de produits** (`ProductQuery::home()`, D-025). La carte est servie par `/map` avec `MapQuery::map_default()` (scope et niveau Entreprise, lentille primaire `PRODUCT`). L'Atelier reste accessible par `/atelier`, `/design/:id` et `/view/diagrams/:id`. Les routes de la carte (`/map`, `/products/:id`, `/teams/:id`, `/value-streams/:id`, `/capabilities/:id`, `/applications/:id`, `/infrastructure/:id`, `/business-domains/:id`, `/portfolios/:id`) et leurs paramètres sont fixés par **C-10**. La page `/business-units` gère l'axe organisationnel du portefeuille et accepte `?focus=<id>` pour ouvrir une unité. Les alias de domaine restent résolvables. Aucune route existante n'est supprimée.
+> **Avenant D-023 (18/11/2026), D-024, D-025, D-027 (23/11/2026) et D-042 (4/12/2026).** Le chemin `/` décrit ci-dessous comme « Atelier » devient le **portefeuille de produits** (`ProductQuery::home()`, D-025). La carte est servie par `/map` avec `MapQuery::map_default()` (scope et niveau Entreprise, lentille primaire `PRODUCT`). L'Atelier reste accessible par `/atelier`, `/design/:id` et `/view/diagrams/:id`. Les routes de la carte (`/map`, `/products/:id`, `/teams/:id`, `/value-streams/:id`, `/capabilities/:id`, `/applications/:id`, `/infrastructure/:id`, `/business-units/:id`, `/portfolios/:id`) et leurs paramètres sont fixés par **C-10**. La page `/business-units` gère l'axe organisationnel du portefeuille et accepte `?focus=<id>`. L'ancienne route `/domains` reste un alias. Aucune route existante n'est supprimée.
 
 ## 1. Décision de transport : routage par fragment (inchangé)
 
@@ -34,7 +34,8 @@ Conséquences :
 |---|---|---|---|---|
 | `/` | `#/` | **Portefeuille de produits**, filtrable (`ProductQuery::home()`) | lecture | C-10, D-025 |
 | `/products` | `#/products` | Alias du portefeuille de produits | lecture | C-10, D-025 |
-| `/business-units?focus=` | `#/business-units?focus=<id>` | **Gestion des business units** : création, hiérarchie, fusion, suppression, rattachement | lecture/écriture | D-027, C-09 |
+| `/business-units?focus=` | `#/business-units?focus=<id>` | **Gestion des business units** : création, hiérarchie, fusion, suppression, rattachement. Alias : `#/domains` | lecture/écriture | D-042, C-09 |
+| `/business-units/:id` | `#/business-units/:id` | Fiche business unit (unité d'organisation). Alias : `#/domains/:id`, `#/business-domains/:id` | lecture | C-10, D-042 |
 | `/map` | `#/map` | **Carte de l'entreprise** (`MapQuery::map_default()`) | lecture | C-10, D-023/024 |
 | `/atelier` | `#/atelier` | Atelier : dernière vue éditée, sinon « Nouvelle vue » | conception | `localStorage: archifier:last_view` |
 | `/design/new?intent=&subject=` | `#/design/new?subject=<id>` | Création depuis une intention et/ou un sujet (produit, capacité, value stream) | conception | C-03, C-05, D-026 |
@@ -43,8 +44,9 @@ Conséquences :
 | `/model/diagrams/:id` | `#/model/diagrams/:id` | **alias** de `/design/:id` | conception | §15.2 |
 | `/library` | `#/library` | Bibliothèque, onglet Vues | — | §15.4 |
 | `/library/views?owner=&intent=&notation=&state=` | `#/library/views?…` | Vues filtrées (couvertures) | — | VD-15 |
-| `/library/domains/:id` | `#/library/domains/:id` | Synthèse de domaine | — | §15.4 |
-| `/view/domains/:id` | `#/view/domains/:id` | **alias** de `/library/domains/:id` | — | §15.2 |
+| `/library/business-units` | `#/library/business-units` | Bibliothèque, onglet Business units & espaces | — | §15.4 |
+| `/library/domains/:id` | `#/library/domains/:id` | **alias** de `/business-units/:id` | — | §15.4 |
+| `/view/domains/:id` | `#/view/domains/:id` | **alias** de `/business-units/:id` | — | §15.2 |
 | `/search?q=` | `#/search?q=` | Recherche transversale | — | FR-016 |
 | `/control` | `#/control` | Contrôle, onglet Anomalies | — | VD-16 |
 | `/control/inventory` | `#/control/inventory` | Inventaire assumé | — | VD-16 |

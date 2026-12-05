@@ -19,7 +19,7 @@ pub enum LibraryTab {
     Teams,
     ValueStreams,
     Capabilities,
-    Domains,
+    BusinessUnits,
     Objects,
     Interfaces,
     Stories,
@@ -159,7 +159,8 @@ pub enum Route {
     MapInterface {
         id: ObjectId,
     },
-    BusinessDomain {
+    /// Fiche d'une business unit.
+    BusinessUnit {
         id: ObjectId,
     },
     /// Gestion des business units, l'axe organisationnel du portefeuille.
@@ -312,15 +313,17 @@ pub fn parse_hash(hash: &str) -> Route {
             Ok(id) => Route::MapInterface { id },
             Err(_) => Route::NotFound(hash.to_string()),
         },
-        ["business-domains", id] | ["domains", id] => match ObjectId::from_str(id) {
-            Ok(id) => Route::BusinessDomain { id },
-            Err(_) => Route::NotFound(hash.to_string()),
-        },
-        ["business-units"] => Route::BusinessUnits {
+        ["business-units"] | ["domains"] => Route::BusinessUnits {
             focus: query
                 .get("focus")
                 .and_then(|value| ObjectId::from_str(value).ok()),
         },
+        ["business-units", id] | ["business-domains", id] | ["domains", id] => {
+            match ObjectId::from_str(id) {
+                Ok(id) => Route::BusinessUnit { id },
+                Err(_) => Route::NotFound(hash.to_string()),
+            }
+        }
         ["sites"] => Route::Sites,
         ["design", "new"] => Route::ViewNew {
             intent: query
@@ -357,8 +360,8 @@ pub fn parse_hash(hash: &str) -> Route {
         ["library", "capabilities"] => Route::Library {
             tab: LibraryTab::Capabilities,
         },
-        ["library", "domains"] => Route::Library {
-            tab: LibraryTab::Domains,
+        ["library", "business-units"] | ["library", "domains"] => Route::Library {
+            tab: LibraryTab::BusinessUnits,
         },
         ["library", "objects"] => Route::Library {
             tab: LibraryTab::Objects,
@@ -373,7 +376,7 @@ pub fn parse_hash(hash: &str) -> Route {
             tab: LibraryTab::Reviews,
         },
         ["library", "domains", id] | ["view", "domains", id] => match ObjectId::from_str(id) {
-            Ok(id) => Route::BusinessDomain { id },
+            Ok(id) => Route::BusinessUnit { id },
             Err(_) => Route::NotFound(hash.to_string()),
         },
         ["search"] => Route::Search {
@@ -441,8 +444,7 @@ fn product_query_from_params(query: &BTreeMap<String, String>) -> ProductQuery {
         kinds: parse_values(query.get("kind"), ProductKind::parse),
         lifecycles: parse_values(query.get("lifecycle"), LifecycleState::parse),
         criticalities: parse_values(query.get("criticality"), Criticality::parse),
-        business_unit_ids: parse_ids(query.get("bu")),
-        business_domain_ids: parse_ids(query.get("domain")),
+        business_unit_ids: parse_ids(query.get("bu").or_else(|| query.get("domain"))),
         site_ids: parse_ids(query.get("site")),
         value_stream_ids: parse_ids(query.get("vs")),
         capability_ids: parse_ids(query.get("capability")),
@@ -507,9 +509,6 @@ fn product_query_params(query: &ProductQuery) -> Vec<String> {
     }
     if !query.business_unit_ids.is_empty() {
         parts.push(format!("bu={}", join_ids(&query.business_unit_ids)));
-    }
-    if !query.business_domain_ids.is_empty() {
-        parts.push(format!("domain={}", join_ids(&query.business_domain_ids)));
     }
     if !query.site_ids.is_empty() {
         parts.push(format!("site={}", join_ids(&query.site_ids)));
@@ -666,7 +665,7 @@ impl Route {
             } => format!("#/applications/{application}/components/{component}"),
             Self::Infrastructure { id } => format!("#/infrastructure/{id}"),
             Self::MapInterface { id } => format!("#/interfaces/{id}"),
-            Self::BusinessDomain { id } => format!("#/business-domains/{id}"),
+            Self::BusinessUnit { id } => format!("#/business-units/{id}"),
             Self::BusinessUnits { focus } => match focus {
                 Some(id) => format!("#/business-units?focus={id}"),
                 None => "#/business-units".into(),
@@ -697,7 +696,7 @@ impl Route {
                 LibraryTab::Teams => "#/library/teams".into(),
                 LibraryTab::ValueStreams => "#/library/value-streams".into(),
                 LibraryTab::Capabilities => "#/library/capabilities".into(),
-                LibraryTab::Domains => "#/library/domains".into(),
+                LibraryTab::BusinessUnits => "#/library/business-units".into(),
                 LibraryTab::Objects => "#/library/objects".into(),
                 LibraryTab::Interfaces => "#/library/interfaces".into(),
                 LibraryTab::Stories => "#/library/stories".into(),
@@ -752,11 +751,11 @@ impl Route {
     }
 
     pub fn is_landscape(&self) -> bool {
-        matches!(self, Self::Landscape | Self::BusinessDomain { .. })
+        matches!(self, Self::Landscape)
     }
 
     pub fn is_business_units(&self) -> bool {
-        matches!(self, Self::BusinessUnits { .. })
+        matches!(self, Self::BusinessUnits { .. } | Self::BusinessUnit { .. })
     }
 
     pub fn is_sites(&self) -> bool {
@@ -915,21 +914,33 @@ mod tests {
             Route::BusinessUnits { focus: Some(oid()) }.to_hash(),
             format!("#/business-units?focus={ID}")
         );
+        assert_eq!(
+            parse_hash("#/domains"),
+            Route::BusinessUnits { focus: None }
+        );
     }
 
     #[test]
     fn legacy_domain_routes_still_resolve() {
         assert_eq!(
             parse_hash(&format!("#/library/domains/{ID}")),
-            Route::BusinessDomain { id: oid() }
+            Route::BusinessUnit { id: oid() }
         );
         assert_eq!(
             parse_hash(&format!("#/view/domains/{ID}")),
-            Route::BusinessDomain { id: oid() }
+            Route::BusinessUnit { id: oid() }
         );
         assert_eq!(
             parse_hash(&format!("#/business-domains/{ID}")),
-            Route::BusinessDomain { id: oid() }
+            Route::BusinessUnit { id: oid() }
+        );
+        assert_eq!(
+            parse_hash(&format!("#/domains/{ID}")),
+            Route::BusinessUnit { id: oid() }
+        );
+        assert_eq!(
+            parse_hash(&format!("#/business-units/{ID}")),
+            Route::BusinessUnit { id: oid() }
         );
     }
 
@@ -1074,7 +1085,7 @@ mod tests {
             },
             Route::Infrastructure { id: oid() },
             Route::MapInterface { id: oid() },
-            Route::BusinessDomain { id: oid() },
+            Route::BusinessUnit { id: oid() },
             Route::BusinessUnits { focus: None },
             Route::BusinessUnits { focus: Some(oid()) },
             Route::Atelier,

@@ -1,5 +1,5 @@
 //! Pages d'objet de la carte : produit, équipe, value stream, capacité,
-//! application, interface, infrastructure, domaine métier.
+//! application, interface, infrastructure, business unit.
 //!
 //! Chaque page est une lecture contextualisée du même référentiel ; elle ne
 //! duplique jamais la carte et renvoie toujours vers son niveau de zoom.
@@ -14,8 +14,8 @@ use crate::focus::{
 };
 use crate::i18n::t;
 use crate::map::create::{
-    ApplicationCreate, BusinessDomainCreate, BusinessUnitCreate, CapabilityCreate, ComponentCreate,
-    CreateMenu, CreateSection, InterfaceCreate, NodeCreate, ProductCreate, StageCreate, TeamCreate,
+    ApplicationCreate, BusinessUnitCreate, CapabilityCreate, ComponentCreate, CreateMenu,
+    CreateSection, InterfaceCreate, NodeCreate, ProductCreate, StageCreate, TeamCreate,
     ValueStreamCreate,
 };
 use crate::router::Route;
@@ -151,8 +151,8 @@ fn context_object(data: &MapDataset, id: ObjectId) -> Option<(String, String, St
     if let Some(domain) = data.domain(id) {
         return Some((
             domain.name.clone(),
-            "Domaine métier".into(),
-            format!("#/business-domains/{id}"),
+            "Business unit".into(),
+            format!("#/business-units/{id}"),
         ));
     }
     None
@@ -244,7 +244,7 @@ fn build_product_context(data: &MapDataset, product: &Product) -> ContextVisual 
         .collect();
 
     // Au-delà des applications, le contexte produit relie aussi les objets
-    // d'appartenance et de responsabilité : value stream, équipe, domaines et
+    // d'appartenance et de responsabilité : value stream, équipe, business unit et
     // capacités. Sans eux, la fiche donne l'impression d'un produit isolé.
     let mut left: Vec<FocusNode> = Vec::new();
     let mut right: Vec<FocusNode> = Vec::new();
@@ -286,19 +286,16 @@ fn build_product_context(data: &MapDataset, product: &Product) -> ContextVisual 
             .insert("contribue".into());
     }
 
-    let mut domain_nodes: Vec<FocusNode> = product
-        .business_domain_ids
-        .iter()
-        .filter_map(|domain_id| focus_node(data, *domain_id, "external"))
-        .collect();
-    domain_nodes.sort_by(|a, b| a.label.cmp(&b.label));
-    for node in domain_nodes {
-        if placed.insert(node.id) {
-            links
-                .entry((node.id, product.id))
-                .or_default()
-                .insert("classifie".into());
-            left.push(node);
+    // La business unit (unité d'organisation) appartient au produit.
+    if let Some(domain_id) = product.business_unit_id {
+        if placed.insert(domain_id) {
+            if let Some(node) = focus_node(data, domain_id, "external") {
+                links
+                    .entry((node.id, product.id))
+                    .or_default()
+                    .insert("appartient".into());
+                left.push(node);
+            }
         }
     }
 
@@ -437,12 +434,12 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
         .cloned()
         .collect();
     let domain_rows: Vec<(ObjectId, String)> = product
-        .business_domain_ids
-        .iter()
-        .filter_map(|domain_id| {
-            data.domain(*domain_id)
+        .business_unit_id
+        .and_then(|domain_id| {
+            data.domain(domain_id)
                 .map(|domain| (domain.id, domain.name.clone()))
         })
+        .into_iter()
         .collect();
     let team_name = team
         .map(|team| team.name.clone())
@@ -608,21 +605,13 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                                     </div>
                                 })}
                                 {fact("Business unit", business_unit_name.clone())}
+                                {domain_rows.first().map(|(domain_id, name)| view! {
+                                    <div class="fact">
+                                        <dt>"Page de la business unit"</dt>
+                                        <dd><a href=format!("#/business-units/{domain_id}")>{name.clone()}</a></dd>
+                                    </div>
+                                })}
                                 {fact("Value stream principal", vs_name.clone())}
-                                <div class="fact">
-                                    <dt>"Domaine métier (classification)"</dt>
-                                    <dd>
-                                        {if domain_rows.is_empty() {
-                                            view! { <span class="muted">"Aucun"</span> }.into_any()
-                                        } else {
-                                            view! {
-                                                {domain_rows.into_iter().map(|(domain_id, name)| view! {
-                                                    <a class="badge" href=format!("#/business-domains/{domain_id}")>{name}</a>
-                                                }).collect_view()}
-                                            }.into_any()
-                                        }}
-                                    </dd>
-                                </div>
                                 {fact(
                                     "Proposition de valeur",
                                     if product.value_proposition.trim().is_empty() {
@@ -722,14 +711,8 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                             <InterfaceCreate app=app provider=id level=InterfaceLevel::Application />
                         </CreateSection>
                         <CreateSection
-                            title="Domaine métier".to_string()
-                            description="Le domaine classe ce produit ; il ne le possède pas.".to_string()
-                        >
-                            <BusinessDomainCreate app=app product=id />
-                        </CreateSection>
-                        <CreateSection
                             title="Business unit".to_string()
-                            description="La business unit est créée puis rattachée à ce produit. Elle regroupe le portefeuille, elle ne possède pas le produit.".to_string()
+                            description="La business unit (unité d'organisation) est créée puis rattachée à ce produit.".to_string()
                         >
                             <BusinessUnitCreate app=app product=id />
                         </CreateSection>
@@ -1733,12 +1716,11 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
 pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
     let _ = app.version.get();
     let context_bu = app.context_bu.get();
-    let context_domain = app.context_domain.get();
     let data = repo().map_data();
     let Some(capability) = data.capability(id).cloned() else {
         return object_not_found("Capacité");
     };
-    let heatmap = capability_heatmap(&data, context_bu, context_domain);
+    let heatmap = capability_heatmap(&data, context_bu);
     let heatmap_summary = format!(
         "{} · {} couvertes · {} écarts · {} partagées",
         plural(heatmap.total, "capacité", "capacités"),
@@ -3368,314 +3350,4 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
         </main>
     }
     .into_any()
-}
-
-// ---------------------------------------------------------------------------
-// Domaine métier (classification, jamais propriétaire)
-// ---------------------------------------------------------------------------
-
-#[component]
-pub fn BusinessDomainPage(app: App, id: ObjectId) -> impl IntoView {
-    let _ = app.version.get();
-    let data = repo().map_data();
-    if let Some(domain) = data.domain(id).cloned() {
-        let products: Vec<&Product> = data
-            .products
-            .iter()
-            .filter(|product| product.business_domain_ids.contains(&id))
-            .collect();
-        let product_rows: Vec<(ObjectId, String)> = products
-            .iter()
-            .map(|product| (product.id, product.name.clone()))
-            .collect();
-        let team_ids: BTreeSet<ObjectId> = products
-            .iter()
-            .filter_map(|product| product.accountable_team_id)
-            .collect();
-        let team_rows: Vec<(ObjectId, String)> = team_ids
-            .iter()
-            .filter_map(|team_id| {
-                data.team(*team_id)
-                    .map(|team| (*team_id, team.name.clone()))
-            })
-            .collect();
-
-        let left: Vec<FocusNode> = products
-            .iter()
-            .filter_map(|product| focus_node(&data, product.id, "external"))
-            .collect();
-        let right: Vec<FocusNode> = team_ids
-            .iter()
-            .filter_map(|team_id| focus_node(&data, *team_id, "external"))
-            .collect();
-        let mut links: Vec<FocusLink> = products
-            .iter()
-            .map(|product| FocusLink {
-                from: id,
-                to: product.id,
-                label: "classifie".into(),
-            })
-            .collect();
-        links.extend(team_ids.iter().map(|team_id| FocusLink {
-            from: id,
-            to: *team_id,
-            label: "responsable".into(),
-        }));
-        let context = build_focus_context(FocusGraph {
-            center_id: id,
-            center_label: domain.name.clone(),
-            center_meta: "Domaine métier · classification".into(),
-            center_badge: Some(plural(products.len(), "produit", "produits")),
-            empty_label: None,
-            inside: Vec::new(),
-            left_label: (!left.is_empty()).then_some("PRODUITS CLASSÉS".into()),
-            left,
-            right_label: (!right.is_empty()).then_some("ÉQUIPES RESPONSABLES".into()),
-            right,
-            links,
-            center_legend: "Domaine métier".into(),
-            inside_legend: None,
-            around_legend: Some("Objet lié".into()),
-        });
-        let product_count = product_rows.len();
-        let team_count = team_rows.len();
-        let context_summary = format!(
-            "{} · {}",
-            plural(product_count, "produit classé", "produits classés"),
-            plural(team_count, "équipe responsable", "équipes responsables")
-        );
-
-        let left_panels = vec![
-            panel(
-                "Classification",
-                view! {
-                    <p>
-                        {if domain.description.trim().is_empty() {
-                            "Description à documenter.".into()
-                        } else {
-                            domain.description.clone()
-                        }}
-                    </p>
-                    <p class="muted small">
-                        "Un domaine métier classe ; il ne possède rien. La responsabilité reste portée par une équipe."
-                    </p>
-                }
-                .into_any(),
-            ),
-            panel(
-                "Produits classés",
-                if product_rows.is_empty() {
-                    view! { <p class="empty">"Aucun produit classé dans ce domaine."</p> }.into_any()
-                } else {
-                    view! {
-                        <ul class="detail-list">
-                            {product_rows.into_iter().map(|(product_id, name)| view! {
-                                <li><a href=format!("#/products/{product_id}")>{name}</a></li>
-                            }).collect_view()}
-                        </ul>
-                    }
-                    .into_any()
-                },
-            ),
-        ];
-
-        let right_panels = vec![
-            panel(
-                "Équipes responsables",
-                if team_rows.is_empty() {
-                    view! { <p class="empty">"Aucune équipe responsable identifiée."</p> }
-                        .into_any()
-                } else {
-                    view! {
-                        <ul class="detail-list">
-                            {team_rows.into_iter().map(|(team_id, name)| view! {
-                                <li><a href=format!("#/teams/{team_id}")>{name}</a></li>
-                            }).collect_view()}
-                        </ul>
-                    }
-                    .into_any()
-                },
-            ),
-            view! {
-                <CreateMenu>
-                    <CreateSection
-                        title="Produit classé".to_string()
-                        description="Le produit est créé puis classé dans ce domaine. Le domaine ne le possède pas.".to_string()
-                    >
-                        <ProductCreate app=app domain=id />
-                    </CreateSection>
-                    <CreateSection
-                        title="Sous-domaine".to_string()
-                        description="Le domaine est créé comme enfant de celui-ci.".to_string()
-                    >
-                        <BusinessDomainCreate app=app parent=id />
-                    </CreateSection>
-                </CreateMenu>
-            }
-            .into_any(),
-        ];
-
-        let context_card = focus_context_card(context_summary, context, None);
-
-        return view! {
-            <main class="page entity-page entity-focus-page">
-                <header class="page-head">
-                    <nav class="map-breadcrumb" aria-label="Fil d'Ariane">
-                        <a href="#/map">"Entreprise"</a><span>"›"</span>
-                        <span aria-current="page">{domain.name.clone()}</span>
-                    </nav>
-                    <div class="entity-title">
-                        <div>
-                            <h1>{domain.name.clone()}</h1>
-                            <p class="muted">"Domaine métier · classification de connaissance"</p>
-                        </div>
-                        <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
-                    </div>
-                </header>
-                {focus_layout(left_panels, context_card, right_panels)}
-            </main>
-        }
-        .into_any();
-    }
-    // Compatibilité additive : un domaine du MVP3 reste lisible et ne perd ni
-    // son nom ni son historique. Il n'est pas converti en produit.
-    if let Some(domain) = repo().domain(id) {
-        let name = domain.object.name.clone();
-        let description = domain.description.clone();
-        let overview = repo().domain_overview(id).ok();
-
-        let mut left: Vec<FocusNode> = Vec::new();
-        let mut right: Vec<FocusNode> = Vec::new();
-        let mut links: Vec<FocusLink> = Vec::new();
-        if let Some(overview) = &overview {
-            for row in &overview.exposed_interfaces {
-                left.push(FocusNode {
-                    id: row.id,
-                    label: row.name.clone(),
-                    sublabel: format!("Interface · {}", row.category.label()),
-                    color_key: "external".into(),
-                    route: row.href.clone(),
-                });
-                links.push(FocusLink {
-                    from: id,
-                    to: row.id,
-                    label: "expose".into(),
-                });
-            }
-            for row in &overview.consumed_interfaces {
-                right.push(FocusNode {
-                    id: row.id,
-                    label: row.name.clone(),
-                    sublabel: format!("Interface · {}", row.category.label()),
-                    color_key: "external".into(),
-                    route: row.href.clone(),
-                });
-                links.push(FocusLink {
-                    from: row.id,
-                    to: id,
-                    label: "consomme".into(),
-                });
-            }
-        }
-        let context = build_focus_context(FocusGraph {
-            center_id: id,
-            center_label: name.clone(),
-            center_meta: "Domaine historique (MVP3)".into(),
-            center_badge: Some(if left.is_empty() && right.is_empty() {
-                "classification".into()
-            } else {
-                format!("{} interface(s)", left.len() + right.len())
-            }),
-            empty_label: None,
-            inside: Vec::new(),
-            left_label: (!left.is_empty()).then_some("INTERFACES EXPOSÉES".into()),
-            left,
-            right_label: (!right.is_empty()).then_some("INTERFACES CONSOMMÉES".into()),
-            right,
-            links,
-            center_legend: "Domaine historique".into(),
-            inside_legend: None,
-            around_legend: Some("Interface".into()),
-        });
-        let context_summary = format!(
-            "{} · {}",
-            if context.around_count() <= 1 {
-                format!("{} interface liée", context.around_count())
-            } else {
-                format!("{} interfaces liées", context.around_count())
-            },
-            "migration additive"
-        );
-        let context_card = focus_context_card(context_summary, context, None);
-
-        let left_panels = vec![panel(
-            "Migration guidée",
-            view! {
-                <p>{description}</p>
-                <p class="muted small">
-                    "Ce domaine n'a pas été converti automatiquement : une équipe accountable et un produit restent à créer explicitement. Aucune donnée n'a été supprimée."
-                </p>
-                <a class="btn primary" href="#/products">"Créer le produit qui reprend ce périmètre"</a>
-            }
-            .into_any(),
-        )];
-
-        let right_panels = if let Some(overview) = overview {
-            vec![
-                panel(
-                    "Interfaces exposées",
-                    if overview.exposed_interfaces.is_empty() {
-                        view! { <p class="empty">"Aucune interface exposée."</p> }.into_any()
-                    } else {
-                        view! {
-                            <ul class="detail-list">
-                                {overview.exposed_interfaces.into_iter().map(|row| view! {
-                                    <li><a href=format!("#/view/interfaces/{}", row.id)>{row.name.clone()}</a></li>
-                                }).collect_view()}
-                            </ul>
-                        }
-                        .into_any()
-                    },
-                ),
-                panel(
-                    "Interfaces consommées",
-                    if overview.consumed_interfaces.is_empty() {
-                        view! { <p class="empty">"Aucune interface consommée."</p> }.into_any()
-                    } else {
-                        view! {
-                            <ul class="detail-list">
-                                {overview.consumed_interfaces.into_iter().map(|row| view! {
-                                    <li><a href=format!("#/view/interfaces/{}", row.id)>{row.name.clone()}</a></li>
-                                }).collect_view()}
-                            </ul>
-                        }
-                        .into_any()
-                    },
-                ),
-            ]
-        } else {
-            vec![]
-        };
-
-        return view! {
-            <main class="page entity-page entity-focus-page">
-                <header class="page-head">
-                    <nav class="map-breadcrumb" aria-label="Fil d'Ariane">
-                        <a href="#/map">"Entreprise"</a><span>"›"</span>
-                        <span aria-current="page">{name.clone()}</span>
-                    </nav>
-                    <div class="entity-title">
-                        <div>
-                            <h1>{name.clone()}</h1>
-                            <p class="muted">"Domaine historique (MVP3) — conservé comme classification, migration additive"</p>
-                        </div>
-                        <a class="btn ghost" href="#/library">"Bibliothèque"</a>
-                    </div>
-                </header>
-                {focus_layout(left_panels, context_card, right_panels)}
-            </main>
-        }
-        .into_any();
-    }
-    object_not_found("Domaine métier")
 }

@@ -118,7 +118,6 @@ pub struct NewProduct {
     pub business_unit_id: Option<ObjectId>,
     pub primary_value_stream_id: Option<ObjectId>,
     pub primary_portfolio_id: Option<ObjectId>,
-    pub business_domain_ids: Vec<ObjectId>,
     pub application_ids: Vec<ObjectId>,
     pub capability_ids: Vec<ObjectId>,
     pub value_proposition: String,
@@ -183,13 +182,6 @@ pub struct NewStage {
     pub value_stream_id: ObjectId,
     pub name: String,
     pub value_item: String,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct NewDomain {
-    pub name: String,
-    pub description: String,
-    pub parent_id: Option<ObjectId>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -528,30 +520,7 @@ impl Repository {
         })
     }
 
-    /// Crée un domaine métier, éventuellement enfant d'un domaine existant.
-    pub fn map_create_business_domain(&self, input: NewDomain) -> RepoResult<ObjectId> {
-        let name = require_name(&input.name)?;
-        let id = self.new_id();
-        self.mutate(|inner| {
-            let data = &mut inner.data.map;
-            if let Some(parent_id) = input.parent_id {
-                if data.domain(parent_id).is_none() {
-                    return Err(RepoError::new("DOM-404", "Domaine parent introuvable."));
-                }
-            }
-            data.domains.push(BusinessDomain {
-                id,
-                name,
-                description: input.description,
-                parent_id: input.parent_id,
-                revision: 1,
-            });
-            data.revision += 1;
-            Ok(id)
-        })
-    }
-
-    /// Crée une business unit, éventuellement enfant d'une business unit existante.
+    /// Crée une business unit (domaine), éventuellement enfant d'une unité existante.
     pub fn map_create_business_unit(&self, input: NewBusinessUnit) -> RepoResult<ObjectId> {
         let name = require_name(&input.name)?;
         let id = self.new_id();
@@ -813,32 +782,6 @@ impl Repository {
         })
     }
 
-    /// Classe un produit dans un domaine métier. Le domaine ne possède jamais
-    /// le produit : il ne fait que le classer.
-    pub fn map_add_product_to_domain(
-        &self,
-        product_id: ObjectId,
-        domain_id: ObjectId,
-    ) -> RepoResult<()> {
-        self.mutate(|inner| {
-            let data = &mut inner.data.map;
-            if data.domain(domain_id).is_none() {
-                return Err(RepoError::new("DOM-404", "Domaine métier introuvable."));
-            }
-            let product = data
-                .products
-                .iter_mut()
-                .find(|product| product.id == product_id)
-                .ok_or_else(|| RepoError::new("PRD-404", "Produit introuvable."))?;
-            if !product.business_domain_ids.contains(&domain_id) {
-                product.business_domain_ids.push(domain_id);
-                product.revision += 1;
-            }
-            data.revision += 1;
-            Ok(())
-        })
-    }
-
     pub fn map_create_product(&self, input: NewProduct) -> RepoResult<ObjectId> {
         let name = require_name(&input.name)?;
         let id = self.new_id();
@@ -894,7 +837,6 @@ impl Repository {
                 contributing_team_ids: vec![],
                 primary_value_stream_id: input.primary_value_stream_id,
                 primary_portfolio_id: input.primary_portfolio_id,
-                business_domain_ids: input.business_domain_ids,
                 value_proposition: input.value_proposition,
                 capability_ids: input.capability_ids,
                 application_ids: input.application_ids,
@@ -1490,7 +1432,7 @@ impl Repository {
             try_rename!(data.components);
             try_rename!(data.interfaces);
             try_rename!(data.nodes);
-            try_rename!(data.domains);
+            try_rename!(data.business_units);
             try_rename!(data.portfolios);
             try_rename!(data.initiatives);
 
@@ -1766,14 +1708,11 @@ impl Repository {
         let comp_fab_orders = id();
         let comp_catalog = id();
 
-        let domain_material = id();
-        let domain_design = id();
-        let domain_test = id();
-        let domain_industrial = id();
-        let domain_quality = id();
-
         let bu_rd = id();
-        let bu_industrial = id();
+        let bu_rd_material = id();
+        let bu_rd_tires = id();
+        let bu_rd_tests = id();
+        let bu_manufacturing = id();
         let bu_quality = id();
 
         // Équipes : deux équipes alignées sur les value streams, trois
@@ -2170,13 +2109,12 @@ impl Repository {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
-            business_unit_id: Some(bu_rd),
+            business_unit_id: Some(bu_rd_tires),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_design),
             contributing_team_ids: vec![team_material, team_test, team_data],
             primary_value_stream_id: Some(vs_develop),
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_design],
             value_proposition:
                 "Concevoir un pneu qui concilie performance, sécurité, usure et coût industriel."
                     .into(),
@@ -2191,13 +2129,12 @@ impl Repository {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
-            business_unit_id: Some(bu_rd),
+            business_unit_id: Some(bu_rd_material),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_material),
             contributing_team_ids: vec![team_test, team_data],
             primary_value_stream_id: None,
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_material],
             value_proposition:
                 "Fournir des formules et des connaissances matière fiables à tous les projets pneu."
                     .into(),
@@ -2212,13 +2149,12 @@ impl Repository {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
-            business_unit_id: Some(bu_rd),
+            business_unit_id: Some(bu_rd_tests),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_test),
             contributing_team_ids: vec![team_material, team_design, team_data],
             primary_value_stream_id: None,
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_test],
             value_proposition:
                 "Apporter la preuve expérimentale de la performance, de la sécurité et de la durabilité."
                     .into(),
@@ -2233,13 +2169,12 @@ impl Repository {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
-            business_unit_id: Some(bu_industrial),
+            business_unit_id: Some(bu_manufacturing),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_industrial),
             contributing_team_ids: vec![team_design, team_test, team_quality],
             primary_value_stream_id: Some(vs_industrialize),
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_industrial],
             value_proposition:
                 "Transformer un pneu conçu en une gamme fabricable, stable et rentable en série."
                     .into(),
@@ -2260,7 +2195,6 @@ impl Repository {
             contributing_team_ids: vec![team_material, team_design, team_test, team_industrial],
             primary_value_stream_id: Some(vs_develop),
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_design, domain_test],
             value_proposition:
                 "Une donnée technique unique, traçable et exploitable par la conception, les essais et l'usine."
                     .into(),
@@ -2281,7 +2215,6 @@ impl Repository {
             contributing_team_ids: vec![team_industrial, team_test],
             primary_value_stream_id: None,
             primary_portfolio_id: None,
-            business_domain_ids: vec![domain_quality, domain_industrial],
             value_proposition:
                 "Prouver la conformité réglementaire et produit du matériau jusqu'à la série."
                     .into(),
@@ -2686,65 +2619,50 @@ impl Repository {
             revision: 1,
         });
 
-        // Domaines métier : classification seule, jamais propriété.
-        for (domain_id, name, description) in [
-            (
-                domain_material,
-                "Matériaux",
-                "Matières, mélanges, fournisseurs et propriétés physiques.",
-            ),
-            (
-                domain_design,
-                "Conception Pneu",
-                "Architecture, profil, performance et simulation du pneu.",
-            ),
-            (
-                domain_test,
-                "Essais & Validation",
-                "Essais laboratoire, banc et piste sur matériaux et pneus.",
-            ),
-            (
-                domain_industrial,
-                "Industrialisation",
-                "Procédés, outillages, lignes pilotes et cadencement.",
-            ),
-            (
-                domain_quality,
-                "Qualité & Homologation",
-                "Exigences réglementaires, conformité et preuves produit.",
-            ),
-        ] {
-            data.domains.push(BusinessDomain {
-                id: domain_id,
-                name: name.into(),
-                description: description.into(),
-                parent_id: None,
-                revision: 1,
-            });
-        }
-
-        for (unit_id, name, description) in [
+        // Business units : l'axe organisationnel du portefeuille.
+        for (unit_id, name, description, parent_id) in [
             (
                 bu_rd,
-                "R&D Pneu",
-                "Conception, matériaux, essais et données techniques du pneu.",
+                "R&D",
+                "Recherche et développement : matériaux, pneus, essais et données techniques.",
+                None,
             ),
             (
-                bu_industrial,
-                "Industrialisation",
-                "Procédés, outillages et mise en série des gammes.",
+                bu_rd_material,
+                "R&D Matériaux",
+                "Matières, mélanges, fournisseurs et propriétés physiques.",
+                Some(bu_rd),
+            ),
+            (
+                bu_rd_tires,
+                "R&D Pneus",
+                "Architecture, performance et simulation du pneu.",
+                Some(bu_rd),
+            ),
+            (
+                bu_rd_tests,
+                "R&D Tests",
+                "Essais laboratoire, banc et piste, validation et preuves.",
+                Some(bu_rd),
             ),
             (
                 bu_quality,
                 "Qualité & Conformité",
                 "Homologation, exigences réglementaires et preuves produit.",
+                None,
+            ),
+            (
+                bu_manufacturing,
+                "Manufacturing",
+                "Procédés, outillages et mise en série des gammes.",
+                None,
             ),
         ] {
             data.business_units.push(BusinessUnit {
                 id: unit_id,
                 name: name.into(),
                 description: description.into(),
-                parent_id: None,
+                parent_id,
                 revision: 1,
             });
         }

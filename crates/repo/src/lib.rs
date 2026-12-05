@@ -547,6 +547,109 @@ fn notation_label(notation: DiagramNotation) -> &'static str {
 }
 
 // ---------------------------------------------------------------------------
+// Migration de snapshot
+// ---------------------------------------------------------------------------
+
+/// Fusionne les anciens domaines métier (`map.domains`) dans les domaines
+/// organisationnels (`map.business_units`).
+///
+/// Le domaine est désormais l'unité d'organisation (ex-business unit). La
+/// migration est additive : elle ne supprime aucun identifiant de produit,
+/// rattache un produit à son premier ancien domaine seulement s'il n'avait pas
+/// déjà de domaine, puis retire les champs devenus inutiles.
+fn migrate_legacy_map_domains(value: &mut Value) {
+    let Some(map) = value.get_mut("map").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let legacy_domains = match map.remove("domains") {
+        Some(Value::Array(items)) => items,
+        _ => Vec::new(),
+    };
+    let mut units = map
+        .get("business_units")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut remap: BTreeMap<String, String> = BTreeMap::new();
+
+    for domain in &legacy_domains {
+        let Some(object) = domain.as_object() else {
+            continue;
+        };
+        let Some(id) = object.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let name = object
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        if name.is_empty() {
+            continue;
+        }
+        let existing = units.iter().find_map(|unit| {
+            let unit_id = unit.get("id").and_then(Value::as_str)?;
+            let same_id = unit_id == id;
+            let same_name = unit
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|candidate| candidate.trim().eq_ignore_ascii_case(name));
+            (same_id || same_name).then(|| unit_id.to_string())
+        });
+        let target_id = if let Some(existing) = existing {
+            existing
+        } else {
+            units.push(json!({
+                "id": id,
+                "name": name,
+                "description": object.get("description").cloned().unwrap_or_else(|| Value::String(String::new())),
+                "parent_id": object.get("parent_id").cloned().unwrap_or(Value::Null),
+                "revision": object.get("revision").and_then(Value::as_u64).unwrap_or(1),
+            }));
+            id.to_string()
+        };
+        remap.insert(id.to_string(), target_id);
+    }
+
+    // Un ancien domaine parent devient le domaine parent de l'unité fusionnée.
+    for unit in &mut units {
+        if let Some(parent) = unit.get("parent_id").and_then(Value::as_str) {
+            if let Some(target) = remap.get(parent) {
+                unit["parent_id"] = Value::String(target.clone());
+            }
+        }
+    }
+
+    if let Some(products) = map.get_mut("products").and_then(Value::as_array_mut) {
+        for product in products {
+            let Some(object) = product.as_object_mut() else {
+                continue;
+            };
+            let legacy_ids: Vec<String> = object
+                .remove("business_domain_ids")
+                .and_then(|value| value.as_array().cloned())
+                .map(|ids| {
+                    ids.iter()
+                        .filter_map(|id| id.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let has_domain = object
+                .get("business_unit_id")
+                .and_then(Value::as_str)
+                .is_some();
+            if !has_domain {
+                if let Some(target) = legacy_ids.iter().find_map(|id| remap.get(id)) {
+                    object.insert("business_unit_id".into(), Value::String(target.clone()));
+                }
+            }
+        }
+    }
+
+    map.insert("business_units".into(), Value::Array(units));
+}
+
+// ---------------------------------------------------------------------------
 // Dépôt
 // ---------------------------------------------------------------------------
 
@@ -683,7 +786,12 @@ impl Repository {
     }
 
     pub fn load_json(&self, json: &str) -> RepoResult<()> {
-        let data: Dataset = serde_json::from_str(json)
+        let mut value: Value = serde_json::from_str(json)
+            .map_err(|e| RepoError::new("STORE-002", format!("Snapshot illisible : {e}")))?;
+        migrate_legacy_map_domains(&mut value);
+        let cleaned = serde_json::to_string(&value)
+            .map_err(|e| RepoError::new("STORE-001", format!("Sérialisation impossible : {e}")))?;
+        let data: Dataset = serde_json::from_value(value)
             .map_err(|e| RepoError::new("STORE-002", format!("Snapshot illisible : {e}")))?;
         {
             let mut guard = self.inner.borrow_mut();
@@ -691,7 +799,7 @@ impl Repository {
             guard.reindex();
         }
         self.store
-            .save(json)
+            .save(&cleaned)
             .map_err(|error| RepoError::new("STORE-004", error.to_string()))?;
         Ok(())
     }

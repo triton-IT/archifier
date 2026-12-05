@@ -236,7 +236,7 @@ pub fn map_set_product_business_unit(
   fiches produit, capacité et value stream l'utilisent pour lister leurs vues authored.
 - `map_create_business_unit` crée un axe organisationnel ; `map_set_product_business_unit`
   applique `BU-001` (au plus une business unit par produit). Aucun de ces appels ne crée
-  d'équipe, de domaine ou de value stream.
+  d'équipe ou de value stream.
 - `map_update_business_unit` renomme, décrit et déplace une unité sans cycle (`BU-002`,
   `BU-004`, `BU-006`). Sans changement, aucune révision n'est incrémentée.
 - `map_delete_business_unit` détache les produits et replace les sous-unités à la parente

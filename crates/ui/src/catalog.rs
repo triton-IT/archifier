@@ -38,20 +38,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
             }
         }
     });
-    let requested_domain = query.business_domain_ids.first().copied();
-    if requested_domain.is_none() {
-        if let Some(domain) = app.context_domain.get() {
-            query.business_domain_ids = vec![domain];
-        }
-    }
-    let effective_domain = query.business_domain_ids.first().copied();
-    Effect::new(move |_| {
-        if let Some(domain) = effective_domain {
-            if app.context_domain.get_untracked() != Some(domain) {
-                app.context_domain.set(Some(domain));
-            }
-        }
-    });
     let requested_site = query.site_ids.first().copied();
     if requested_site.is_none() {
         if let Some(site) = app.context_site.get() {
@@ -70,7 +56,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
     let open = RwSignal::new(false);
     let kind = RwSignal::new(CreateKind::Product);
     let create_bu = RwSignal::new(None::<ObjectId>);
-    let create_menu_open = RwSignal::new(false);
     let data = repo().map_data();
     let catalog = product_catalog(&data, &query);
 
@@ -83,11 +68,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
         .business_units
         .iter()
         .map(|unit| (unit.id, unit.name.clone()))
-        .collect();
-    let domain_lookup: Vec<(ObjectId, String)> = data
-        .domains
-        .iter()
-        .map(|domain| (domain.id, domain.name.clone()))
         .collect();
     let stream_lookup: Vec<(ObjectId, String)> = data
         .value_streams
@@ -113,10 +93,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
         .iter()
         .map(|(id, label)| (id.to_string(), label.clone()))
         .collect();
-    let domains: Vec<(String, String)> = domain_lookup
-        .iter()
-        .map(|(id, label)| (id.to_string(), label.clone()))
-        .collect();
     let value_streams: Vec<(String, String)> = stream_lookup
         .iter()
         .map(|(id, label)| (id.to_string(), label.clone()))
@@ -136,7 +112,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
     let is_empty = data.products.is_empty();
     let advanced_active = !query.lifecycles.is_empty()
         || !query.criticalities.is_empty()
-        || !query.business_domain_ids.is_empty()
         || !query.value_stream_ids.is_empty()
         || !query.capability_ids.is_empty()
         || !query.application_ids.is_empty()
@@ -148,7 +123,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
     let query_search = query.clone();
     let query_team = query.clone();
     let query_bu = query.clone();
-    let query_domain = query.clone();
     let query_kind = query.clone();
     let query_lifecycle = query.clone();
     let query_criticality = query.clone();
@@ -165,10 +139,7 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
         kind.set(value);
         open.set(true);
     };
-    let choose = move |value: CreateKind| {
-        create_menu_open.set(false);
-        create(value);
-    };
+    let choose = move |value: CreateKind| create(value);
     let create_in_bu = move |bu: Option<ObjectId>| {
         create_bu.set(bu);
         kind.set(CreateKind::Product);
@@ -180,7 +151,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
         &query,
         &team_lookup,
         &bu_lookup,
-        &domain_lookup,
         &stream_lookup,
         &capability_lookup,
         &application_lookup,
@@ -311,51 +281,47 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
                         <svg class="icon" aria-hidden="true"><use href="#i-map"></use></svg>
                         "Carte de l'entreprise"
                     </a>
-                    <div class="quick-create">
-                        <button
+                    <details class="quick-create" data-hover-menu="true">
+                        <summary
                             class="btn primary catalog-create-btn"
-                            type="button"
+                            role="button"
                             aria-haspopup="menu"
                             aria-controls="catalog-create-menu"
-                            aria-expanded=move || create_menu_open.get().to_string()
-                            on:click=move |_| create_menu_open.update(|open| *open = !*open)
                         >
                             <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
                             "Créer"
                             <svg class="icon icon-xs" aria-hidden="true"><use href="#i-chevron"></use></svg>
-                        </button>
-                        {move || create_menu_open.get().then(|| view! {
-                            <div class="quick-create-menu" id="catalog-create-menu" role="menu">
-                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Product)>
-                                    "Produit"
-                                </button>
-                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::BusinessUnit)>
-                                    "Business unit"
-                                </button>
-                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Team)>
-                                    "Équipe"
-                                </button>
-                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::ValueStream)>
-                                    "Value stream"
-                                </button>
-                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Capability)>
-                                    "Capacité"
-                                </button>
-                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Application)>
-                                    "Application"
-                                </button>
-                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Node)>
-                                    "Nœud"
-                                </button>
-                                <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Interface)>
-                                    "Interface"
-                                </button>
-                                <a class="quick-create-manage" href="#/business-units">
-                                    "Gérer les business units"
-                                </a>
-                            </div>
-                        })}
-                    </div>
+                        </summary>
+                        <div class="quick-create-menu" id="catalog-create-menu" role="menu" data-menu-close>
+                            <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Product)>
+                                "Produit"
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::BusinessUnit)>
+                                "Business unit"
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Team)>
+                                "Équipe"
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::ValueStream)>
+                                "Value stream"
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Capability)>
+                                "Capacité"
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Application)>
+                                "Application"
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Node)>
+                                "Nœud"
+                            </button>
+                            <button type="button" role="menuitem" on:click=move |_| choose(CreateKind::Interface)>
+                                "Interface"
+                            </button>
+                            <a class="quick-create-manage" href="#/business-units">
+                                "Gérer les business units"
+                            </a>
+                        </div>
+                    </details>
                 </div>
             </header>
 
@@ -393,7 +359,7 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
                                     app.navigate(Route::Products(next));
                                 }
                             >
-                                <option value="" selected=query.business_unit_ids.is_empty()>"Toutes"</option>
+                                <option value="" selected=query.business_unit_ids.is_empty()>"Toutes les business units"</option>
                                 {business_units.into_iter().map(|(id, label)| {
                                     let selected = query.business_unit_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
                                     view! { <option value=id selected=selected>{label}</option> }
@@ -519,26 +485,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
                         </label>
 
                         <label class="catalog-filter">
-                            <span>"Domaine métier"</span>
-                            <select
-                                on:change=move |ev| {
-                                    let value = input_value(&ev);
-                                    let domain = parse_object_id(&value);
-                                    app.context_domain.set(domain);
-                                    let mut next = query_domain.clone();
-                                    next.business_domain_ids = domain.into_iter().collect();
-                                    app.navigate(Route::Products(next));
-                                }
-                            >
-                                <option value="" selected=query.business_domain_ids.is_empty()>"Tous les domaines"</option>
-                                {domains.into_iter().map(|(id, label)| {
-                                    let selected = query.business_domain_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
-                                    view! { <option value=id selected=selected>{label}</option> }
-                                }).collect_view()}
-                            </select>
-                        </label>
-
-                        <label class="catalog-filter">
                             <span>"Value stream"</span>
                             <select
                                 on:change=move |ev| {
@@ -658,7 +604,6 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
                                 href="#/products"
                                 on:click=move |_| {
                                     app.context_bu.set(None);
-                                    app.context_domain.set(None);
                                 }
                             >"Réinitialiser"</a>
                         </div>
@@ -717,7 +662,6 @@ fn active_filter_chips(
     query: &ProductQuery,
     team_lookup: &[(ObjectId, String)],
     bu_lookup: &[(ObjectId, String)],
-    domain_lookup: &[(ObjectId, String)],
     stream_lookup: &[(ObjectId, String)],
     capability_lookup: &[(ObjectId, String)],
     application_lookup: &[(ObjectId, String)],
@@ -750,20 +694,6 @@ fn active_filter_chips(
             ),
             move |_| {
                 app.context_bu.set(None);
-                app.navigate(Route::Products(next.clone()));
-            },
-        ));
-    }
-    if !query.business_domain_ids.is_empty() {
-        let mut next = query.clone();
-        next.business_domain_ids.clear();
-        chips.push(filter_chip(
-            format!(
-                "Domaine : {}",
-                lookup_names(&query.business_domain_ids, domain_lookup)
-            ),
-            move |_| {
-                app.context_domain.set(None);
                 app.navigate(Route::Products(next.clone()));
             },
         ));
@@ -1027,7 +957,6 @@ fn catalog_no_result(app: App) -> AnyView {
                 href="#/products"
                 on:click=move |_| {
                     app.context_bu.set(None);
-                    app.context_domain.set(None);
                 }
             >"Réinitialiser les filtres"</a>
         </section>

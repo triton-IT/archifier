@@ -172,7 +172,7 @@
   "library.value_streams": "Value streams",
   "library.capabilities": "Capacités",
   "library.views": "Vues",
-  "library.domains": "Domaines & espaces",
+  "library.domains": "Business units & espaces",
   "library.space.new": "Nouvel espace de vues",
   "library.space.placeholder": "Ex. Paiements",
   "library.space.create": "Créer l'espace",

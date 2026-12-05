@@ -45,7 +45,7 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
         (LibraryTab::Teams, "library.teams"),
         (LibraryTab::ValueStreams, "library.value_streams"),
         (LibraryTab::Capabilities, "library.capabilities"),
-        (LibraryTab::Domains, "library.domains"),
+        (LibraryTab::BusinessUnits, "library.domains"),
         (LibraryTab::Objects, "library.objects"),
         (LibraryTab::Interfaces, "library.interfaces"),
         (LibraryTab::Stories, "library.stories"),
@@ -171,7 +171,7 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                 LibraryTab::Capabilities => view! {
                     <ContextInventory app=app kind=InventoryKind::Capabilities />
                 }.into_any(),
-                LibraryTab::Domains => view! {
+                LibraryTab::BusinessUnits => view! {
                     <section class="domain-list">
                         <div class="library-space-create">
                             <label class="field inline">
@@ -190,17 +190,20 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                         <p class="muted small">{t("library.space.hint")}</p>
                         {move || {
                             let _ = app.version.get();
+                            let data = repo().map_data();
                             view! {
                                 <>
-                                    {repo().map_data().domains.into_iter().map(|domain| {
+                                    <h2 class="small caps">"Business units"</h2>
+                                    {data.business_units_in_tree_order().into_iter().map(|(unit, depth)| {
                                         view! {
-                                            <a class="card domain-row" href=format!("#/business-domains/{}", domain.id)>
-                                                <strong>{domain.name.clone()}</strong>
-                                                <span class="muted small">{domain.description.clone()}</span>
-                                                <span class="counts">"Domaine métier · classification"</span>
+                                            <a class="card domain-row" href=Route::BusinessUnit { id: unit.id }.to_hash()>
+                                                <strong>{format!("{}{}", "› ".repeat(depth), unit.name)}</strong>
+                                                <span class="muted small">{unit.description.clone()}</span>
+                                                <span class="counts">"Business unit · unité d'organisation"</span>
                                             </a>
                                         }
                                     }).collect_view()}
+                                    <h2 class="small caps">"Espaces de vues"</h2>
                                     {repo().domains().into_iter()
                                         .filter(|domain| domain.slug != archifier_repo::FREE_VIEW_DOMAIN_SLUG)
                                         .map(|domain| {
@@ -237,16 +240,15 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
     }
 }
 
-/// Inventaire contextuel des objets de carte. Le contexte global (BU + domaine)
-/// filtre les produits, puis les équipes, value streams et capacités qui les
-/// traversent. Aucun objet n'est dupliqué : la liste est une lecture.
+/// Inventaire contextuel des objets de carte. Le contexte global (business unit +
+/// géographie) filtre les produits, puis les équipes, value streams et capacités
+/// qui les traversent. Aucun objet n'est dupliqué : la liste est une lecture.
 #[component]
 fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
     view! {
         {move || {
             let _ = app.version.get();
             let business_unit = app.context_bu.get();
-            let business_domain = app.context_domain.get();
             let site = app.context_site.get();
             let data = repo().map_data();
             let products: Vec<&archifier_core::map::Product> = data
@@ -255,13 +257,9 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
                 .filter(|product| {
                     business_unit.is_none_or(|id| product.business_unit_id == Some(id))
                 })
-                .filter(|product| {
-                    business_domain
-                        .is_none_or(|id| product.business_domain_ids.contains(&id))
-                })
                 .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
                 .collect();
-            let has_context = business_unit.is_some() || business_domain.is_some() || site.is_some();
+            let has_context = business_unit.is_some() || site.is_some();
 
             let mut rows: Vec<(String, String, String)> = Vec::new();
             match kind {
@@ -271,7 +269,7 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
                             .business_unit_id
                             .and_then(|id| data.business_unit(id))
                             .map(|unit| unit.name.clone())
-                            .unwrap_or_else(|| "Sans BU".into());
+                            .unwrap_or_else(|| "Sans business unit".into());
                         let team = product
                             .accountable_team_id
                             .and_then(|id| data.team(id))
@@ -382,9 +380,6 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
                 business_unit
                     .and_then(|id| data.business_unit(id))
                     .map(|unit| unit.name.clone()),
-                business_domain
-                    .and_then(|id| data.domain(id))
-                    .map(|domain| domain.name.clone()),
             ]
             .into_iter()
             .flatten()
@@ -692,7 +687,7 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
                 <main class="page entity-page entity-focus-page">
                     <header class="page-head">
                         <nav class="map-breadcrumb" aria-label="Fil d'Ariane">
-                            <a href="#/library/domains">{t("library.domains")}</a>
+                            <a href="#/library/business-units">{t("library.domains")}</a>
                             <span>"›"</span>
                             <span aria-current="page">{overview.domain.name.clone()}</span>
                         </nav>
@@ -711,7 +706,7 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
         Err(_) => view! {
             <main class="page">
                 <h1>{t("state.not_found.title")}</h1>
-                <a class="btn" href="#/library/domains">{t("library.domains")}</a>
+                <a class="btn" href="#/library/business-units">{t("library.domains")}</a>
             </main>
         }
         .into_any(),

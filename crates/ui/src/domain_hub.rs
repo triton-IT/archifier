@@ -1,11 +1,11 @@
-//! Fiche d'un domaine métier — portail de lecture du domaine.
+//! Fiche d'une business unit — portail de lecture de l'unité d'organisation.
 //!
-//! Le domaine classe les produits ; il ne les possède pas. Cette page
+//! La business unit regroupe les produits ; elle ne les possède pas. Cette page
 //! rassemble les capacités, value streams, équipes, applications, interfaces,
 //! informations, technologies, initiatives et décisions qui traversent les
-//! produits classés dans le domaine.
+//! produits de la business unit.
 
-use crate::map::create::{BusinessDomainCreate, CreateMenu, CreateSection, ProductCreate};
+use crate::map::create::{BusinessUnitCreate, CreateMenu, CreateSection, ProductCreate};
 use crate::router::Route;
 use crate::state::{fmt_iso_date, repo, App};
 use archifier_core::map::*;
@@ -14,26 +14,38 @@ use leptos::prelude::*;
 use std::collections::BTreeSet;
 
 #[component]
-pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
+pub fn BusinessUnitHubPage(app: App, id: ObjectId) -> AnyView {
     let data = repo().map_data();
     let Some(domain) = data.domain(id).cloned() else {
-        return view! { <crate::map::BusinessDomainPage app=app id=id /> }.into_any();
+        return view! {
+            <main class="page">
+                <h1>"Business unit introuvable"</h1>
+                <p class="muted">"Cette business unit n'existe pas dans le référentiel."</p>
+                <a class="btn" href="#/business-units">"Retour aux business units"</a>
+            </main>
+        }
+        .into_any();
     };
 
-    // La fiche domaine devient le domaine courant du contexte global. La
-    // business unit, elle, reste un filtre transversal.
+    // La fiche business unit devient le contexte global.
     Effect::new(move |_| {
-        app.context_domain.set(Some(id));
+        app.context_bu.set(Some(id));
     });
 
+    let domain_scope: BTreeSet<ObjectId> = std::iter::once(id)
+        .chain(
+            data.business_unit_descendants(id)
+                .into_iter()
+                .map(|unit| unit.id),
+        )
+        .collect();
     let products: Vec<&Product> = data
         .products
         .iter()
-        .filter(|product| product.business_domain_ids.contains(&id))
         .filter(|product| {
-            app.context_bu
-                .get()
-                .is_none_or(|bu| product.business_unit_id == Some(bu))
+            product
+                .business_unit_id
+                .is_some_and(|unit| domain_scope.contains(&unit))
         })
         .filter(|product| {
             app.context_site
@@ -46,14 +58,18 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
     let mut capability_ids = BTreeSet::new();
     let mut value_stream_ids = BTreeSet::new();
     let mut team_ids = BTreeSet::new();
-    let mut business_unit_ids = BTreeSet::new();
+    let subdomain_ids: BTreeSet<ObjectId> = data
+        .business_units
+        .iter()
+        .filter(|unit| unit.id != id && domain_scope.contains(&unit.id))
+        .map(|unit| unit.id)
+        .collect();
     let mut application_ids = BTreeSet::new();
     for product in &products {
         capability_ids.extend(product.capability_ids.iter().copied());
         value_stream_ids.extend(product.primary_value_stream_id);
         team_ids.extend(product.accountable_team_id);
         team_ids.extend(product.contributing_team_ids.iter().copied());
-        business_unit_ids.extend(product.business_unit_id);
         application_ids.extend(product.application_ids.iter().copied());
     }
 
@@ -150,15 +166,11 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
             .collect(),
     );
     let business_units = link_items(
-        business_unit_ids
+        subdomain_ids
             .iter()
             .filter_map(|id| {
-                data.business_unit(*id).map(|unit| {
-                    (
-                        Route::BusinessUnits { focus: Some(*id) }.to_hash(),
-                        unit.name.clone(),
-                    )
-                })
+                data.business_unit(*id)
+                    .map(|unit| (Route::BusinessUnit { id: *id }.to_hash(), unit.name.clone()))
             })
             .collect(),
     );
@@ -219,12 +231,12 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
 
     let capability_count = capability_ids.len();
     let application_count = application_ids.len();
-    let bu_count = business_unit_ids.len();
+    let subdomain_count = subdomain_ids.len();
     let interface_count = interface_ids.len();
 
     let organisation_body = view! {
         <div class="domain-hub-group">
-            <span class="domain-hub-group-label">"Business units"</span>
+            <span class="domain-hub-group-label">"Sous-unités"</span>
             {business_units}
         </div>
         <div class="domain-hub-group">
@@ -261,14 +273,14 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
 
     let decisions_body = view! {
         <p class="empty domain-hub-empty">
-            "Aucune décision d'architecture rattachée à ce domaine dans le référentiel."
+            "Aucune décision d'architecture rattachée à cette business unit dans le référentiel."
         </p>
     }
     .into_any();
 
     let product_rows = if products.is_empty() {
         view! {
-            <p class="empty domain-hub-empty">"Aucun produit classé dans ce domaine."</p>
+            <p class="empty domain-hub-empty">"Aucun produit rattaché à cette business unit."</p>
         }
         .into_any()
     } else {
@@ -304,16 +316,16 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
             <header class="domain-hub-head">
                 <nav class="map-breadcrumb" aria-label="Fil d'Ariane">
                     <a href="#/">"Enterprise"</a><span>"›"</span>
-                    <a href="#/library/domains">"Domaines"</a><span>"›"</span>
+                    <a href="#/business-units">"Business units"</a><span>"›"</span>
                     <span aria-current="page">{domain.name.clone()}</span>
                 </nav>
                 <div class="entity-title domain-hub-title">
                     <div>
-                        <p class="domain-hub-eyebrow">"Architecture Domain"</p>
+                        <p class="domain-hub-eyebrow">"Business unit"</p>
                         <h1>{domain.name.clone()}</h1>
                         <p class="domain-hub-description">
                             {if domain.description.trim().is_empty() {
-                                "Description du domaine à documenter.".into()
+                                "Description de la business unit à documenter.".into()
                             } else {
                                 domain.description.clone()
                             }}
@@ -322,11 +334,11 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
                             <span class="domain-hub-stat"><strong>{products.len()}</strong> {word(products.len(), "produit", "produits")}</span>
                             <span class="domain-hub-stat"><strong>{capability_count}</strong> {word(capability_count, "capacité", "capacités")}</span>
                             <span class="domain-hub-stat"><strong>{application_count}</strong> {word(application_count, "application", "applications")}</span>
-                            <span class="domain-hub-stat"><strong>{bu_count}</strong> {word(bu_count, "BU", "BU")}</span>
+                            <span class="domain-hub-stat"><strong>{subdomain_count}</strong> {word(subdomain_count, "sous-unité", "sous-unités")}</span>
                             <span class="domain-hub-stat"><strong>{interface_count}</strong> {word(interface_count, "interface", "interfaces")}</span>
                         </div>
                         <p class="domain-hub-note muted">
-                            "Un domaine classe les produits ; il ne les possède pas. La responsabilité reste portée par les équipes."
+                            "Une business unit est une unité d'organisation : elle regroupe les produits et les équipes. La responsabilité produit reste portée par l'équipe accountable."
                         </p>
                         {app.context_bu.get().and_then(|bu| data.business_unit(bu)).map(|unit| view! {
                             <span class="domain-hub-context">
@@ -341,7 +353,7 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
                 </div>
             </header>
 
-            <section class="domain-hub-grid" aria-label="Lecture du domaine">
+            <section class="domain-hub-grid" aria-label="Lecture de la business unit">
                 {hub_card(
                     "Capabilités",
                     plural(capability_count, "capacité", "capacités"),
@@ -356,7 +368,7 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
                 )}
                 {hub_card(
                     "Organisation",
-                    format!("{} BU · {}", bu_count, plural(team_ids.len(), "équipe", "équipes")),
+                    format!("{} · {}", plural(subdomain_count, "sous-unité", "sous-unités"), plural(team_ids.len(), "équipe", "équipes")),
                     organisation_body,
                     Some(("Gérer les business units", "#/business-units")),
                 )}
@@ -407,7 +419,7 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
             <div class="domain-hub-bottom">
                 <section class="card domain-hub-products" aria-labelledby="domain-hub-products-title">
                     <header class="card-head domain-hub-card-head">
-                        <h2 id="domain-hub-products-title">"Produits classés"</h2>
+                        <h2 id="domain-hub-products-title">"Produits de la business unit"</h2>
                         <span class="domain-hub-count">
                             {plural(products.len(), "produit", "produits")}
                         </span>
@@ -418,16 +430,16 @@ pub fn DomainHubPage(app: App, id: ObjectId) -> AnyView {
                 <div class="domain-hub-create">
                     <CreateMenu>
                         <CreateSection
-                            title="Produit classé".to_string()
-                            description="Le produit est créé puis classé dans ce domaine. Le domaine ne le possède pas.".to_string()
+                            title="Produit de la business unit".to_string()
+                            description="Le produit est créé et rattaché à cette business unit.".to_string()
                         >
-                            <ProductCreate app=app domain=id />
+                            <ProductCreate app=app business_unit=id />
                         </CreateSection>
                         <CreateSection
-                            title="Sous-domaine".to_string()
-                            description="Le domaine est créé comme enfant de celui-ci.".to_string()
+                            title="Sous-unité".to_string()
+                            description="La business unit est créée comme enfant de celle-ci.".to_string()
                         >
-                            <BusinessDomainCreate app=app parent=id />
+                            <BusinessUnitCreate app=app parent=id />
                         </CreateSection>
                     </CreateMenu>
                 </div>

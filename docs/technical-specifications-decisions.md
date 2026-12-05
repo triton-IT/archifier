@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Document** | Décisions d'architecture consolidées |
-| **Version** | 1.0 |
+| **Version** | 1.1 |
 | **Date** | 4 décembre 2026 |
 | **Statut** | Référence unique des décisions — remplace les décisions antérieures |
-| **Portée** | Décisions D-011 à D-041 |
+| **Portée** | Décisions D-011 à D-042 |
 
 ## 0. Comment lire ce document
 
@@ -57,6 +57,7 @@ le journal de `technical-specifications.md` §20 ; ce document couvre **D-011 à
 | D-039 | L'accueil est le portefeuille de produits |
 | D-040 | Mise en œuvre de D-026 : la vue a un sujet facultatif |
 | D-041 | Mise en œuvre de D-027 : la business unit comme axe d'organisation |
+| D-042 | La business unit reste l'unité d'organisation ; suppression du domaine métier |
 
 ## D-011 — Persistance IndexedDB : un snapshot unique plutôt que 21 object stores
 
@@ -2203,6 +2204,10 @@ Toute mutation passe par un `ViewCommand` validé par `archifier-core`. L’inte
 
 ## D-023 — Le produit et la carte d'entreprise remplacent le domaine et l'intention comme entrée
 
+> **Amendé par D-042.** La séparation entre domaine métier et business unit est
+> supprimée : la business unit reste l'axe d'organisation, le domaine métier séparé
+> disparaît. Les sections ci-dessous restent l'historique de la décision.
+
 | | |
 |---|---|
 | Statut | **Accepté** — décision produit structurante |
@@ -2869,6 +2874,10 @@ plus un objet du référentiel créé dans l'Atelier.
 
 ## D-027 — La business unit est un axe d'organisation du portefeuille
 
+> **Amendé par D-042.** La business unit reste l'axe d'organisation et conserve son
+> nom. Le domaine métier séparé est supprimé.
+> Les sections ci-dessous restent l'historique de la décision.
+
 | | |
 |---|---|
 | Statut | **Accepté** |
@@ -3353,3 +3362,89 @@ groupe « Sans business unit ». Le filtre `bu` est sérialisé dans l'URL. La c
 les value streams comme quartiers ; la business unit ne déplace pas la géographie.
 Décision : D-027. Preuve : `catalog_filters_by_business_unit`,
 `catalog_groups_by_business_unit`, `product_has_at_most_one_business_unit`.
+
+---
+
+## D-042 — La business unit reste l'unité d'organisation ; suppression du domaine métier
+
+| | |
+|---|---|
+| Statut | **Accepté** — remplace la séparation domaine métier / business unit de D-023 §2 et D-027 |
+| Date | 4 décembre 2026 |
+| Portée | Modèle natif, portail, catalogue, carte, fiches, routes, migration de snapshot |
+| Décisions liées | D-023, D-027, D-028, D-029, D-031, D-041 |
+
+### Contexte
+
+D-023 puis D-027 avaient séparé deux notions :
+
+- le **domaine métier** (`BusinessDomain`), classification de connaissance en many-to-many ;
+- la **business unit** (`BusinessUnit`), axe d'organisation du portefeuille.
+
+Cette séparation a produit deux objets concurrents pour la même réalité. L'exemple de
+démonstration créait ainsi une business unit « Industrialisation » et un domaine métier
+« Industrialisation », une business unit « Qualité & Conformité » et un domaine
+« Qualité & Homologation ». Le portail affichait en outre un onglet « Domaines » qui
+listait les domaines métier, et des tuiles « domaines » codées en dur dans la vue
+Capacités. Le mot « domaine » désignait donc encore trois choses différentes.
+
+Le vocabulaire de l'organisation est plus simple : **la business unit est l'unité
+d'organisation**. Elle ne doit pas être confondue avec une classification de connaissance.
+
+### Décision
+
+#### 1. Un seul objet d'organisation
+
+`BusinessUnit` reste le nom du modèle et de l'interface. Il conserve son identité, son
+nom, sa description, son parent facultatif, sa géographie et son rattachement 0..1 aux
+produits.
+
+`BusinessDomain`, `Product.businessDomainIds`, `MapFilter.businessDomainIds`,
+`ProductQuery.businessDomainIds` et `CreateKind::BusinessUnit` sont supprimés.
+La business unit ne classe plus : elle regroupe, et elle porte l'organisation.
+
+#### 2. Routes et contexte
+
+- Canonique : `#/business-units` (gestion) et `#/business-units/:id` (fiche).
+- Alias conservés : `#/domains`, `#/business-domains/:id`,
+  `#/library/domains/:id`, `#/view/domains/:id`.
+- Le filtre de contexte reste `context_bu`, libellé « Business unit ».
+  L'ancienne clé locale `archifier:context_domain` est lue comme repli.
+- Les paramètres `bu` et `domain` des liens produits désignent tous deux la business unit.
+
+#### 3. Le domaine historique devient un espace de vues
+
+Le `Domain` historique (`responsible_domain_id`) reste un conteneur interne
+d'intégrité pour les vues, éléments et interfaces. Il n'est plus présenté comme un
+domaine métier : l'interface l'appelle **espace de vues**. Il ne participe ni au
+portail, ni au catalogue, ni aux fiches business unit.
+
+#### 4. Portail et vues
+
+Le portail Enterprise Landscape expose trois projections : **Capacités**, **Value
+streams**, **Business units**. Les `DOMAIN_LABELS` codés en dur (« Ingénierie
+produit », « Matériaux & formulation »…) sont supprimés : la vue Capacités affiche
+les capacités réelles, avec leur maturité, leur criticité, leurs produits et leurs
+applications.
+
+### Migration
+
+La migration est **additive et idempotente**, exécutée au chargement du snapshot :
+
+1. chaque ancien `map.domains` est fusionné dans `map.business_units` par identifiant
+   ou par nom insensible à la casse ;
+2. un produit sans business unit reçoit son premier ancien domaine ; un produit qui
+   avait déjà une business unit la conserve ;
+3. `business_domain_ids` et `domains` sont retirés du snapshot réécrit.
+
+Aucun produit, aucune équipe et aucun historique ne sont supprimés.
+
+### Conséquences
+
+- Un seul mot visible : **business unit**. Le domaine métier séparé n'existe plus.
+- Les données existantes sont conservées ; les domaines métier fusionnés restent
+  visibles comme business units, rattachés aux produits qui n'avaient pas d'unité.
+- Les pages historiques `#/domains` et `#/business-domains/:id` continuent de résoudre.
+- Preuves : `legacy_business_domains_are_merged_into_domains`,
+  `domain_is_the_business_unit_and_owns_the_product`,
+  `business_units_route_is_addressable`, `legacy_domain_routes_still_resolve`.

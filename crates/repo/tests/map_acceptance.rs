@@ -50,7 +50,7 @@ fn first_run_creates_product_not_domain() {
     let data = repo.map_data();
     assert_eq!(data.products.len(), 1);
     assert!(
-        data.domains.is_empty(),
+        data.business_units.is_empty(),
         "aucun domaine n'est créé au premier lancement"
     );
     assert_eq!(data.products[0].id, product);
@@ -569,12 +569,54 @@ fn native_inventory_covers_capabilities_and_nodes() {
 }
 
 #[test]
-fn domain_is_classification_not_owner() {
+fn demo_keeps_business_units() {
     let repo = repo();
     let _ = repo.load_demo_map().unwrap();
     let data = repo.map_data();
-    assert!(!data.domains.is_empty());
+    let names: Vec<&str> = data
+        .business_units
+        .iter()
+        .map(|unit| unit.name.as_str())
+        .collect();
+    assert!(names.contains(&"R&D"));
+    assert!(names.contains(&"R&D Matériaux"));
+    assert!(names.contains(&"R&D Pneus"));
+    assert!(names.contains(&"R&D Tests"));
+    assert!(names.contains(&"Qualité & Conformité"));
+    assert!(names.contains(&"Manufacturing"));
+
+    let rd = data
+        .business_units
+        .iter()
+        .find(|unit| unit.name == "R&D")
+        .expect("business unit R&D");
+    for child in ["R&D Matériaux", "R&D Pneus", "R&D Tests"] {
+        let unit = data
+            .business_units
+            .iter()
+            .find(|unit| unit.name == child)
+            .expect("sous-business unit");
+        assert_eq!(unit.parent_id, Some(rd.id));
+    }
+    assert_eq!(data.business_unit_descendants(rd.id).len(), 3);
+
+    assert!(data
+        .products
+        .iter()
+        .all(|product| product.business_unit_id.is_some()));
+}
+
+#[test]
+fn domain_is_organisation_and_team_owns_the_product() {
+    let repo = repo();
+    let _ = repo.load_demo_map().unwrap();
+    let data = repo.map_data();
+    assert!(!data.business_units.is_empty());
     for product in &data.products {
+        assert!(
+            product.business_unit_id.is_some(),
+            "le domaine est l'axe organisationnel du produit"
+        );
         assert!(
             product.accountable_team_id.is_some(),
             "la responsabilité vient de l'équipe, jamais du domaine"
@@ -749,34 +791,87 @@ fn owners_can_be_created_then_linked() {
 }
 
 #[test]
-fn domain_creation_classifies_product_without_ownership() {
+fn domain_is_the_business_unit_and_owns_the_product() {
     let repo = repo();
     let (team, _) = seed_minimal(&repo);
+    let domain = repo
+        .map_create_business_unit(NewBusinessUnit {
+            name: "R&D Pneu".into(),
+            description: "Conception et matériaux.".into(),
+            parent_id: None,
+        })
+        .unwrap();
     let product = repo
         .map_create_product(NewProduct {
-            name: "Produit classé".into(),
+            name: "Produit du domaine".into(),
+            accountable_team_id: Some(team),
+            business_unit_id: Some(domain),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let data = repo.map_data();
+    assert_eq!(
+        data.product(product).unwrap().business_unit_id,
+        Some(domain)
+    );
+    assert_eq!(data.domain(domain).unwrap().name, "R&D Pneu");
+    assert_eq!(
+        data.product(product).unwrap().accountable_team_id,
+        Some(team)
+    );
+}
+
+#[test]
+fn legacy_business_domains_are_merged_into_domains() {
+    let source = repo();
+    let (team, _) = seed_minimal(&source);
+    let product = source
+        .map_create_product(NewProduct {
+            name: "Produit historique".into(),
             accountable_team_id: Some(team),
             ..Default::default()
         })
         .unwrap();
-    let domain = repo
-        .map_create_business_domain(NewDomain {
-            name: "Domaine lié".into(),
-            description: "Classification".into(),
-            parent_id: None,
-        })
-        .unwrap();
-    repo.map_add_product_to_domain(product, domain).unwrap();
-    repo.map_add_product_to_domain(product, domain).unwrap();
-
-    let data = repo.map_data();
-    assert_eq!(
-        data.product(product).unwrap().business_domain_ids,
-        vec![domain]
+    let mut snapshot: serde_json::Value = serde_json::from_str(&source.export_json()).unwrap();
+    let domain_id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    let product_id = product.to_string();
+    let map = snapshot.get_mut("map").unwrap().as_object_mut().unwrap();
+    map.insert(
+        "domains".into(),
+        serde_json::json!([{
+            "id": domain_id,
+            "name": "R&D Pneu",
+            "description": "Ancien domaine métier.",
+            "parent_id": null,
+            "revision": 1
+        }]),
     );
+    let products = map.get_mut("products").unwrap().as_array_mut().unwrap();
+    let legacy_product = products
+        .iter_mut()
+        .find(|product| product["id"].as_str() == Some(product_id.as_str()))
+        .expect("produit exporté");
+    legacy_product["business_domain_ids"] = serde_json::json!([domain_id]);
+    legacy_product
+        .as_object_mut()
+        .unwrap()
+        .remove("business_unit_id");
+
+    let loaded = Repository::from_json(
+        Rc::new(MemoryStore::new()),
+        &snapshot.to_string(),
+        1_760_000_000_000,
+        43,
+    )
+    .unwrap();
+    let data = loaded.map_data();
+    let domain_id = domain_id.parse().unwrap();
+    let domain = data.domain(domain_id).expect("domaine migré");
+    assert_eq!(domain.name, "R&D Pneu");
     assert_eq!(
-        data.product(product).unwrap().accountable_team_id,
-        Some(team)
+        data.product(product).unwrap().business_unit_id,
+        Some(domain_id)
     );
 }
 
@@ -900,7 +995,7 @@ fn product_has_at_most_one_business_unit() {
 }
 
 #[test]
-fn business_unit_does_not_create_team_or_domain() {
+fn domain_does_not_create_team_or_value_stream() {
     let repo = repo();
     repo.map_create_business_unit(NewBusinessUnit {
         name: "R&D".into(),
@@ -911,7 +1006,6 @@ fn business_unit_does_not_create_team_or_domain() {
     let data = repo.map_data();
     assert_eq!(data.business_units.len(), 1);
     assert!(data.teams.is_empty());
-    assert!(data.domains.is_empty());
     assert!(data.value_streams.is_empty());
 }
 

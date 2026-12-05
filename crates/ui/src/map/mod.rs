@@ -9,6 +9,6 @@ mod viewport;
 
 pub use page::MapPage;
 pub use pages::{
-    ApplicationPage, BusinessDomainPage, CapabilityPage, ComponentPage, InfrastructurePage,
-    MapInterfacePage, ProductPage, TeamPage, ValueStreamPage, ValueStreamStagePage,
+    ApplicationPage, CapabilityPage, ComponentPage, InfrastructurePage, MapInterfacePage,
+    ProductPage, TeamPage, ValueStreamPage, ValueStreamStagePage,
 };

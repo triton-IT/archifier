@@ -36,7 +36,6 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
     let palette_open = RwSignal::new(false);
     let palette_query = RwSignal::new(String::new());
     let share_url = RwSignal::new(String::new());
-    let menu_open = RwSignal::new(false);
     let main_ref = NodeRef::<leptos::html::Main>::new();
 
     // Cadrage partagé : appliqué localement, jamais réécrit dans le dépôt.
@@ -318,43 +317,34 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
                         share_url.set(url);
                         designer_share.app.notify(t("design.shared"));
                     }>{t("design.share")}</button>
-                    <button class="btn ghost small" on:click=move |_| menu_open.update(|v| *v = !*v)>
-                        "⋯"
-                    </button>
-                </div>
-                {move || {
-                    let designer_svg = designer_svg.clone();
-                    let designer_md = designer_md.clone();
-                    let designer_story = designer_story.clone();
-                    let designer_review = designer_review.clone();
-                    let designer_withdraw = designer_withdraw.clone();
-                    menu_open.get().then(move || view! {
-                        <div class="design-menu">
-                            <button class="btn ghost small" on:click=move |_| {
+                    <details class="design-more" data-hover-menu="true">
+                        <summary
+                            class="btn ghost small"
+                            role="button"
+                            aria-haspopup="menu"
+                            aria-controls="design-menu"
+                        >"⋯"</summary>
+                        <div class="design-menu" id="design-menu" role="menu" data-menu-close>
+                            <button class="btn ghost small" role="menuitem" on:click=move |_| {
                                 download_text(&commands::export_name(&designer_svg, "svg"), &commands::export_svg(&designer_svg));
-                                menu_open.set(false);
                             }>{t("design.export_svg")}</button>
-                            <button class="btn ghost small" on:click=move |_| {
+                            <button class="btn ghost small" role="menuitem" on:click=move |_| {
                                 download_text(&commands::export_name(&designer_md, "md"), &commands::export_markdown(&designer_md));
-                                menu_open.set(false);
                             }>{t("design.export_md")}</button>
-                            <button class="btn ghost small" on:click=move |_| {
+                            <button class="btn ghost small" role="menuitem" on:click=move |_| {
                                 add_to_story(&designer_story);
-                                menu_open.set(false);
                             }>{t("library.stories")}</button>
-                            <button class="btn ghost small" on:click=move |_| {
+                            <button class="btn ghost small" role="menuitem" on:click=move |_| {
                                 let _ = designer_withdraw.apply(ViewCommandBody::PublishView {
                                     visibility: archifier_core::Visibility::Private,
                                 });
-                                menu_open.set(false);
                             }>{t("design.withdraw")}</button>
-                            <button class="btn ghost small" on:click=move |_| {
+                            <button class="btn ghost small" role="menuitem" on:click=move |_| {
                                 capture_in_review(&designer_review);
-                                menu_open.set(false);
                             }>{t("library.reviews")}</button>
                         </div>
-                    })
-                }}
+                    </details>
+                </div>
             </header>
 
             {move || designer_banner.error.get().map(|error| {

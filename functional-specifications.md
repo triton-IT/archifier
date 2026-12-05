@@ -30,18 +30,23 @@ Cette séparation est d’autant plus importante qu’ArchiMate définit de vrai
 
 BPMN sera basé sur **BPMN 2.0.2**, qui reste la spécification formelle publiée par l’OMG avec métamodèles et XSD normatifs. UML sera basé sur **UML 2.5.1**, également publié avec métamodèle XMI normatif. citeturn339674search6turn339674search7
 
-**Hypothèses de la cible.** Une instance correspond à un référentiel d’entreprise. Les utilisateurs sont identifiés individuellement afin d’assurer auteur, historique et commentaires. Tous les utilisateurs ont exactement les mêmes capacités. Une **équipe** est l’unité de responsabilité ; un **domaine métier** est une classification, pas une frontière de sécurité.
+**Hypothèses de la cible.** Une instance correspond à un référentiel d’entreprise. Les utilisateurs sont identifiés individuellement afin d’assurer auteur, historique et commentaires. Tous les utilisateurs ont exactement les mêmes capacités. Une **équipe** est l’unité de responsabilité ; une **business unit** est une unité d’organisation, pas une frontière de sécurité.
 
 **Hors périmètre MVP1.** Il n’existe ni RBAC, ni ABAC, ni workflow d’approbation obligatoire, ni restriction de modification par domaine. Aucun connecteur applicatif tiers n’est fourni, à l’exception de l’import/export OpenAPI. La synchronisation temps réel de type édition simultanée caractère par caractère est **reportée au MVP2** (voir « Collaboration temps réel ») ; le moteur BPMN exécutable, la simulation de processus et la conformité UML/BPMN intégrale restent différés.
 
-**Lecture des sections historiques.** Les sections MVP1 conservées ci-dessous parlent encore de « domaine responsable ». Elles se lisent désormais comme **équipe accountable** pour la propriété et **domaine métier** pour la classification. Les FR-055 à FR-081 et les décisions D-023 et D-024 prévalent.
+**Lecture des sections historiques.** Les sections MVP1 conservées ci-dessous parlent encore de « domaine responsable ». Elles se lisent désormais comme **équipe accountable** pour la propriété et **business unit** pour le regroupement. Les FR-055 à FR-082 et les décisions D-023, D-024 et D-042 prévalent.
 
-> **Mise à jour D-028 / D-029 (4 décembre 2026).** `/` est le **portail Enterprise
+> **Mise à jour D-028 / D-029 / D-042 (4 décembre 2026).** `/` est le **portail Enterprise
 > Architecture** ; le portefeuille de produits est sur `#/products` ; la carte sur `#/map`.
-> Le contexte BU / domaine métier / date de référence est partagé et persisté ; il s'applique
+> Le contexte Business unit / date de référence est partagé et persisté ; il s'applique
 > au portail, au portefeuille, aux listes de la Bibliothèque, à la Carte, à l'inventaire du
-> Contrôle et aux fiches domaine. La date filtre les interfaces. Géographie et état
+> Contrôle et aux fiches business unit. La date filtre les interfaces. Géographie et état
 > As-Is/Transitions/To-Be restent non modélisés.
+>
+> **Mise à jour D-042.** La **business unit** reste l’unité d’organisation et conserve
+> son nom. Le domaine métier (`BusinessDomain`) est supprimé ; ses données sont fusionnées
+> dans les business units au chargement du snapshot. Le `Domain` historique devient un **espace de
+> vues** interne.
 
 ## Cible v0.4 — Le produit, la carte et le zoom
 
@@ -52,7 +57,7 @@ BPMN sera basé sur **BPMN 2.0.2**, qui reste la spécification formelle publié
 > (`ProductQuery::home()`) ; la carte est servie par `#/map` (`MapQuery::map_default()` : scope
 > et niveau Entreprise, lentille primaire `PRODUCT`). Le produit est le **pivot** de la carte,
 > pas la clé primaire du référentiel : capacités, applications, interfaces et données gardent
-> une lecture autonome. La **business unit** est un axe d’organisation facultatif du
+> une lecture autonome. La **business unit** est l’axe d’organisation facultatif du
 > portefeuille ; elle ne remplace ni l’équipe accountable ni le value stream. La société/groupe
 > reste une dimension distincte à modéliser (D-024 §5), pas un attribut du produit.
 
@@ -96,12 +101,12 @@ La synthèse est donc : **ArchiMate pour la structure, un modèle natif pour le 
 
 ### 3. Vocabulaire : les distinctions qui manquaient
 
-Le mot « domaine » est utilisé pour désigner au moins quatre choses. La cible les sépare.
+Le mot « domaine » est utilisé pour désigner au moins quatre choses. La cible sépare la **business unit** (organisation) de l’ancien **domaine métier** (classification), désormais supprimé.
 
 | Notion | Question à laquelle elle répond | Définition | Exemple | N’est pas |
 |---|---|---|---|---|
-| **Produit** (`Product`) | Quelle valeur, pour qui, sous quelle responsabilité ? | Unité durable de valeur offerte à des utilisateurs internes ou externes, possédée par une équipe, avec cycle de vie, capacités, applications, interfaces et données. | « Paiement en ligne » | Une application, un projet, un domaine. |
-| **Équipe** (`Team`) | Qui possède et qui opère ? | Unité durable de responsabilité, avec une mission et un type de topologie. | « Équipe Paiements » | Un département, un domaine, un service. |
+| **Produit** (`Product`) | Quelle valeur, pour qui, sous quelle responsabilité ? | Unité durable de valeur offerte à des utilisateurs internes ou externes, possédée par une équipe, avec cycle de vie, capacités, applications, interfaces et données. | « Paiement en ligne » | Une application, un projet, une business unit. |
+| **Équipe** (`Team`) | Qui possède et qui opère ? | Unité durable de responsabilité, avec une mission et un type de topologie. | « Équipe Paiements » | Un département, une business unit, un service. |
 | **Value stream** (`ValueStream`) | Quel parcours de bout en bout ? | Séquence d’étapes qui produit un résultat pour un client ou un ayant droit. | « Souscrire un contrat » | Un processus BPMN, un produit. |
 | **Étape de value stream** (`ValueStreamStage`) | Quelle valeur à quelle étape ? | Étape ordonnée du flux, avec la valeur produite. | « Encaisser » | Une tâche BPMN. |
 | **Capacité** (`Capability`) | Que sait faire l’entreprise ? | Aptitude stable et hiérarchique, indépendante de l’organisation. | « Gestion des paiements » | Une fonction, un processus, une application. |
@@ -110,13 +115,13 @@ Le mot « domaine » est utilisé pour désigner au moins quatre choses. La cibl
 | **Composant applicatif** (`ApplicationComponent`) | Quelle partie de l’application ? | Module, service, batch, adaptateur, base ou UI à l’intérieur d’une application. | « Ledger » | Une application. |
 | **Interface** (`Interface`) | Quel contrat à quelle frontière ? | Point d’accès versionné, avec fournisseur, consommateurs, contrat et cycle de vie. | « Payment API v2 » | Une flèche, une intégration. |
 | **Nœud technique** (`TechnologyNode`) | Sur quoi ça tourne ? | Plateforme, serveur, cluster, réseau, base, environnement. | « Cluster paiement » | Une application. |
-| **Domaine métier** (`BusinessDomain`) | Quelle zone de connaissance ? | Classification transversale des produits, capacités et applications. | « Paiements » | Un propriétaire. |
+| **Business unit** (`BusinessUnit`) | Quelle unité d’organisation porte le portefeuille ? | Regroupement organisationnel facultatif et hiérarchique des produits. | « R&D » | Un propriétaire. |
 | **Initiative** (`Initiative`) | Quel changement daté ? | Lot de changement (migration, programme, vague). | « Migration v2 » | Un produit. |
 
 Trois distinctions sont **opposables** :
 
 1. **Produit ≠ application.** Un produit peut utiliser plusieurs applications ; une application peut servir plusieurs produits. Une application partagée est un fait architectural, pas une anomalie à masquer.
-2. **Équipe ≠ domaine.** L’équipe possède et opère ; le domaine classifie. Un domaine ne peut pas remplacer une équipe accountable.
+2. **Équipe ≠ business unit.** L’équipe possède et opère le produit ; la business unit le regroupe dans l’organisation. Une business unit ne peut pas remplacer une équipe accountable.
 3. **Value stream ≠ processus.** Le value stream est un flux de valeur agrégé, sans gateway ni exception ; le processus BPMN est sa réalisation détaillée, avec chemins et événements.
 
 **Produit informatique.** Un produit est dit informatique lorsque sa valeur est rendue principalement par du logiciel : application, API, plateforme, données. La cible couvre les produits informatiques **internes** (outils métier, plateformes, services partagés) et **externes** (offres clients, partenaires). C’est le point de départ de la carte : les produits informatiques de l’entreprise, leurs applications, leurs interfaces et leur infrastructure.
@@ -125,7 +130,7 @@ Un produit métier qui n’est pas rendu par du logiciel n’est pas un nœud de
 
 **Hiérarchie de portefeuille.** Un portefeuille regroupe des produits pour l’investissement ou la navigation. Une ligne ou famille de produits est un regroupement facultatif, utilisé quand le portefeuille est trop large. La cible s’arrête à **trois niveaux** : portefeuille → produit → sous-produit. Les taxonomies commerciales fines (bundle, variante, SKU) ne sont pas modélisées : elles appartiennent au système de gestion produit, pas à l’architecture d’entreprise.
 
-**Business unit.** Une business unit est un regroupement **organisationnel** facultatif : elle dit qui porte le portefeuille dans l’organisation. Un produit appartient à au plus une business unit. Elle ne remplace ni l’équipe accountable, ni le value stream, ni le domaine métier, et elle n’est pas une société juridique.
+**Business unit.** Une business unit est un regroupement **organisationnel** facultatif : elle dit qui porte le portefeuille dans l’organisation. Un produit appartient à au plus une business unit. Elle ne remplace ni l’équipe accountable, ni le value stream, et elle n’est pas une société juridique. La business unit peut avoir une business unit parente.
 
 ### 4. Ontologie et règles
 
@@ -142,7 +147,6 @@ Entreprise
  │     ├──exposent/consomment──> Interfaces ──versions──> Contrats
  │     └──contribuent à──> Étapes de value stream
  ├─ Applications ──déployées sur──> Nœuds techniques
- └─ Domaines métier ──classifient──> Produits, Capacités, Applications
 ```
 
 Les relations et cardinalités exactes sont fixées par le contrat `docs/contracts/C-10-produit-carte-navigation.md`. Les règles fonctionnelles suivantes sont, elles, directement vérifiables en revue.
@@ -158,7 +162,7 @@ Les relations et cardinalités exactes sont fixées par le contrat `docs/contrac
 | `PRD-007` | Un produit plateforme expose au moins une interface à d’autres produits. |
 | `PRD-008` | Une équipe peut posséder plusieurs produits ; un produit n’a qu’une équipe accountable. |
 | `BU-001` | Un produit appartient à **au plus une business unit**, facultative. La business unit organise le portefeuille ; elle ne possède pas le produit et ne remplace ni l’équipe accountable ni le value stream. |
-| `BU-002` | Une business unit a un nom unique et peut avoir une business unit parente. Elle ne crée ni équipe, ni domaine métier, ni value stream. |
+| `BU-002` | Une business unit a un nom unique et peut avoir une business unit parente. Elle ne crée ni équipe ni value stream. |
 | `PRD-009` | Une application a exactement une équipe qui l’opère. |
 | `PRD-010` | Une équipe peut contribuer à un produit sans le posséder ; la contribution est explicite. |
 | `PRD-011` | Une équipe `ENABLING` ne possède pas d’application en propre. |
@@ -181,7 +185,7 @@ Les relations et cardinalités exactes sont fixées par le contrat `docs/contrac
 | `PRD-028` | Une interface applicative peut être exposée au niveau produit sans être dupliquée. |
 | `PRD-029` | Une interface d’infrastructure a un fournisseur `TechnologyNode` et n’est jamais `PARTNER` ou `PUBLIC`. |
 | `PRD-030` | Une rupture de contrat crée une nouvelle version ; les consommateurs restent sur l’ancienne jusqu’à migration explicite. |
-| `PRD-031` | Un domaine métier ne peut pas être propriétaire ; l’équipe accountable reste requise. |
+| `PRD-031` | Une business unit ne peut pas remplacer l’équipe accountable ; l’équipe reste requise. |
 | `PRD-032` | Un produit sans application est autorisé en découverte, mais signalé comme incomplet. |
 | `PRD-033` | Un produit a un **value stream principal** (ou un portefeuille de repli) qui détermine son quartier d’accueil à L0. Il n’apparaît qu’une fois sur la carte ; ses contributions aux autres value streams sont des liens de contexte, jamais des duplications. |
 
@@ -275,11 +279,11 @@ Le portail n’est pas la carte : le portefeuille est un **catalogue filtrable**
 
 - Chaque carte produit montre nom, type, cycle de vie, criticité, équipe accountable, **business unit**, value stream, nombre de capacités/applications/interfaces, signaux et manques.
 - Le catalogue **groupe les produits par business unit** lorsqu’il en existe ; les produits sans business unit forment « Sans business unit ». Sans business unit dans le référentiel, il reste une grille plate avec une invitation à en créer une.
-- Filtres : recherche, équipe, **business unit**, **domaine métier**, type, cycle de vie, criticité, value stream, capacité, application, niveau d’interface, exposition, complétude. Combinaison **OU dans une facette, ET entre facettes**.
+- Filtres : recherche, équipe, **business unit**, type, cycle de vie, criticité, value stream, capacité, application, niveau d’interface, exposition, complétude. Combinaison **OU dans une facette, ET entre facettes**.
 - Un filtre value stream couvre le value stream principal et les étapes auxquelles le produit contribue.
 - Les filtres sont sérialisés dans l’URL (`#/products?team=…&bu=…&lifecycle=…&capability=…`) et partageables.
 - L’état vide propose de créer un produit, de charger l’exemple ou d’ouvrir la carte.
-- Les facettes domaine métier, portefeuille, étape, données, risque et initiative attendent leurs commandes d’édition ; elles ne sont pas affichées comme renseignées.
+- Les facettes portefeuille, étape, données, risque et initiative attendent leurs commandes d’édition ; elles ne sont pas affichées comme renseignées.
 
 La carte reste disponible sur `/map` avec les niveaux, lentilles, routes et liens profonds décrits ci-dessus.
 
@@ -314,7 +318,7 @@ Chaque page est une **carte à son niveau**, pas un formulaire. Un panneau laté
 
 #### 7.1 Page produit
 
-- **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, **business unit**, value streams, domaine métier, complétude.
+- **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, **business unit**, value streams, complétude.
 - **Carte L2** : frontière du produit, ports d’interfaces exposées, applications à l’intérieur, produits/applications externes en contexte, socle technique en bas.
 - **Sections** : Vue d’ensemble · Valeur & clients · Capacités · Applications · Interfaces · Données · Équipe & organisation · Cycle de vie & roadmap · Risques & conformité · Vues, Stories, décisions.
 - **Actions** : ajouter une application, exposer une interface, rattacher une capacité, changer le cycle de vie, ouvrir une vue authored, lancer une analyse d’impact.
@@ -429,9 +433,10 @@ Aucun écran d’inventaire n’a été ouvert. Le référentiel s’est pourtan
 
 | Objet MVP3 | Devient | Règle |
 |---|---|---|
-| `Domain` | `BusinessDomain` | Conservé comme classification ; ne possède plus d’objets. |
-| `responsibleDomainId` | `businessDomainId` | Conservé pour l’historique ; les nouveaux objets utilisent `accountableTeamId`. |
-| Page `/library/domains/:id` | `/business-domains/:id` | Ancienne route conservée en alias. |
+| `Domain` | Espace de vues | Conteneur interne d’intégrité ; il n’est plus présenté comme un domaine métier. |
+| `BusinessDomain` | `BusinessUnit` | Fusionné par identifiant ou par nom ; la business unit reste l’unité d’organisation. |
+| `businessDomainIds` | `businessUnitId` | Un produit reçoit sa première ancienne classification s’il n’avait pas déjà de business unit. |
+| Page `/library/domains/:id` | `/business-units/:id` | Ancienne route conservée en alias. |
 | `ViewIntent` | `ViewIntent` (Atelier) + `MapLens` (Carte) | Aucune fusion ; les deux catalogues sont distincts. |
 | Interface `providerDomainId` | `providerObjectId` + `businessDomainId?` | Le fournisseur peut être un produit, une application, un composant ou un nœud. |
 | Diagramme authored | Vue authored | Inchangé ; il reste éditable dans l’Atelier. |
@@ -472,8 +477,8 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-079 | Signaler les anomalies de modèle : produit sans équipe, application sans opérateur, interface sans fournisseur ou version, consommation d’une version expirée, application partagée non marquée, capacité sans réalisation, produit orphelin, domaine utilisé comme propriétaire. |
 | FR-080 | Garantir l’accessibilité de la carte : navigation clavier entre niveaux, liste alternative, lecteur d’écran, réduction de mouvement. |
 | FR-081 | Capturer une carte (périmètre, niveau, lentilles, date, focus) dans une Story ou une Revue, avec sa révision, sans dupliquer les objets. |
-| FR-082 | Présenter le **portefeuille de produits** sur `#/products` et le **portail Enterprise Architecture** à l’accueil (`#/`) : portefeuille filtrable par attributs et relations (équipe, business unit, domaine métier, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude), avec filtres sérialisés dans l’URL. Le catalogue **groupe les produits par business unit** lorsqu’il en existe ; chaque groupe permet de créer un produit dans son unité ou d’ouvrir la gestion de l’unité, et l’en-tête garde une création permanente. |
-| FR-083 | Gérer les **business units** comme objet natif facultatif : nom, description, parent, rattachement d’au plus un produit. La page `#/business-units` expose création, renommage, déplacement, fusion et suppression ; une suppression détache les produits et replace les sous-unités. Une business unit organise le portefeuille ; elle ne crée ni équipe, ni domaine métier, ni value stream. |
+| FR-082 | Présenter le **portefeuille de produits** sur `#/products` et le **portail Enterprise Architecture** à l’accueil (`#/`) : portefeuille filtrable par attributs et relations (équipe, business unit, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude), avec filtres sérialisés dans l’URL. Le catalogue **groupe les produits par business unit** lorsqu’il en existe ; chaque groupe permet de créer un produit dans son unité ou d’ouvrir la gestion de l’unité, et l’en-tête garde une création permanente. |
+| FR-083 | Gérer les **business units** comme objet natif facultatif : nom, description, parent, rattachement d’au plus un produit. La page `#/business-units` expose création, renommage, déplacement, fusion et suppression ; une suppression détache les produits et replace les sous-unités. Une business unit organise le portefeuille ; elle ne crée ni équipe ni value stream. |
 
 #### 12.1 Révision des exigences existantes
 
@@ -567,8 +572,9 @@ Scenario: Analyser l'impact d'une fin de version
 Scenario: Migrer un domaine legacy
   Given un domaine "Paiements" possède des éléments dans le référentiel MVP3
   When la migration est lancée
-  Then le domaine devient un domaine métier
-  And l'utilisateur peut le rattacher à une équipe et à un produit
+  Then le domaine legacy devient un espace de vues
+  And les anciens domaines métier sont fusionnés dans les business units
+  And l'utilisateur peut rattacher un produit à une business unit
   And aucun objet ni historique n'est supprimé
   And l'ancienne route reste résolvable
 ```
@@ -620,7 +626,7 @@ Scenario: Migrer un domaine legacy
 
 ## Périmètre fonctionnel du MVP1
 
-Le MVP1 était organisé autour de sept objets métier principaux : **Domain**, **ModelElement**, **Relationship**, **Interface**, **Diagram**, **Story** et **Review**. La notion d’interface est volontairement un objet du référentiel et non une simple forme graphique. La cible v0.4 (D-023) ajoute **Product**, **Team**, **ValueStream**, **Capability**, **Application**, **TechnologyNode**, **BusinessUnit** et **InterfaceConsumption**, et fait du domaine métier une classification.
+Le MVP1 était organisé autour de sept objets métier principaux : **Domain**, **ModelElement**, **Relationship**, **Interface**, **Diagram**, **Story** et **Review**. La notion d’interface est volontairement un objet du référentiel et non une simple forme graphique. La cible v0.4 (D-023, amendée par D-042) ajoute **Product**, **Team**, **ValueStream**, **Capability**, **Application**, **TechnologyNode**, **BusinessUnit** et **InterfaceConsumption** ; la business unit reste l’axe d’organisation.
 
 Les exigences ci-dessous sont la **base MVP1**. Les FR-040 à FR-054 formalisent la décision structurante de l’**Atelier de vues** ; elles sont révisées par la section « Cible v0.4 » et par les FR-055 à FR-081. Les FR-001 à FR-039 couvrent le référentiel, les interfaces, la temporalité, la documentation, l’IA et la collaboration. En cas de conflit, la cible v0.4 prévaut.
 
@@ -758,11 +764,11 @@ La bascule conserve la vue, le cadrage et la sélection. Elle ne change aucun dr
 
 **Accueil, bibliothèque et contrôle (révisé par D-023/024/025/028/029).** L’accueil est le **portail Enterprise Architecture** (`#/`) ; le **portefeuille de produits** est sur `#/products` (`ProductQuery::home()`), filtrable par attributs et relations. La **Carte de l’entreprise** est servie par `#/map` (`MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire Produit, produits seuls nœuds à L0). Le contexte BU / domaine / date est partagé et persisté. Un lien profond explicite restaure son contexte ; l’accueil ne rouvre ni une vue authored ni un cadrage de session. La **Bibliothèque** (produits, équipes, value streams, capacités, applications, vues, interfaces) et le **Contrôle** (inventaires, anomalies, couverture des métamodèles, exports) sont accessibles depuis la barre latérale, mais aucun des deux n’est un passage obligé. Une fiche d’objet reste disponible et complète : elle est la conséquence d’un clic dans le portefeuille, la carte ou une vue, pas la porte d’entrée du produit.
 
-La page d’un **domaine métier** reste une vue de synthèse utile — produits classifiés, interfaces exposées et consommées, dépendances, vues publiées, Stories — mais elle est atteinte depuis une lentille, une classification ou la Bibliothèque, jamais imposée au lancement. Un domaine métier ne possède pas d’objet : il classifie.
+La page d’une **business unit** est une vue de synthèse utile — produits, interfaces exposées et consommées, dépendances, vues publiées, Stories — mais elle est atteinte depuis le portail, le catalogue ou la Bibliothèque, jamais imposée au lancement. La business unit est une unité d’organisation ; elle ne possède pas le produit, dont la responsabilité reste portée par l’équipe accountable.
 
 ### Revue d’interfaces
 
-> **Amendement D-023.** Une revue peut porter sur un **produit**, une **équipe**, un **value stream** ou un **domaine métier**. `domainId` devient un filtre optionnel ; `scopeObjectId` désigne le périmètre principal. Les interfaces affichées sont celles du périmètre, avec fournisseur et consommateurs objets.
+> **Amendement D-023 / D-042.** Une revue peut porter sur un **produit**, une **équipe**, un **value stream** ou une **business unit**. `domainId` devient un filtre optionnel ; `scopeObjectId` désigne le périmètre principal. Les interfaces affichées sont celles du périmètre, avec fournisseur et consommateurs objets.
 
 Une Review est un objet pérenne :
 

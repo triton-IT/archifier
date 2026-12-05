@@ -73,9 +73,9 @@ pub struct App {
     pub version: RwSignal<u64>,
     pub route: RwSignal<Route>,
     pub toast: RwSignal<Option<Toast>>,
-    /// Contexte d'architecture partagé par le portail et les fiches domaine.
+    /// Contexte d'architecture partagé par le portail, les fiches business unit
+    /// et les inventaires.
     pub context_bu: RwSignal<Option<ObjectId>>,
-    pub context_domain: RwSignal<Option<ObjectId>>,
     /// Géographie de référence (site, région, datacenter…).
     pub context_site: RwSignal<Option<ObjectId>>,
     /// Date de référence ISO (AAAA-MM-JJ) pour la lecture temporelle.
@@ -102,8 +102,10 @@ impl App {
             version: RwSignal::new(0),
             route: RwSignal::new(parse_hash(&current_hash())),
             toast: RwSignal::new(None),
-            context_bu: RwSignal::new(read_context_object(CONTEXT_BU_KEY)),
-            context_domain: RwSignal::new(read_context_object(CONTEXT_DOMAIN_KEY)),
+            context_bu: RwSignal::new(
+                read_context_object(CONTEXT_BU_KEY)
+                    .or_else(|| read_context_object(LEGACY_CONTEXT_DOMAIN_KEY)),
+            ),
             context_site: RwSignal::new(read_context_object(CONTEXT_SITE_KEY)),
             context_date: RwSignal::new(read_context_date()),
             map_palette: RwSignal::new(false),
@@ -163,7 +165,6 @@ impl App {
     /// Persiste le contexte d'architecture dans le stockage local.
     pub fn save_context(&self) {
         write_context_object(CONTEXT_BU_KEY, self.context_bu.get_untracked());
-        write_context_object(CONTEXT_DOMAIN_KEY, self.context_domain.get_untracked());
         write_context_object(CONTEXT_SITE_KEY, self.context_site.get_untracked());
         write_context_date(&self.context_date.get_untracked());
     }
@@ -404,7 +405,7 @@ fn one() -> u32 {
 
 const LAST_VIEW_KEY: &str = "archifier:last_view";
 const CONTEXT_BU_KEY: &str = "archifier:context_bu";
-const CONTEXT_DOMAIN_KEY: &str = "archifier:context_domain";
+const LEGACY_CONTEXT_DOMAIN_KEY: &str = "archifier:context_domain";
 const CONTEXT_SITE_KEY: &str = "archifier:context_site";
 const CONTEXT_DATE_KEY: &str = "archifier:context_date";
 

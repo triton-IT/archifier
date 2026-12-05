@@ -187,6 +187,22 @@ p { margin: 0 0 var(--step) * 2; }
   transition: transform 150ms ease;
 }
 .context-menu[open] .context-chevron { transform: rotate(180deg); }
+
+/* Menus au survol : le panneau reste atteignable pendant la traversée de
+   l'espace entre le déclencheur et sa surface. */
+.nav-more-panel::before,
+.context-panel::before,
+.map-pop::before,
+.quick-create-menu::before,
+.design-menu::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  height: 8px;
+}
+
 .context-panel {
   position: absolute;
   right: 0;
@@ -1006,7 +1022,10 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
 .tool:hover { background: var(--surface-2); }
 .tool.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .design-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; }
-.design-menu { position: absolute; right: 12px; top: 46px; z-index: 20; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-popover, var(--shadow)); }
+.design-more { position: relative; }
+.design-more > summary { list-style: none; cursor: pointer; }
+.design-more > summary::-webkit-details-marker { display: none; }
+.design-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-popover, var(--shadow)); }
 .design-body { display: grid; grid-template-columns: 232px minmax(0, 1fr) 320px; gap: 0; flex: 1; min-height: 540px; border-bottom: 1px solid var(--line); }
 .design-body:has(.inspector[hidden]) { grid-template-columns: 232px minmax(0, 1fr); }
 .palette { border-right: 1px solid var(--line); padding: 10px; overflow: auto; max-height: 72vh; background: var(--surface); }

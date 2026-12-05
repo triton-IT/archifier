@@ -5,7 +5,7 @@ use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::map::*;
 use archifier_core::ObjectId;
 use archifier_repo::map::{
-    NewApplication, NewBusinessUnit, NewCapability, NewComponent, NewDomain, NewInterface, NewNode,
+    NewApplication, NewBusinessUnit, NewCapability, NewComponent, NewInterface, NewNode,
     NewProduct, NewStage, NewTeam, NewValueStream, NewVersion,
 };
 use leptos::prelude::*;
@@ -306,7 +306,6 @@ fn product_form(
             business_unit_id: crate::state::parse_object_id(&business_unit.get()),
             primary_value_stream_id: crate::state::parse_object_id(&value_stream.get()),
             primary_portfolio_id: None,
-            business_domain_ids: vec![],
             application_ids: vec![],
             capability_ids: vec![],
             value_proposition: proposition.get(),
@@ -423,7 +422,7 @@ fn business_unit_form(app: App, open: RwSignal<bool>) -> AnyView {
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="R&D Pneu" prop:value=move || name.get()
+                <input placeholder="R&D" prop:value=move || name.get()
                     on:input=move |ev| {
                         name.set(input_value(&ev));
                         touched.set(true);
@@ -432,7 +431,7 @@ fn business_unit_form(app: App, open: RwSignal<bool>) -> AnyView {
             <label class="field">
                 <span>"Business unit parente"</span>
                 <select prop:value=move || parent.get() on:change=move |ev| parent.set(input_value(&ev))>
-                    <option value="">"Aucune (racine)"</option>
+                    <option value="">"Aucun (racine)"</option>
                     {choices.into_iter().map(|(id, label)| view! {
                         <option value=id>{label}</option>
                     }).collect_view()}
@@ -462,15 +461,20 @@ fn business_unit_form(app: App, open: RwSignal<bool>) -> AnyView {
     .into_any()
 }
 
-/// Crée une business unit depuis une fiche produit, puis la rattache.
+/// Crée une business unit depuis une fiche produit ou une business unit
+/// parente, puis la rattache au produit le cas échéant.
 ///
 /// Le geste évite l'aller-retour « quitter la fiche → créer → revenir →
 /// rattacher » que le catalogue seul imposait.
 #[component]
-pub fn BusinessUnitCreate(app: App, #[prop(optional)] product: Option<ObjectId>) -> impl IntoView {
+pub fn BusinessUnitCreate(
+    app: App,
+    #[prop(optional)] product: Option<ObjectId>,
+    #[prop(optional)] parent: Option<ObjectId>,
+) -> impl IntoView {
     let name = RwSignal::new(String::new());
     let description = RwSignal::new(String::new());
-    let parent = RwSignal::new(String::new());
+    let parent = RwSignal::new(parent.map(|id| id.to_string()).unwrap_or_default());
     let choices = business_unit_choices();
     let known = StoredValue::new(
         repo()
@@ -526,7 +530,7 @@ pub fn BusinessUnitCreate(app: App, #[prop(optional)] product: Option<ObjectId>)
         <form class="form-grid" on:submit=submit>
             <label class="field">
                 <span>"Nom"</span>
-                <input placeholder="R&D Pneu" prop:value=move || name.get()
+                <input placeholder="R&D" prop:value=move || name.get()
                     on:input=move |ev| {
                         name.set(input_value(&ev));
                         touched.set(true);
@@ -535,7 +539,7 @@ pub fn BusinessUnitCreate(app: App, #[prop(optional)] product: Option<ObjectId>)
             <label class="field">
                 <span>"Business unit parente"</span>
                 <select prop:value=move || parent.get() on:change=move |ev| parent.set(input_value(&ev))>
-                    <option value="">"Aucune (racine)"</option>
+                    <option value="">"Aucun (racine)"</option>
                     {choices.into_iter().map(|(id, label)| view! {
                         <option value=id>{label}</option>
                     }).collect_view()}
@@ -1025,7 +1029,7 @@ pub fn TeamCreate(
 }
 
 /// Crée un produit et le rattache directement au contexte de la fiche :
-/// équipe, value stream, capacité, application, domaine ou étape.
+/// équipe, value stream, capacité, application, business unit ou étape.
 #[component]
 pub fn ProductCreate(
     app: App,
@@ -1033,7 +1037,7 @@ pub fn ProductCreate(
     #[prop(optional)] value_stream: Option<ObjectId>,
     #[prop(optional)] capability: Option<ObjectId>,
     #[prop(optional)] application: Option<ObjectId>,
-    #[prop(optional)] domain: Option<ObjectId>,
+    #[prop(optional)] business_unit: Option<ObjectId>,
     #[prop(optional)] stage: Option<ObjectId>,
     #[prop(optional)] consume_version: Option<ObjectId>,
 ) -> impl IntoView {
@@ -1067,10 +1071,9 @@ pub fn ProductCreate(
             criticality: Criticality::parse(&criticality.get()).unwrap_or_default(),
             lifecycle: LifecycleState::Discovery,
             accountable_team_id: parse_object_id(&team_choice.get()).or(team),
-            business_unit_id: None,
+            business_unit_id: business_unit,
             primary_value_stream_id: parse_object_id(&stream_choice.get()).or(value_stream),
             primary_portfolio_id: None,
-            business_domain_ids: domain.into_iter().collect(),
             application_ids: application.into_iter().collect(),
             capability_ids: capability.into_iter().collect(),
             value_proposition: proposition.get(),
@@ -1648,50 +1651,6 @@ pub fn NodeCreate(
             </label>
             <div class="actions field-wide">
                 <button class="btn primary" type="submit">"Créer le nœud lié"</button>
-            </div>
-        </form>
-    }
-}
-
-/// Crée un domaine métier et classe éventuellement le produit courant dedans.
-#[component]
-pub fn BusinessDomainCreate(
-    app: App,
-    #[prop(optional)] product: Option<ObjectId>,
-    #[prop(optional)] parent: Option<ObjectId>,
-) -> impl IntoView {
-    let name = RwSignal::new(String::new());
-    let description = RwSignal::new(String::new());
-    let submit = move |ev: web_sys::SubmitEvent| {
-        ev.prevent_default();
-        let Some(domain_id) = app.run(repo().map_create_business_domain(NewDomain {
-            name: name.get(),
-            description: description.get(),
-            parent_id: parent,
-        })) else {
-            return;
-        };
-        if let Some(product_id) = product {
-            app.run(repo().map_add_product_to_domain(product_id, domain_id));
-        }
-        name.set(String::new());
-        description.set(String::new());
-        app.notify("Domaine métier créé et rattaché.");
-    };
-    view! {
-        <form class="form-grid" on:submit=submit>
-            <label class="field">
-                <span>"Nom"</span>
-                <input placeholder="Formulation des mélanges" prop:value=move || name.get()
-                    on:input=move |ev| name.set(input_value(&ev)) />
-            </label>
-            <label class="field field-wide">
-                <span>"Description"</span>
-                <input placeholder="Matières, mélanges et propriétés." prop:value=move || description.get()
-                    on:input=move |ev| description.set(input_value(&ev)) />
-            </label>
-            <div class="actions field-wide">
-                <button class="btn primary" type="submit">"Créer le domaine lié"</button>
             </div>
         </form>
     }

@@ -483,7 +483,6 @@ pub struct MapFilter {
     pub criticalities: Vec<Criticality>,
     pub team_ids: Vec<ObjectId>,
     pub business_unit_ids: Vec<ObjectId>,
-    pub business_domain_ids: Vec<ObjectId>,
     pub site_ids: Vec<ObjectId>,
     pub interface_levels: Vec<InterfaceLevel>,
     pub interface_kinds: Vec<InterfaceKind>,
@@ -500,7 +499,6 @@ impl Default for MapFilter {
             criticalities: vec![],
             team_ids: vec![],
             business_unit_ids: vec![],
-            business_domain_ids: vec![],
             site_ids: vec![],
             interface_levels: vec![],
             interface_kinds: vec![],
@@ -518,7 +516,6 @@ impl MapFilter {
             && self.criticalities.is_empty()
             && self.team_ids.is_empty()
             && self.business_unit_ids.is_empty()
-            && self.business_domain_ids.is_empty()
             && self.site_ids.is_empty()
             && self.interface_levels.is_empty()
             && self.interface_kinds.is_empty()
@@ -532,8 +529,8 @@ impl MapFilter {
     /// Syntaxe : `clé:valeur` séparés par des virgules. Les clés inconnues et
     /// les valeurs invalides sont ignorées : un lien partagé ne casse jamais la
     /// carte. Les clés acceptées sont `kind`, `lifecycle`, `criticality`,
-    /// `team`, `bu`, `domain`, `interface-level`, `interface-kind`, `exposure`,
-    /// `external` et `expired`.
+    /// `team`, `bu`, `domain` (alias de `bu`), `interface-level`,
+    /// `interface-kind`, `exposure`, `external` et `expired`.
     pub fn from_param(value: &str) -> Self {
         let mut filter = Self::default();
         for clause in value.split(',').map(str::trim).filter(|s| !s.is_empty()) {
@@ -560,14 +557,10 @@ impl MapFilter {
                         filter.team_ids.push(id);
                     }
                 }
-                "bu" | "business-unit" | "businessunit" => {
+                "bu" | "business-unit" | "businessunit" | "domain" | "business-domain"
+                | "businessdomain" => {
                     if let Ok(id) = raw.parse::<ObjectId>() {
                         filter.business_unit_ids.push(id);
-                    }
-                }
-                "domain" | "business-domain" | "businessdomain" => {
-                    if let Ok(id) = raw.parse::<ObjectId>() {
-                        filter.business_domain_ids.push(id);
                     }
                 }
                 "site" | "geography" | "geo" => {
@@ -626,9 +619,6 @@ impl MapFilter {
         for id in &self.business_unit_ids {
             clauses.push(format!("bu:{id}"));
         }
-        for id in &self.business_domain_ids {
-            clauses.push(format!("domain:{id}"));
-        }
         for id in &self.site_ids {
             clauses.push(format!("site:{id}"));
         }
@@ -666,11 +656,6 @@ impl MapFilter {
                 || product
                     .business_unit_id
                     .is_some_and(|id| self.business_unit_ids.contains(&id)))
-            && (self.business_domain_ids.is_empty()
-                || product
-                    .business_domain_ids
-                    .iter()
-                    .any(|id| self.business_domain_ids.contains(id)))
             && (self.site_ids.is_empty() || data.product_in_sites(product, &self.site_ids))
     }
 
@@ -1011,7 +996,6 @@ pub struct Product {
     pub contributing_team_ids: Vec<ObjectId>,
     pub primary_value_stream_id: Option<ObjectId>,
     pub primary_portfolio_id: Option<ObjectId>,
-    pub business_domain_ids: Vec<ObjectId>,
     pub value_proposition: String,
     pub capability_ids: Vec<ObjectId>,
     pub application_ids: Vec<ObjectId>,
@@ -1157,15 +1141,6 @@ pub struct TechnologyNode {
     pub revision: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BusinessDomain {
-    pub id: ObjectId,
-    pub name: String,
-    pub description: String,
-    pub parent_id: Option<ObjectId>,
-    pub revision: u64,
-}
-
 // Géographie : région, pays, ville, site, datacenter ou cloud.
 string_enum!(SiteKind {
     Region => "REGION" => "Région",
@@ -1185,10 +1160,11 @@ pub struct Site {
     pub revision: u64,
 }
 
-/// Business unit : regroupement organisationnel du portefeuille.
+/// Domaine : unité d'organisation du portefeuille (ex-business unit).
 ///
-/// Ce n'est ni une société juridique, ni un domaine métier, ni un value stream :
-/// c'est l'axe « qui porte le portefeuille dans l'organisation ».
+/// Ce n'est ni une société juridique, ni une classification de connaissance,
+/// ni un value stream : c'est l'axe « qui porte le portefeuille dans
+/// l'organisation ».
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BusinessUnit {
     pub id: ObjectId,
@@ -1291,8 +1267,6 @@ pub struct MapDataset {
     #[serde(default)]
     pub nodes: Vec<TechnologyNode>,
     #[serde(default)]
-    pub domains: Vec<BusinessDomain>,
-    #[serde(default)]
     pub sites: Vec<Site>,
     #[serde(default)]
     pub business_unit_sites: Vec<BusinessUnitSite>,
@@ -1323,7 +1297,6 @@ impl MapDataset {
             && self.versions.is_empty()
             && self.consumptions.is_empty()
             && self.nodes.is_empty()
-            && self.domains.is_empty()
             && self.business_units.is_empty()
             && self.portfolios.is_empty()
             && self.initiatives.is_empty()
@@ -1369,8 +1342,8 @@ impl MapDataset {
         self.nodes.iter().find(|n| n.id == id)
     }
 
-    pub fn domain(&self, id: ObjectId) -> Option<&BusinessDomain> {
-        self.domains.iter().find(|d| d.id == id)
+    pub fn domain(&self, id: ObjectId) -> Option<&BusinessUnit> {
+        self.business_units.iter().find(|d| d.id == id)
     }
 
     pub fn business_unit(&self, id: ObjectId) -> Option<&BusinessUnit> {
@@ -2326,22 +2299,15 @@ pub struct CapabilityHeatmap {
 
 /// Construit la capability map : hiérarchie, couverture et maturité.
 ///
-/// Les produits sont filtrés par business unit et domaine métier ; les
-/// applications sont déduites de ces produits. Les étapes restent globales à ce
-/// stade. Une capacité sans produit est un écart ; une capacité réalisée par
-/// plusieurs produits est signalée comme partagée.
-pub fn capability_heatmap(
-    data: &MapDataset,
-    business_unit: Option<ObjectId>,
-    business_domain: Option<ObjectId>,
-) -> CapabilityHeatmap {
+/// Les produits sont filtrés par domaine (business unit) ; les applications
+/// sont déduites de ces produits. Les étapes restent globales à ce stade. Une
+/// capacité sans produit est un écart ; une capacité réalisée par plusieurs
+/// produits est signalée comme partagée.
+pub fn capability_heatmap(data: &MapDataset, business_unit: Option<ObjectId>) -> CapabilityHeatmap {
     let products: Vec<&Product> = data
         .products
         .iter()
-        .filter(|product| {
-            business_unit.is_none_or(|id| product.business_unit_id == Some(id))
-                && business_domain.is_none_or(|id| product.business_domain_ids.contains(&id))
-        })
+        .filter(|product| business_unit.is_none_or(|id| product.business_unit_id == Some(id)))
         .collect();
 
     let mut children: BTreeMap<Option<ObjectId>, Vec<ObjectId>> = BTreeMap::new();
@@ -4526,7 +4492,6 @@ mod tests {
             contributing_team_ids: vec![team_b.id],
             primary_value_stream_id: Some(value_stream.id),
             primary_portfolio_id: None,
-            business_domain_ids: vec![id(11)],
             value_proposition: "Souscrire sans friction.".into(),
             capability_ids: vec![id(9), id(10)],
             application_ids: vec![id(7), id(8)],
@@ -4545,7 +4510,6 @@ mod tests {
             contributing_team_ids: vec![],
             primary_value_stream_id: None,
             primary_portfolio_id: None,
-            business_domain_ids: vec![],
             value_proposition: "Encaisser pour tous les produits.".into(),
             capability_ids: vec![id(10)],
             application_ids: vec![id(8)],
@@ -4705,13 +4669,6 @@ mod tests {
             versions,
             consumptions,
             nodes,
-            domains: vec![BusinessDomain {
-                id: id(11),
-                name: "Assurance".into(),
-                description: "Classification de connaissance.".into(),
-                parent_id: None,
-                revision: 1,
-            }],
             sites: vec![],
             business_unit_sites: vec![],
             business_units: vec![BusinessUnit {
@@ -4757,15 +4714,15 @@ mod tests {
     }
 
     #[test]
-    fn domain_is_classification_not_owner() {
+    fn domain_is_organisation_not_owner() {
         let data = fixture();
         let product = &data.products[0];
-        assert_eq!(product.business_domain_ids, vec![id(11)]);
-        // Une équipe reste la seule responsable : le domaine n'a aucune méthode
-        // de possession et ne peut pas satisfaire `PRD-001`.
+        assert_eq!(product.business_unit_id, Some(id(20)));
+        // Une équipe reste la seule responsable : le domaine (business unit)
+        // n'est pas une équipe et ne peut pas satisfaire `PRD-001`.
         let mut orphan = product.clone();
         orphan.accountable_team_id = None;
-        orphan.business_domain_ids = vec![id(11)];
+        orphan.business_unit_id = Some(id(20));
         assert_eq!(
             product_issue(&data, &orphan).map(|issue| issue.code),
             Some("PRD-001".into())
@@ -4854,18 +4811,9 @@ mod tests {
     }
 
     #[test]
-    fn catalog_filters_by_business_domain() {
-        let mut query = ProductQuery::home();
-        query.business_domain_ids = vec![id(11)];
-        let catalog = product_catalog(&fixture(), &query);
-        assert_eq!(catalog.filtered, 1);
-        assert_eq!(catalog.items[0].name, "Parcours Souscription");
-    }
-
-    #[test]
-    fn map_filter_filters_by_business_unit_and_domain() {
+    fn map_filter_filters_by_domain() {
         let data = fixture();
-        let mut filter = MapFilter {
+        let filter = MapFilter {
             business_unit_ids: vec![id(20)],
             ..Default::default()
         };
@@ -4873,13 +4821,11 @@ mod tests {
         assert_eq!(products.len(), 1);
         assert_eq!(products[0].name, "Parcours Souscription");
 
-        filter.business_domain_ids = vec![id(11)];
-        let products = visible_products(&data, &filter);
-        assert_eq!(products.len(), 1);
-        assert_eq!(products[0].name, "Parcours Souscription");
-
-        filter.business_domain_ids = vec![id(12)];
-        assert!(visible_products(&data, &filter).is_empty());
+        let unknown = MapFilter {
+            business_unit_ids: vec![id(12)],
+            ..Default::default()
+        };
+        assert!(visible_products(&data, &unknown).is_empty());
     }
 
     // -----------------------------------------------------------------------
@@ -5422,7 +5368,7 @@ mod tests {
 
     #[test]
     fn capability_heatmap_counts_coverage_and_sharing() {
-        let heatmap = capability_heatmap(&fixture(), None, None);
+        let heatmap = capability_heatmap(&fixture(), None);
         assert_eq!(heatmap.total, 2);
         assert_eq!(heatmap.covered, 2);
         assert_eq!(heatmap.gaps, 0);
@@ -5476,7 +5422,7 @@ mod tests {
             criticality: Criticality::Low,
             revision: 1,
         });
-        let heatmap = capability_heatmap(&data, None, None);
+        let heatmap = capability_heatmap(&data, None);
         let parent = heatmap
             .entries
             .iter()
@@ -5502,7 +5448,7 @@ mod tests {
 
     #[test]
     fn capability_heatmap_respects_business_unit_context() {
-        let heatmap = capability_heatmap(&fixture(), Some(id(20)), None);
+        let heatmap = capability_heatmap(&fixture(), Some(id(20)));
         let cash = heatmap
             .entries
             .iter()
@@ -5580,7 +5526,6 @@ mod tests {
             criticalities: vec![Criticality::High],
             team_ids: vec![id(2)],
             business_unit_ids: vec![id(20)],
-            business_domain_ids: vec![id(11)],
             site_ids: vec![id(60)],
             interface_levels: vec![InterfaceLevel::Application],
             interface_kinds: vec![InterfaceKind::Api],

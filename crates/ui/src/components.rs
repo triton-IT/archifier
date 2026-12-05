@@ -22,7 +22,6 @@ const EXTERNAL_DIFF_ROWS: usize = 100;
 pub fn Shell(app: App, children: Children) -> impl IntoView {
     Effect::new(move |_| {
         let _ = app.context_bu.get();
-        let _ = app.context_domain.get();
         let _ = app.context_site.get();
         let _ = app.context_date.get();
         app.save_context();
@@ -61,7 +60,7 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                         class:active=move || app.route.get().is_atelier()
                         aria-current=move || if app.route.get().is_atelier() { "page" } else { "false" }
                     >{t("nav.atelier")}</a>
-                    <details class="nav-more">
+                    <details class="nav-more" data-hover-menu="true">
                         <summary
                             aria-label="Plus d'espaces"
                             class:active=move || matches!(
@@ -252,19 +251,14 @@ fn ContextMenu(app: App) -> impl IntoView {
             "Contexte".into()
         }
     };
-    let active = move || {
-        app.context_bu.get().is_some()
-            || app.context_domain.get().is_some()
-            || app.context_site.get().is_some()
-    };
+    let active = move || app.context_bu.get().is_some() || app.context_site.get().is_some();
     let reset = move |_| {
         app.context_bu.set(None);
-        app.context_domain.set(None);
         app.context_site.set(None);
     };
 
     view! {
-        <details class="context-menu">
+        <details class="context-menu" data-hover-menu="true">
             <summary class="context-trigger" class:active=active title="Contexte d'architecture">
                 <svg class="icon icon-xs" aria-hidden="true"><use href="#i-sliders"></use></svg>
                 <span class="context-trigger-label">{label}</span>
@@ -294,28 +288,6 @@ fn ContextMenu(app: App) -> impl IntoView {
                                     <option value=unit.id.to_string()>
                                         {format!("{}{}", "— ".repeat(*depth), unit.name)}
                                     </option>
-                                })
-                                .collect_view()
-                        }}
-                    </select>
-                </label>
-                <label class="context-field">
-                    <span>"Domaine métier"</span>
-                    <select
-                        aria-label="Domaine métier"
-                        prop:value=move || app.context_domain.get().map(|id| id.to_string()).unwrap_or_default()
-                        on:change=move |event| {
-                            app.context_domain.set(parse_object_id(&input_value(&event)));
-                        }
-                    >
-                        <option value="">"Tous les domaines"</option>
-                        {move || {
-                            let _ = app.version.get();
-                            let data = repo().map_data();
-                            data.domains
-                                .iter()
-                                .map(|domain| view! {
-                                    <option value=domain.id.to_string()>{domain.name.clone()}</option>
                                 })
                                 .collect_view()
                         }}
@@ -365,7 +337,7 @@ fn ContextMenu(app: App) -> impl IntoView {
                     <span><b>"Vues"</b><small>"État d'architecture"</small></span>
                 </div>
                 <p class="context-note">
-                    "Le contexte s'applique au portail, au portefeuille, à la bibliothèque, à la carte, à l'inventaire du Contrôle et aux fiches domaine. La date de référence filtre les interfaces de la carte, des fiches domaine et de l'inventaire ; sur une fiche, son domaine est prioritaire. La géographie est portée par les business units."
+                    "Le contexte s'applique au portail, au portefeuille, à la bibliothèque, à la carte, à l'inventaire du Contrôle et aux fiches business unit. La date de référence filtre les interfaces de la carte, des fiches business unit et de l'inventaire ; sur une fiche, sa business unit est prioritaire. La géographie est portée par les business units."
                 </p>
             </div>
         </details>
@@ -814,7 +786,7 @@ fn compact_json(value: &Option<serde_json::Value>) -> String {
     }
 }
 
-/// Télécharge l'export Markdown d'un domaine ou d'un objet.
+/// Télécharge l'export Markdown d'un espace de vues ou d'un objet.
 ///
 /// Le libellé distingue les deux portées ; l'erreur moteur (`EXPORT-001`,
 /// `EXPORT-002`) est remontée telle quelle dans le bandeau d'échec.
@@ -838,7 +810,7 @@ pub fn ExportMarkdownButton(app: App, id: ObjectId, domain: bool) -> impl IntoVi
         }
     };
     let label = if domain {
-        "Exporter le domaine en Markdown"
+        "Exporter l'espace de vues en Markdown"
     } else {
         "Exporter en Markdown"
     };

@@ -59,9 +59,6 @@ pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
     if let Some(business_unit) = app.context_bu.get() {
         query.filters.business_unit_ids = vec![business_unit];
     }
-    if let Some(business_domain) = app.context_domain.get() {
-        query.filters.business_domain_ids = vec![business_domain];
-    }
     if let Some(site) = app.context_site.get() {
         query.filters.site_ids = vec![site];
     }
@@ -272,7 +269,7 @@ fn map_header(
                         <kbd class="nav-kbd">"Ctrl K"</kbd>
                     </button>
                     {show_reading.then(|| view! {
-                        <details class="map-popover map-layers">
+                        <details class="map-popover map-layers" data-hover-menu="true">
                             <summary class=move || if has_signals || has_filters { "map-chip map-chip-attention" } else { "map-chip" }>
                                 "Calques"
                                 {(has_signals || has_filters).then(|| view! {
