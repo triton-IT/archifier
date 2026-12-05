@@ -1,14 +1,30 @@
-// Menus déroulants : ouverture au survol, fermeture à la sortie du pointeur.
-// Le clic reste disponible pour le clavier et les écrans tactiles, mais ne
-// referme pas un menu déjà ouvert par le survol sur un pointeur classique.
+// Menus déroulants : ouverture au survol sur desktop, bascule au tap sur mobile.
+// Le clic reste le comportement natif du <summary> pour le clavier et le tactile.
 
 const HOVER_MENU = "details[data-hover-menu]";
+
+let lastPointerType = null;
 
 function targetOf(event) {
   return event.target instanceof Element ? event.target : null;
 }
 
+function canHover() {
+  return window.matchMedia("(hover: hover)").matches;
+}
+
+// Un tap tactile déclenche aussi pointerover : on ne veut ouvrir au survol que
+// pour une vraie souris, sinon le clic natif refermerait le menu juste après.
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    lastPointerType = event.pointerType || null;
+  },
+  true,
+);
+
 document.addEventListener("pointerover", (event) => {
+  if (event.pointerType !== "mouse") return;
   const target = targetOf(event);
   const menu = target?.closest(HOVER_MENU);
   if (!menu || menu.contains(event.relatedTarget)) return;
@@ -16,6 +32,7 @@ document.addEventListener("pointerover", (event) => {
 });
 
 document.addEventListener("pointerout", (event) => {
+  if (event.pointerType !== "mouse") return;
   const target = targetOf(event);
   const menu = target?.closest(HOVER_MENU);
   if (!menu || menu.contains(event.relatedTarget)) return;
@@ -36,8 +53,13 @@ document.addEventListener("click", (event) => {
 
   const summary = target.closest("summary");
   if (summary?.parentElement?.matches(HOVER_MENU)) {
-    // Entrée (detail = 0) conserve le comportement natif du <summary>.
-    if (event.detail > 0 && window.matchMedia("(hover: hover)").matches) {
+    // Souris sur un appareil survolable : le menu est déjà ouvert, le clic ne
+    // doit pas le refermer. Entrée (detail = 0) et tactile restent natifs.
+    if (
+      event.detail > 0 &&
+      lastPointerType === "mouse" &&
+      canHover()
+    ) {
       event.preventDefault();
     }
     return;
