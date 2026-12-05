@@ -155,9 +155,10 @@ est sur `#/products` (`ProductQuery::home()`, D-025). La **Carte de l'entreprise
   capacité, nœud ;
 - pages d'objet : produit, équipe, value stream, étape, capacité, application,
   composant, interface, infrastructure, business unit ;
-- bouton « Charger un exemple » pour un référentiel de démonstration (recherche,
-  développement et industrialisation d'un manufacturier de pneumatiques),
-  jamais chargé automatiquement et jamais destructif.
+- bouton « Charger un exemple » pour un référentiel de démonstration (recherche
+  technologique, développement pneu, qualification matériau, industrialisation et
+  maintien en série d'un manufacturier de pneumatiques), jamais chargé automatiquement et
+  jamais destructif.
 
 Preuves : `cargo test -p archifier-core map::`,
 `cargo test -p archifier-repo --test map_acceptance`, `cargo test -p archifier-ui`.

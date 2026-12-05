@@ -421,7 +421,80 @@ fn Banners(app: App) -> impl IntoView {
                     <span>"Le navigateur a supprimé les données locales. Importez une sauvegarde depuis les réglages."</span>
                 </div>
             })}
+            <DemoBanner app=app />
         </div>
+    }
+}
+
+/// Bandeau persistant du référentiel d'exemple.
+///
+/// L'exemple remplace une carte vide : le retour à un modèle normal efface
+/// ses objets. Une confirmation est demandée car l'utilisateur a pu enrichir
+/// l'exemple avant de vouloir repartir de zéro.
+#[component]
+fn DemoBanner(app: App) -> impl IntoView {
+    let confirming = RwSignal::new(false);
+
+    let leave = move |_| match app.run(repo().exit_demo_map()) {
+        Some(true) => {
+            confirming.set(false);
+            app.notify("Référentiel d'exemple fermé : vous êtes revenu à votre modèle.");
+            app.navigate(Route::Landscape);
+        }
+        Some(false) => {
+            confirming.set(false);
+            app.notify("Le référentiel d'exemple n'est plus actif.");
+        }
+        None => {}
+    };
+
+    view! {
+        {move || {
+            let _ = app.version.get();
+            if !repo().map_is_demo() {
+                return ().into_any();
+            }
+            let actions = if confirming.get() {
+                view! {
+                    <span class="banner-warning">
+                        "Cette action supprime l'exemple et les objets que vous y avez ajoutés."
+                    </span>
+                    <div class="actions">
+                        <button class="btn danger small" type="button" on:click=leave>
+                            "Revenir au modèle normal"
+                        </button>
+                        <button
+                            class="btn ghost small"
+                            type="button"
+                            on:click=move |_| confirming.set(false)
+                        >
+                            "Annuler"
+                        </button>
+                    </div>
+                }.into_any()
+            } else {
+                view! {
+                    <div class="actions">
+                        <button
+                            class="btn small"
+                            type="button"
+                            on:click=move |_| confirming.set(true)
+                        >
+                            "Revenir au modèle normal"
+                        </button>
+                    </div>
+                }.into_any()
+            };
+            view! {
+                <div class="banner demo" role="status">
+                    <span class="banner-copy">
+                        <strong>"Référentiel d'exemple"</strong>
+                        " — explorez librement, puis revenez à votre modèle quand vous voulez."
+                    </span>
+                    {actions}
+                </div>
+            }.into_any()
+        }}
     }
 }
 

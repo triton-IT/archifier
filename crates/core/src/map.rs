@@ -1280,6 +1280,11 @@ pub struct MapDataset {
     pub anchors: Vec<MapAnchor>,
     #[serde(default)]
     pub groups: Vec<MapGroup>,
+    /// Vrai quand la carte contient le référentiel d'exemple chargé depuis
+    /// l'état vide. Ce marqueur permet de proposer un retour à un référentiel
+    /// vierge sans confondre les données de l'utilisateur avec l'exemple.
+    #[serde(default)]
+    pub demo: bool,
     #[serde(default)]
     pub revision: u64,
 }
@@ -1320,6 +1325,29 @@ impl MapDataset {
 
     pub fn capability(&self, id: ObjectId) -> Option<&Capability> {
         self.capabilities.iter().find(|c| c.id == id)
+    }
+
+    /// Sous-capacités directes et indirectes, dans l'ordre de l'arbre.
+    ///
+    /// La remontée est bornée par l'ensemble des capacités visitées : un
+    /// snapshot importé avec un cycle ne peut pas bloquer l'UI.
+    pub fn capability_descendants(&self, id: ObjectId) -> Vec<&Capability> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut queue = vec![id];
+        while let Some(parent_id) = queue.pop() {
+            for capability in self
+                .capabilities
+                .iter()
+                .filter(|capability| capability.parent_id == Some(parent_id))
+            {
+                if seen.insert(capability.id) {
+                    out.push(capability);
+                    queue.push(capability.id);
+                }
+            }
+        }
+        out
     }
 
     pub fn application(&self, id: ObjectId) -> Option<&Application> {
@@ -2300,8 +2328,9 @@ pub struct CapabilityHeatmap {
 /// Construit la capability map : hiérarchie, couverture et maturité.
 ///
 /// Les produits sont filtrés par domaine (business unit) ; les applications
-/// sont déduites de ces produits. Les étapes restent globales à ce stade. Une
-/// capacité sans produit est un écart ; une capacité réalisée par plusieurs
+/// sont déduites de ces produits. Les étapes restent globales à ce stade. La
+/// couverture d'une capacité agrège celle de ses sous-capacités : une branche
+/// sans aucun produit est un écart, une capacité réalisée par plusieurs
 /// produits est signalée comme partagée.
 pub fn capability_heatmap(data: &MapDataset, business_unit: Option<ObjectId>) -> CapabilityHeatmap {
     let products: Vec<&Product> = data
@@ -2333,25 +2362,28 @@ pub fn capability_heatmap(data: &MapDataset, business_unit: Option<ObjectId>) ->
 
     let mut entries: BTreeMap<ObjectId, CapabilityHeatmapEntry> = BTreeMap::new();
     for capability in &data.capabilities {
-        let mut product_count = 0usize;
+        let mut product_ids = BTreeSet::new();
         let mut applications: BTreeSet<ObjectId> = BTreeSet::new();
-        for product in &products {
-            if product.capability_ids.contains(&capability.id) {
-                product_count += 1;
-                applications.extend(product.application_ids.iter().copied());
-            }
-        }
-        let stage_count = data
-            .stages
-            .iter()
-            .filter(|stage| stage.capability_ids.contains(&capability.id))
-            .count();
+        let mut stage_ids = BTreeSet::new();
+        let mut coverage_visiting = BTreeSet::new();
+        collect_capability_coverage(
+            data,
+            &products,
+            &children,
+            capability.id,
+            &mut product_ids,
+            &mut applications,
+            &mut stage_ids,
+            &mut coverage_visiting,
+        );
+        let product_count = product_ids.len();
         let application_count = applications.len();
+        let stage_count = stage_ids.len();
         let coverage = u8::from(product_count > 0)
             + u8::from(application_count > 0)
             + u8::from(stage_count > 0);
-        let mut visiting = BTreeSet::new();
-        let maturity = effective_maturity(data, &children, capability.id, &mut visiting);
+        let mut maturity_visiting = BTreeSet::new();
+        let maturity = effective_maturity(data, &children, capability.id, &mut maturity_visiting);
         entries.insert(
             capability.id,
             CapabilityHeatmapEntry {
@@ -2398,6 +2430,51 @@ pub fn capability_heatmap(data: &MapDataset, business_unit: Option<ObjectId>) ->
         gaps,
         shared,
     }
+}
+
+/// Agrège la couverture d'une capacité et de ses sous-capacités.
+///
+/// Une capacité de niveau 2 ou 3 est couverte dès qu'un produit réalise une
+/// capacité de sa branche : la remontée évite de signaler un écart sur une
+/// famille dont tous les enfants sont couverts.
+#[allow(clippy::too_many_arguments)]
+fn collect_capability_coverage(
+    data: &MapDataset,
+    products: &[&Product],
+    children: &BTreeMap<Option<ObjectId>, Vec<ObjectId>>,
+    id: ObjectId,
+    product_ids: &mut BTreeSet<ObjectId>,
+    applications: &mut BTreeSet<ObjectId>,
+    stage_ids: &mut BTreeSet<ObjectId>,
+    visiting: &mut BTreeSet<ObjectId>,
+) {
+    if !visiting.insert(id) {
+        return;
+    }
+    for product in products {
+        if product.capability_ids.contains(&id) {
+            product_ids.insert(product.id);
+            applications.extend(product.application_ids.iter().copied());
+        }
+    }
+    for stage in &data.stages {
+        if stage.capability_ids.contains(&id) {
+            stage_ids.insert(stage.id);
+        }
+    }
+    for child in children.get(&Some(id)).into_iter().flatten() {
+        collect_capability_coverage(
+            data,
+            products,
+            children,
+            *child,
+            product_ids,
+            applications,
+            stage_ids,
+            visiting,
+        );
+    }
+    visiting.remove(&id);
 }
 
 fn effective_maturity(
@@ -4682,6 +4759,7 @@ mod tests {
             initiatives: vec![],
             anchors: vec![],
             groups: vec![],
+            demo: false,
             revision: 7,
         }
     }
@@ -4903,6 +4981,35 @@ mod tests {
             .collect();
         assert_eq!(descendants, vec!["R&D", "Matériaux"]);
         assert_eq!(data.business_unit_depth(id(32)), 2);
+    }
+
+    #[test]
+    fn capability_descendants_are_ordered_and_bounded() {
+        let mut data = fixture();
+        data.capabilities.push(Capability {
+            id: id(50),
+            name: "Enfants".into(),
+            parent_id: Some(id(9)),
+            level: 2,
+            maturity: None,
+            criticality: Criticality::High,
+            revision: 1,
+        });
+        data.capabilities.push(Capability {
+            id: id(51),
+            name: "Petit-enfant".into(),
+            parent_id: Some(id(50)),
+            level: 3,
+            maturity: None,
+            criticality: Criticality::Medium,
+            revision: 1,
+        });
+        let descendants: Vec<&str> = data
+            .capability_descendants(id(9))
+            .into_iter()
+            .map(|capability| capability.name.as_str())
+            .collect();
+        assert_eq!(descendants, vec!["Enfants", "Petit-enfant"]);
     }
 
     #[test]
@@ -5444,6 +5551,38 @@ mod tests {
             .expect("capacité orpheline");
         assert!(orphan.gap);
         assert_eq!(heatmap.gaps, 2);
+    }
+
+    #[test]
+    fn capability_heatmap_rolls_up_coverage_from_children() {
+        let mut data = fixture();
+        for capability in &mut data.capabilities {
+            if capability.id == id(9) {
+                capability.parent_id = Some(id(52));
+                capability.level = 2;
+            }
+        }
+        data.capabilities.push(Capability {
+            id: id(52),
+            name: "R&D".into(),
+            parent_id: None,
+            level: 1,
+            maturity: None,
+            criticality: Criticality::Critical,
+            revision: 1,
+        });
+        let heatmap = capability_heatmap(&data, None);
+        let root = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(52))
+            .expect("capacité racine");
+        assert_eq!(root.product_count, 1);
+        assert_eq!(root.application_count, 2);
+        assert_eq!(root.stage_count, 1);
+        assert_eq!(root.coverage, 3);
+        assert!(!root.gap);
+        assert_eq!(root.maturity, Some(4.0));
     }
 
     #[test]

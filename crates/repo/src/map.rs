@@ -239,6 +239,11 @@ impl Repository {
         self.inner.borrow().data.map.is_empty()
     }
 
+    /// Vrai quand la carte courante est le référentiel d'exemple.
+    pub fn map_is_demo(&self) -> bool {
+        self.inner.borrow().data.map.demo
+    }
+
     pub fn map_projection(&self, query: &MapQuery) -> MapProjection {
         project(&self.inner.borrow().data.map, query)
     }
@@ -1611,11 +1616,34 @@ impl Repository {
         Ok(true)
     }
 
+    /// Quitte le référentiel d'exemple et revient à une carte vierge.
+    ///
+    /// Sans effet si la carte courante n'est pas l'exemple : les données
+    /// utilisateur ne sont jamais effacées par cette commande.
+    pub fn exit_demo_map(&self) -> RepoResult<bool> {
+        if !self.map_is_demo() {
+            return Ok(false);
+        }
+        self.mutate(|inner| {
+            let revision = inner.data.map.revision;
+            inner.data.map = MapDataset::default();
+            inner.data.map.revision = revision + 1;
+            Ok(true)
+        })
+    }
+
     /// Référentiel d'exemple : un manufacturier de pneumatiques, de la matière
     /// au pneu industrialisé. Il couvre la formulation des mélanges, la
     /// conception et la simulation du pneu, les essais matériaux et pneus,
     /// l'industrialisation des gammes, la qualification fournisseurs,
     /// l'homologation et les données techniques qui traversent cette chaîne.
+    /// La chaîne data on-prem (ingestion, transformation, orchestration,
+    /// catalogue, politiques, lineage), la BI et l'IA sont des produits
+    /// plateformes distincts ; les données techniques sont un produit de
+    /// données qui consomme la plateforme et publie ses contrats aux produits
+    /// métier. Sa capability map est volontairement à trois niveaux : un
+    /// domaine R&D, des familles de capacités et les aptitudes opérationnelles
+    /// réalisées par les produits, pour montrer la décomposition et les écarts.
     fn demo_dataset(&self) -> MapDataset {
         let mut data = MapDataset::default();
         let id = || self.new_id();
@@ -1628,10 +1656,17 @@ impl Repository {
         let team_industrial = id();
         let team_data = id();
         let team_quality = id();
+        let team_research = id();
+        let team_sustain = id();
+        let team_bi = id();
+        let team_ai = id();
+        let team_data_products = id();
 
         let vs_develop = id();
         let vs_qualify = id();
         let vs_industrialize = id();
+        let vs_research = id();
+        let vs_sustain = id();
 
         let stage_market = id();
         let stage_formulate = id();
@@ -1647,6 +1682,25 @@ impl Repository {
         let stage_pilot = id();
         let stage_ramp = id();
         let stage_series = id();
+        let stage_scan = id();
+        let stage_explore = id();
+        let stage_prototype = id();
+        let stage_prove = id();
+        let stage_mature = id();
+        let stage_monitor = id();
+        let stage_diagnose = id();
+        let stage_change = id();
+        let stage_deploy = id();
+
+        let cap_rd = id();
+        let cap_innovation_family = id();
+        let cap_materials_family = id();
+        let cap_product_family = id();
+        let cap_validation_family = id();
+        let cap_industrialization_family = id();
+        let cap_compliance_family = id();
+        let cap_data_family = id();
+        let cap_sustain_family = id();
 
         let cap_design = id();
         let cap_formulation = id();
@@ -1659,6 +1713,34 @@ impl Repository {
         let cap_quality = id();
         let cap_supplier = id();
 
+        let cap_watch = id();
+        let cap_exploratory = id();
+        let cap_ip = id();
+        let cap_partnerships = id();
+        let cap_characterization = id();
+        let cap_eco_material = id();
+        let cap_optimization = id();
+        let cap_track_test = id();
+        let cap_correlation = id();
+        let cap_tooling = id();
+        let cap_transfer = id();
+        let cap_regulation = id();
+        let cap_traceability = id();
+        let cap_plm = id();
+        let cap_technical_data = id();
+        let cap_hpc = id();
+        let cap_lims = id();
+        let cap_sustain_performance = id();
+        let cap_change_management = id();
+        let cap_data_platform_family = id();
+        let cap_ingestion = id();
+        let cap_transformation = id();
+        let cap_catalog = id();
+        let cap_data_access = id();
+        let cap_analytics = id();
+        let cap_data_science = id();
+        let cap_mlops = id();
+
         let app_plm = id();
         let app_cao = id();
         let app_formulation = id();
@@ -1668,6 +1750,17 @@ impl Repository {
         let app_qms = id();
         let app_data = id();
         let app_ged = id();
+        let app_ingestion = id();
+        let app_dbt = id();
+        let app_orchestrator = id();
+        let app_trino = id();
+        let app_polaris = id();
+        let app_opa = id();
+        let app_openmetadata = id();
+        let app_superset = id();
+        let app_powerbi = id();
+        let app_dataiku = id();
+        let app_jupyter = id();
 
         let prod_design = id();
         let prod_material = id();
@@ -1675,12 +1768,20 @@ impl Repository {
         let prod_industrial = id();
         let prod_data = id();
         let prod_quality = id();
+        let prod_research = id();
+        let prod_sustain = id();
+        let prod_platform = id();
+        let prod_bi = id();
+        let prod_ai = id();
 
         let node_hpc = id();
         let node_plm = id();
         let node_lab = id();
         let node_lake = id();
         let node_ot = id();
+        let node_data_platform = id();
+        let node_bi = id();
+        let node_ds = id();
 
         let int_material = id();
         let int_design = id();
@@ -1691,6 +1792,12 @@ impl Repository {
         let int_simulation = id();
         let int_mes = id();
         let int_ot = id();
+        let int_sql = id();
+        let int_catalog = id();
+        let int_policy = id();
+        let int_lineage = id();
+        let int_bi = id();
+        let int_ai = id();
 
         let v_material = id();
         let v_design = id();
@@ -1701,18 +1808,36 @@ impl Repository {
         let v_simulation = id();
         let v_mes = id();
         let v_ot = id();
+        let v_sql = id();
+        let v_catalog = id();
+        let v_policy = id();
+        let v_lineage = id();
+        let v_bi = id();
+        let v_ai = id();
 
         let comp_bom = id();
         let comp_solver = id();
         let comp_sim_api = id();
         let comp_fab_orders = id();
         let comp_catalog = id();
+        let comp_dlt = id();
+        let comp_dbt = id();
+        let comp_orchestration = id();
+        let comp_trino = id();
+        let comp_polaris = id();
+        let comp_opa = id();
+        let comp_openmetadata = id();
+        let comp_superset = id();
+        let comp_jupyter = id();
 
         let bu_rd = id();
+        let bu_rd_innovation = id();
         let bu_rd_material = id();
-        let bu_rd_tires = id();
-        let bu_rd_tests = id();
-        let bu_manufacturing = id();
+        let bu_rd_design = id();
+        let bu_rd_simulation = id();
+        let bu_rd_validation = id();
+        let bu_rd_sustain = id();
+        let bu_rd_industrialization = id();
         let bu_quality = id();
 
         // Équipes : deux équipes alignées sur les value streams, trois
@@ -1746,13 +1871,43 @@ impl Repository {
                 team_data,
                 "Équipe Données & Simulation",
                 TeamTopology::Platform,
-                "Fournir les données techniques et les moyens de calcul partagés.",
+                "Construire et opérer la plateforme data R&D : ingestion, transformation, catalogage, accès et calcul partagé.",
             ),
             (
                 team_quality,
                 "Équipe Qualité & Homologation",
                 TeamTopology::Enabling,
                 "Garantir la conformité produit et outiller les preuves réglementaires.",
+            ),
+            (
+                team_research,
+                "Équipe Recherche & Technologies",
+                TeamTopology::StreamAligned,
+                "Explorer les technologies et les concepts qui prépareront les prochains pneus.",
+            ),
+            (
+                team_sustain,
+                "Équipe Ingénierie Vie Série",
+                TeamTopology::StreamAligned,
+                "Maintenir la performance des pneus en série et instruire leurs évolutions.",
+            ),
+            (
+                team_bi,
+                "Équipe BI & Analytics",
+                TeamTopology::Platform,
+                "Transformer les données R&D en analyses et tableaux de bord utiles à la décision.",
+            ),
+            (
+                team_ai,
+                "Équipe IA & Data Science",
+                TeamTopology::Platform,
+                "Industrialiser les modèles et les analyses avancées au service de la conception et de la performance.",
+            ),
+            (
+                team_data_products,
+                "Équipe Produits de Données",
+                TeamTopology::StreamAligned,
+                "Publier des produits de données techniques fiables et contractualisés pour la R&D et l'usine.",
             ),
         ] {
             data.teams.push(Team {
@@ -1767,7 +1922,10 @@ impl Repository {
 
         // Value streams : développer un pneu, qualifier un matériau et
         // industrialiser une gamme. Le matériau entre dans le pneu, le pneu
-        // entre en série : trois flux coopèrent sans se dupliquer.
+        // entre en série : trois flux coopèrent sans se dupliquer. Deux flux
+        // supplémentaires couvrent l'amont et l'aval de la R&D : mûrir une
+        // technologie avant le développement, puis maintenir le pneu en série
+        // après son lancement.
         data.value_streams.push(ValueStream {
             id: vs_develop,
             name: "Développer un nouveau pneu".into(),
@@ -1802,6 +1960,30 @@ impl Repository {
             owner_team_id: Some(team_industrial),
             revision: 1,
         });
+        data.value_streams.push(ValueStream {
+            id: vs_research,
+            name: "Explorer et mûrir une technologie".into(),
+            value_proposition:
+                "Une technologie prouvée, prête à entrer dans un développement pneu.".into(),
+            stage_ids: vec![
+                stage_scan,
+                stage_explore,
+                stage_prototype,
+                stage_prove,
+                stage_mature,
+            ],
+            owner_team_id: Some(team_research),
+            revision: 1,
+        });
+        data.value_streams.push(ValueStream {
+            id: vs_sustain,
+            name: "Maintenir la performance en série".into(),
+            value_proposition:
+                "Un pneu en série qui reste conforme, compétitif et amélioré en continu.".into(),
+            stage_ids: vec![stage_monitor, stage_diagnose, stage_change, stage_deploy],
+            owner_team_id: Some(team_sustain),
+            revision: 1,
+        });
 
         // Étapes : chaque étape produit une valeur concrète et peut être
         // servie par plusieurs produits et capacités.
@@ -1813,7 +1995,7 @@ impl Repository {
                 1,
                 "Un cahier des charges pneu",
                 vec![prod_design],
-                vec![cap_design],
+                vec![cap_design, cap_watch],
             ),
             (
                 stage_formulate,
@@ -1821,8 +2003,13 @@ impl Repository {
                 "Formuler le mélange",
                 2,
                 "Une formule de gomme candidate",
-                vec![prod_material],
-                vec![cap_formulation, cap_material],
+                vec![prod_material, prod_research],
+                vec![
+                    cap_formulation,
+                    cap_material,
+                    cap_characterization,
+                    cap_eco_material,
+                ],
             ),
             (
                 stage_architect,
@@ -1830,8 +2017,8 @@ impl Repository {
                 "Concevoir l'architecture",
                 3,
                 "Un profil et une architecture validés",
-                vec![prod_design],
-                vec![cap_architecture, cap_simulation],
+                vec![prod_design, prod_research],
+                vec![cap_architecture, cap_simulation, cap_optimization],
             ),
             (
                 stage_test,
@@ -1840,7 +2027,12 @@ impl Repository {
                 4,
                 "Des preuves de performance",
                 vec![prod_test, prod_material, prod_design],
-                vec![cap_test_material, cap_test_tire],
+                vec![
+                    cap_test_material,
+                    cap_test_tire,
+                    cap_track_test,
+                    cap_correlation,
+                ],
             ),
             (
                 stage_industrialize,
@@ -1849,7 +2041,7 @@ impl Repository {
                 5,
                 "Un procédé de série qualifié",
                 vec![prod_industrial],
-                vec![cap_industrial],
+                vec![cap_industrial, cap_tooling, cap_transfer],
             ),
             (
                 stage_launch,
@@ -1857,8 +2049,8 @@ impl Repository {
                 "Homologuer et lancer",
                 6,
                 "Un pneu homologué et lancé",
-                vec![prod_quality, prod_industrial],
-                vec![cap_quality],
+                vec![prod_quality, prod_industrial, prod_sustain],
+                vec![cap_quality, cap_regulation, cap_traceability],
             ),
             (
                 stage_need,
@@ -1867,7 +2059,7 @@ impl Repository {
                 1,
                 "Un cahier des charges matière",
                 vec![prod_material],
-                vec![cap_material],
+                vec![cap_material, cap_characterization],
             ),
             (
                 stage_select,
@@ -1876,7 +2068,12 @@ impl Repository {
                 2,
                 "Une formule candidate",
                 vec![prod_material],
-                vec![cap_formulation],
+                vec![
+                    cap_formulation,
+                    cap_characterization,
+                    cap_eco_material,
+                    cap_supplier,
+                ],
             ),
             (
                 stage_characterize,
@@ -1885,7 +2082,7 @@ impl Repository {
                 3,
                 "Des résultats d'essais matériaux",
                 vec![prod_test],
-                vec![cap_test_material],
+                vec![cap_test_material, cap_characterization, cap_lims],
             ),
             (
                 stage_supplier,
@@ -1894,7 +2091,7 @@ impl Repository {
                 4,
                 "Un matériau référencé et qualifié",
                 vec![prod_quality, prod_material],
-                vec![cap_supplier, cap_quality],
+                vec![cap_supplier, cap_quality, cap_traceability],
             ),
             (
                 stage_process,
@@ -1903,7 +2100,7 @@ impl Repository {
                 1,
                 "Une gamme de fabrication",
                 vec![prod_industrial],
-                vec![cap_industrial],
+                vec![cap_industrial, cap_tooling],
             ),
             (
                 stage_pilot,
@@ -1912,7 +2109,7 @@ impl Repository {
                 2,
                 "Une ligne pilote qualifiée",
                 vec![prod_industrial, prod_test],
-                vec![cap_industrial, cap_test_tire],
+                vec![cap_industrial, cap_test_tire, cap_transfer, cap_correlation],
             ),
             (
                 stage_ramp,
@@ -1921,7 +2118,7 @@ impl Repository {
                 3,
                 "Une production série stable",
                 vec![prod_industrial],
-                vec![cap_industrial],
+                vec![cap_industrial, cap_transfer],
             ),
             (
                 stage_series,
@@ -1929,8 +2126,116 @@ impl Repository {
                 "Homologuer la série",
                 4,
                 "Un certificat de conformité",
-                vec![prod_quality],
-                vec![cap_quality],
+                vec![prod_quality, prod_sustain],
+                vec![cap_quality, cap_regulation, cap_traceability],
+            ),
+            (
+                stage_scan,
+                vs_research,
+                "Veiller et cadrer l'opportunité",
+                1,
+                "Un horizon technologique priorisé",
+                vec![prod_research, prod_material, prod_data],
+                vec![cap_material, cap_simulation, cap_watch, cap_exploratory],
+            ),
+            (
+                stage_explore,
+                vs_research,
+                "Explorer les concepts",
+                2,
+                "Des concepts techniques comparés",
+                vec![prod_research, prod_material],
+                vec![
+                    cap_formulation,
+                    cap_architecture,
+                    cap_exploratory,
+                    cap_eco_material,
+                ],
+            ),
+            (
+                stage_prototype,
+                vs_research,
+                "Prototyper et simuler",
+                3,
+                "Un prototype virtuel ou physique",
+                vec![prod_research, prod_design, prod_test],
+                vec![cap_simulation, cap_test_material, cap_optimization, cap_hpc],
+            ),
+            (
+                stage_prove,
+                vs_research,
+                "Prouver la faisabilité",
+                4,
+                "Une preuve de faisabilité en laboratoire",
+                vec![prod_research, prod_test, prod_material],
+                vec![
+                    cap_test_material,
+                    cap_test_tire,
+                    cap_track_test,
+                    cap_correlation,
+                ],
+            ),
+            (
+                stage_mature,
+                vs_research,
+                "Décider la maturation",
+                5,
+                "Une technologie qualifiée pour le développement",
+                vec![prod_research, prod_quality],
+                vec![cap_design, cap_quality, cap_ip, cap_partnerships],
+            ),
+            (
+                stage_monitor,
+                vs_sustain,
+                "Observer la performance en service",
+                1,
+                "Un tableau de bord des retours terrain",
+                vec![prod_sustain, prod_test, prod_data],
+                vec![
+                    cap_test_tire,
+                    cap_simulation,
+                    cap_sustain_performance,
+                    cap_correlation,
+                ],
+            ),
+            (
+                stage_diagnose,
+                vs_sustain,
+                "Analyser les écarts et les coûts",
+                2,
+                "Un diagnostic de dérive ou d'opportunité",
+                vec![prod_sustain, prod_design, prod_material],
+                vec![
+                    cap_design,
+                    cap_material,
+                    cap_industrial,
+                    cap_sustain_performance,
+                    cap_change_management,
+                ],
+            ),
+            (
+                stage_change,
+                vs_sustain,
+                "Instruire et qualifier le changement",
+                3,
+                "Un dossier de modification qualifié",
+                vec![prod_sustain, prod_design, prod_test, prod_quality],
+                vec![
+                    cap_architecture,
+                    cap_test_tire,
+                    cap_quality,
+                    cap_change_management,
+                    cap_regulation,
+                ],
+            ),
+            (
+                stage_deploy,
+                vs_sustain,
+                "Déployer et mettre à jour le référentiel",
+                4,
+                "Une gamme mise à jour et traçable",
+                vec![prod_sustain, prod_industrial, prod_quality],
+                vec![cap_industrial, cap_quality, cap_traceability, cap_plm],
             ),
         ] {
             data.stages.push(ValueStreamStage {
@@ -1946,63 +2251,397 @@ impl Repository {
             });
         }
 
-        // Capacités : de la connaissance matière au pilotage industriel.
-        for (cap_id, name, criticality, maturity) in [
-            (cap_design, "Ingénierie produit", Criticality::High, 4),
+        // Capacités : une carte R&D à trois niveaux. Le niveau 1 porte le
+        // domaine, le niveau 2 les familles de capacités, le niveau 3 les
+        // aptitudes opérationnelles réalisées par les produits. La hiérarchie
+        // suit la chaîne de valeur R&D, de l'exploration amont au maintien en
+        // performance, sans suivre l'organigramme : une capacité reste stable
+        // quand les équipes changent.
+        for (cap_id, name, parent_id, level, criticality, maturity) in [
+            (
+                cap_rd,
+                "Recherche & Développement",
+                None,
+                1,
+                Criticality::Critical,
+                None,
+            ),
+            (
+                cap_innovation_family,
+                "Innovation & recherche avancée",
+                Some(cap_rd),
+                2,
+                Criticality::High,
+                None,
+            ),
+            (
+                cap_materials_family,
+                "Ingénierie matériaux",
+                Some(cap_rd),
+                2,
+                Criticality::Critical,
+                None,
+            ),
+            (
+                cap_product_family,
+                "Ingénierie produit",
+                Some(cap_rd),
+                2,
+                Criticality::Critical,
+                None,
+            ),
+            (
+                cap_validation_family,
+                "Essais & validation",
+                Some(cap_rd),
+                2,
+                Criticality::Critical,
+                None,
+            ),
+            (
+                cap_industrialization_family,
+                "Industrialisation & transfert",
+                Some(cap_rd),
+                2,
+                Criticality::Critical,
+                None,
+            ),
+            (
+                cap_compliance_family,
+                "Conformité & homologation",
+                Some(cap_rd),
+                2,
+                Criticality::Critical,
+                None,
+            ),
+            (
+                cap_data_family,
+                "Données, simulation & outils",
+                Some(cap_rd),
+                2,
+                Criticality::High,
+                None,
+            ),
+            (
+                cap_data_platform_family,
+                "Plateforme de données & analytique",
+                Some(cap_rd),
+                2,
+                Criticality::High,
+                None,
+            ),
+            (
+                cap_sustain_family,
+                "Ingénierie vie série",
+                Some(cap_rd),
+                2,
+                Criticality::High,
+                None,
+            ),
+            (
+                cap_watch,
+                "Veille scientifique & technologique",
+                Some(cap_innovation_family),
+                3,
+                Criticality::Medium,
+                Some(2),
+            ),
+            (
+                cap_exploratory,
+                "Recherche exploratoire matériaux",
+                Some(cap_innovation_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_ip,
+                "Propriété intellectuelle & brevets",
+                Some(cap_innovation_family),
+                3,
+                Criticality::High,
+                Some(2),
+            ),
+            (
+                cap_partnerships,
+                "Partenariats de recherche",
+                Some(cap_innovation_family),
+                3,
+                Criticality::Medium,
+                Some(2),
+            ),
+            (
+                cap_material,
+                "Connaissance matériaux",
+                Some(cap_materials_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
             (
                 cap_formulation,
                 "Formulation des mélanges",
+                Some(cap_materials_family),
+                3,
                 Criticality::Critical,
-                4,
-            ),
-            (cap_material, "Connaissance matériaux", Criticality::High, 3),
-            (
-                cap_architecture,
-                "Architecture pneu",
-                Criticality::Critical,
-                4,
+                Some(4),
             ),
             (
-                cap_simulation,
-                "Simulation & modélisation",
+                cap_characterization,
+                "Caractérisation physico-chimique",
+                Some(cap_materials_family),
+                3,
                 Criticality::High,
-                3,
-            ),
-            (cap_test_material, "Essais matériaux", Criticality::High, 3),
-            (cap_test_tire, "Essais pneus", Criticality::Critical, 4),
-            (
-                cap_industrial,
-                "Industrialisation process",
-                Criticality::Critical,
-                3,
-            ),
-            (
-                cap_quality,
-                "Homologation & conformité",
-                Criticality::Critical,
-                3,
+                Some(4),
             ),
             (
                 cap_supplier,
                 "Qualification fournisseurs",
+                Some(cap_materials_family),
+                3,
                 Criticality::High,
-                2,
+                Some(2),
+            ),
+            (
+                cap_eco_material,
+                "Éco-conception des matériaux",
+                Some(cap_materials_family),
+                3,
+                Criticality::High,
+                Some(2),
+            ),
+            (
+                cap_design,
+                "Ingénierie produit",
+                Some(cap_product_family),
+                3,
+                Criticality::High,
+                Some(4),
+            ),
+            (
+                cap_architecture,
+                "Architecture pneu",
+                Some(cap_product_family),
+                3,
+                Criticality::Critical,
+                Some(4),
+            ),
+            (
+                cap_simulation,
+                "Simulation & modélisation",
+                Some(cap_product_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_optimization,
+                "Optimisation performance & sécurité",
+                Some(cap_product_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_test_material,
+                "Essais matériaux",
+                Some(cap_validation_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_test_tire,
+                "Essais pneus",
+                Some(cap_validation_family),
+                3,
+                Criticality::Critical,
+                Some(4),
+            ),
+            (
+                cap_track_test,
+                "Essais piste & endurance",
+                Some(cap_validation_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_correlation,
+                "Corrélation essais / simulation",
+                Some(cap_validation_family),
+                3,
+                Criticality::High,
+                Some(2),
+            ),
+            (
+                cap_industrial,
+                "Industrialisation process",
+                Some(cap_industrialization_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_tooling,
+                "Conception outillage & moules",
+                Some(cap_industrialization_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_transfer,
+                "Transfert usine & montée en cadence",
+                Some(cap_industrialization_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_quality,
+                "Homologation & conformité",
+                Some(cap_compliance_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_regulation,
+                "Veille réglementaire & normalisation",
+                Some(cap_compliance_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_traceability,
+                "Traçabilité technique & documentation",
+                Some(cap_compliance_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_plm,
+                "Gestion du cycle de vie produit (PLM)",
+                Some(cap_data_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_technical_data,
+                "Référentiels de données techniques",
+                Some(cap_data_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_hpc,
+                "Calcul haute performance (HPC)",
+                Some(cap_data_family),
+                3,
+                Criticality::High,
+                Some(4),
+            ),
+            (
+                cap_lims,
+                "Gestion de laboratoire (LIMS)",
+                Some(cap_data_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_ingestion,
+                "Ingestion de données",
+                Some(cap_data_platform_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_transformation,
+                "Transformation & modélisation",
+                Some(cap_data_platform_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_catalog,
+                "Catalogage & gouvernance",
+                Some(cap_data_platform_family),
+                3,
+                Criticality::High,
+                Some(2),
+            ),
+            (
+                cap_data_access,
+                "Accès & sécurité des données",
+                Some(cap_data_platform_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_analytics,
+                "Analytique & visualisation",
+                Some(cap_data_platform_family),
+                3,
+                Criticality::High,
+                Some(3),
+            ),
+            (
+                cap_data_science,
+                "Science des données & IA",
+                Some(cap_data_platform_family),
+                3,
+                Criticality::High,
+                Some(2),
+            ),
+            (
+                cap_mlops,
+                "Industrialisation des modèles",
+                Some(cap_data_platform_family),
+                3,
+                Criticality::High,
+                Some(2),
+            ),
+            (
+                cap_sustain_performance,
+                "Maintien en performance en série",
+                Some(cap_sustain_family),
+                3,
+                Criticality::Critical,
+                Some(3),
+            ),
+            (
+                cap_change_management,
+                "Gestion des évolutions produit",
+                Some(cap_sustain_family),
+                3,
+                Criticality::High,
+                Some(3),
             ),
         ] {
             data.capabilities.push(Capability {
                 id: cap_id,
                 name: name.into(),
-                parent_id: None,
-                level: 1,
-                maturity: Some(maturity),
+                parent_id,
+                level,
+                maturity,
                 criticality,
                 revision: 1,
             });
         }
 
-        // Applications : PLM, formulation, laboratoire, bancs d'essais,
-        // simulation, MES, qualité et socle de données. Une GED d'essais
-        // héritée reste en service avant son retrait.
+        // Applications : les systèmes métier, la chaîne data on-prem
+        // (ingestion, transformation, orchestration, catalogue, politiques,
+        // lineage), les outils BI/IA et les produits de données. Une GED
+        // d'essais héritée reste en service avant son retrait.
         for (app_id, name, kind, lifecycle, criticality, team, component_ids) in [
             (
                 app_plm,
@@ -2068,12 +2707,111 @@ impl Repository {
                 vec![],
             ),
             (
-                app_data,
-                "Data Lake R&D",
+                app_ingestion,
+                "Ingestion DLT",
+                ApplicationKind::Internal,
+                LifecycleState::Run,
+                Criticality::High,
+                team_data,
+                vec![comp_dlt],
+            ),
+            (
+                app_dbt,
+                "Transformation DBT",
+                ApplicationKind::Internal,
+                LifecycleState::Run,
+                Criticality::High,
+                team_data,
+                vec![comp_dbt],
+            ),
+            (
+                app_orchestrator,
+                "Orchestrateur Data R&D",
+                ApplicationKind::Internal,
+                LifecycleState::Run,
+                Criticality::Critical,
+                team_data,
+                vec![comp_orchestration],
+            ),
+            (
+                app_trino,
+                "Moteur SQL Trino",
+                ApplicationKind::Platform,
+                LifecycleState::Run,
+                Criticality::Critical,
+                team_data,
+                vec![comp_trino],
+            ),
+            (
+                app_polaris,
+                "Catalogue Polaris",
+                ApplicationKind::Platform,
+                LifecycleState::Run,
+                Criticality::Critical,
+                team_data,
+                vec![comp_polaris],
+            ),
+            (
+                app_opa,
+                "Politiques OPA",
                 ApplicationKind::Platform,
                 LifecycleState::Run,
                 Criticality::High,
                 team_data,
+                vec![comp_opa],
+            ),
+            (
+                app_openmetadata,
+                "OpenMetadata",
+                ApplicationKind::Platform,
+                LifecycleState::Run,
+                Criticality::High,
+                team_data,
+                vec![comp_openmetadata],
+            ),
+            (
+                app_superset,
+                "BI Superset",
+                ApplicationKind::Platform,
+                LifecycleState::Run,
+                Criticality::High,
+                team_bi,
+                vec![comp_superset],
+            ),
+            (
+                app_powerbi,
+                "Power BI Report Server (on-prem)",
+                ApplicationKind::Cots,
+                LifecycleState::Run,
+                Criticality::High,
+                team_bi,
+                vec![],
+            ),
+            (
+                app_dataiku,
+                "Dataiku DSS (on-prem)",
+                ApplicationKind::Cots,
+                LifecycleState::Run,
+                Criticality::High,
+                team_ai,
+                vec![],
+            ),
+            (
+                app_jupyter,
+                "JupyterHub R&D (on-prem)",
+                ApplicationKind::Platform,
+                LifecycleState::Run,
+                Criticality::High,
+                team_ai,
+                vec![comp_jupyter],
+            ),
+            (
+                app_data,
+                "Data Products R&D",
+                ApplicationKind::Internal,
+                LifecycleState::Build,
+                Criticality::High,
+                team_data_products,
                 vec![comp_catalog],
             ),
             (
@@ -2101,7 +2839,10 @@ impl Repository {
         }
 
         // Produits : le pneu est le produit stream-aligned ; les matériaux,
-        // les essais, les données et la conformité sont des plateformes.
+        // les essais, la conformité, la plateforme data, la BI et l'IA sont
+        // des plateformes internes ; les données techniques sont un produit
+        // de données distinct, qui consomme la plateforme et publie ses
+        // contrats aux produits métier.
         data.products.push(Product {
             id: prod_design,
             name: "Conception Pneu".into(),
@@ -2109,7 +2850,7 @@ impl Repository {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
-            business_unit_id: Some(bu_rd_tires),
+            business_unit_id: Some(bu_rd_design),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_design),
             contributing_team_ids: vec![team_material, team_test, team_data],
@@ -2118,8 +2859,14 @@ impl Repository {
             value_proposition:
                 "Concevoir un pneu qui concilie performance, sécurité, usure et coût industriel."
                     .into(),
-            capability_ids: vec![cap_design, cap_architecture, cap_simulation],
-            application_ids: vec![app_plm, app_cao, app_data],
+            capability_ids: vec![
+                cap_design,
+                cap_architecture,
+                cap_simulation,
+                cap_optimization,
+                cap_plm,
+            ],
+            application_ids: vec![app_plm, app_cao, app_data, app_superset, app_dataiku],
             revision: 1,
         });
         data.products.push(Product {
@@ -2138,8 +2885,22 @@ impl Repository {
             value_proposition:
                 "Fournir des formules et des connaissances matière fiables à tous les projets pneu."
                     .into(),
-            capability_ids: vec![cap_material, cap_formulation],
-            application_ids: vec![app_formulation, app_lims, app_data],
+            capability_ids: vec![
+                cap_material,
+                cap_formulation,
+                cap_characterization,
+                cap_supplier,
+                cap_eco_material,
+                cap_exploratory,
+                cap_watch,
+            ],
+            application_ids: vec![
+                app_formulation,
+                app_lims,
+                app_data,
+                app_superset,
+                app_dataiku,
+            ],
             revision: 1,
         });
         data.products.push(Product {
@@ -2149,7 +2910,7 @@ impl Repository {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
-            business_unit_id: Some(bu_rd_tests),
+            business_unit_id: Some(bu_rd_validation),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_test),
             contributing_team_ids: vec![team_material, team_design, team_data],
@@ -2158,8 +2919,15 @@ impl Repository {
             value_proposition:
                 "Apporter la preuve expérimentale de la performance, de la sécurité et de la durabilité."
                     .into(),
-            capability_ids: vec![cap_test_material, cap_test_tire],
-            application_ids: vec![app_bench, app_lims, app_data, app_ged],
+            capability_ids: vec![
+                cap_test_material,
+                cap_test_tire,
+                cap_track_test,
+                cap_correlation,
+                cap_lims,
+                cap_characterization,
+            ],
+            application_ids: vec![app_bench, app_lims, app_data, app_ged, app_superset, app_jupyter],
             revision: 1,
         });
         data.products.push(Product {
@@ -2169,7 +2937,7 @@ impl Repository {
             lifecycle: LifecycleState::Run,
             criticality: Criticality::Critical,
             parent_product_id: None,
-            business_unit_id: Some(bu_manufacturing),
+            business_unit_id: Some(bu_rd_industrialization),
             portfolio_ids: vec![],
             accountable_team_id: Some(team_industrial),
             contributing_team_ids: vec![team_design, team_test, team_quality],
@@ -2178,8 +2946,87 @@ impl Repository {
             value_proposition:
                 "Transformer un pneu conçu en une gamme fabricable, stable et rentable en série."
                     .into(),
-            capability_ids: vec![cap_industrial],
-            application_ids: vec![app_mes, app_plm, app_data],
+            capability_ids: vec![cap_industrial, cap_tooling, cap_transfer],
+            application_ids: vec![app_mes, app_plm, app_data, app_superset, app_powerbi],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: prod_platform,
+            name: "Plateforme de Données R&D".into(),
+            kind: ProductKind::Platform,
+            lifecycle: LifecycleState::Build,
+            criticality: Criticality::Critical,
+            parent_product_id: None,
+            business_unit_id: Some(bu_rd_simulation),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(team_data),
+            contributing_team_ids: vec![team_bi, team_ai, team_data_products],
+            primary_value_stream_id: None,
+            primary_portfolio_id: None,
+            value_proposition:
+                "Fournir une chaîne data R&D self-service, fiable et gouvernée : ingérer, transformer, cataloguer, sécuriser et exposer les données."
+                    .into(),
+            capability_ids: vec![
+                cap_ingestion,
+                cap_transformation,
+                cap_catalog,
+                cap_data_access,
+            ],
+            application_ids: vec![
+                app_ingestion,
+                app_dbt,
+                app_orchestrator,
+                app_trino,
+                app_polaris,
+                app_opa,
+                app_openmetadata,
+            ],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: prod_bi,
+            name: "BI & Analytics R&D".into(),
+            kind: ProductKind::Platform,
+            lifecycle: LifecycleState::Run,
+            criticality: Criticality::High,
+            parent_product_id: None,
+            business_unit_id: Some(bu_rd_simulation),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(team_bi),
+            contributing_team_ids: vec![team_data, team_data_products],
+            primary_value_stream_id: None,
+            primary_portfolio_id: None,
+            value_proposition:
+                "Transformer les données R&D en tableaux de bord et analyses partagés pour piloter la performance, la qualité et les coûts."
+                    .into(),
+            capability_ids: vec![cap_analytics],
+            application_ids: vec![app_superset, app_powerbi],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: prod_ai,
+            name: "IA & Data Science R&D".into(),
+            kind: ProductKind::Platform,
+            lifecycle: LifecycleState::Build,
+            criticality: Criticality::High,
+            parent_product_id: None,
+            business_unit_id: Some(bu_rd_simulation),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(team_ai),
+            contributing_team_ids: vec![
+                team_data,
+                team_data_products,
+                team_design,
+                team_material,
+                team_test,
+            ],
+            primary_value_stream_id: None,
+            primary_portfolio_id: None,
+            value_proposition:
+                "Industrialiser les modèles et les analyses avancées qui optimisent la conception, les essais et la performance en série."
+                    .into(),
+            capability_ids: vec![cap_data_science, cap_mlops],
+            application_ids: vec![app_dataiku, app_jupyter],
             revision: 1,
         });
         data.products.push(Product {
@@ -2189,16 +3036,30 @@ impl Repository {
             lifecycle: LifecycleState::Build,
             criticality: Criticality::High,
             parent_product_id: None,
-            business_unit_id: Some(bu_rd),
+            business_unit_id: Some(bu_rd_simulation),
             portfolio_ids: vec![],
-            accountable_team_id: Some(team_data),
-            contributing_team_ids: vec![team_material, team_design, team_test, team_industrial],
+            accountable_team_id: Some(team_data_products),
+            contributing_team_ids: vec![
+                team_material,
+                team_design,
+                team_test,
+                team_industrial,
+                team_data,
+                team_bi,
+                team_ai,
+            ],
             primary_value_stream_id: Some(vs_develop),
             primary_portfolio_id: None,
             value_proposition:
                 "Une donnée technique unique, traçable et exploitable par la conception, les essais et l'usine."
                     .into(),
-            capability_ids: vec![cap_simulation],
+            capability_ids: vec![
+                cap_simulation,
+                cap_technical_data,
+                cap_hpc,
+                cap_plm,
+                cap_correlation,
+            ],
             application_ids: vec![app_data, app_cao],
             revision: 1,
         });
@@ -2218,13 +3079,74 @@ impl Repository {
             value_proposition:
                 "Prouver la conformité réglementaire et produit du matériau jusqu'à la série."
                     .into(),
-            capability_ids: vec![cap_quality, cap_supplier],
-            application_ids: vec![app_qms, app_plm],
+            capability_ids: vec![cap_quality, cap_supplier, cap_regulation, cap_traceability],
+            application_ids: vec![app_qms, app_plm, app_superset],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: prod_research,
+            name: "Recherche & Technologies".into(),
+            kind: ProductKind::Internal,
+            lifecycle: LifecycleState::Discovery,
+            criticality: Criticality::High,
+            parent_product_id: None,
+            business_unit_id: Some(bu_rd_innovation),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(team_research),
+            contributing_team_ids: vec![team_material, team_test, team_data],
+            primary_value_stream_id: Some(vs_research),
+            primary_portfolio_id: None,
+            value_proposition:
+                "Mûrir les technologies de matériaux, de structure et de simulation qui alimenteront les futurs pneus."
+                    .into(),
+            capability_ids: vec![
+                cap_material,
+                cap_formulation,
+                cap_simulation,
+                cap_watch,
+                cap_exploratory,
+                cap_ip,
+                cap_partnerships,
+                cap_characterization,
+                cap_eco_material,
+                cap_optimization,
+            ],
+            application_ids: vec![app_formulation, app_cao, app_data, app_dataiku, app_jupyter],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: prod_sustain,
+            name: "Ingénierie Vie Série".into(),
+            kind: ProductKind::Internal,
+            lifecycle: LifecycleState::Run,
+            criticality: Criticality::High,
+            parent_product_id: None,
+            business_unit_id: Some(bu_rd_sustain),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(team_sustain),
+            contributing_team_ids: vec![team_design, team_test, team_industrial, team_quality],
+            primary_value_stream_id: Some(vs_sustain),
+            primary_portfolio_id: None,
+            value_proposition:
+                "Garder un pneu en série conforme et compétitif, et déployer ses évolutions sans rupture."
+                    .into(),
+            capability_ids: vec![
+                cap_design,
+                cap_quality,
+                cap_industrial,
+                cap_traceability,
+                cap_correlation,
+                cap_regulation,
+                cap_sustain_performance,
+                cap_change_management,
+            ],
+            application_ids: vec![app_plm, app_qms, app_data, app_superset, app_powerbi],
             revision: 1,
         });
 
-        // Interfaces : les échanges métier entre produits, les API
-        // applicatives, et le réseau industriel qui relie l'usine.
+        // Interfaces : les échanges métier entre produits, les contrats de
+        // la plateforme data (SQL, catalogue, politiques, lineage), les
+        // interfaces BI/IA, les API applicatives et le réseau industriel.
         let add_interface =
             |data: &mut MapDataset, interface: MapInterface, version: MapInterfaceVersion| {
                 data.interfaces.push(interface);
@@ -2368,6 +3290,114 @@ impl Repository {
         add_interface(
             &mut data,
             MapInterface {
+                id: int_sql,
+                name: "SQL Analytics API".into(),
+                level: InterfaceLevel::Application,
+                category: InterfaceCategory::Application,
+                kind: InterfaceKind::Database,
+                provider_object_id: prod_platform,
+                provider_product_id: Some(prod_platform),
+                exposure: InterfaceExposure::Product,
+                criticality: Criticality::Critical,
+                data_classification: Some(DataClassification::Confidential),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_sql,
+                interface_id: int_sql,
+                semantic_version: "1.0.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2026-02-01".into()),
+                available_until: None,
+                breaking_change: false,
+                contract_type: Some(ContractType::Other),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
+                id: int_catalog,
+                name: "Catalog & Metadata API".into(),
+                level: InterfaceLevel::Application,
+                category: InterfaceCategory::Application,
+                kind: InterfaceKind::Api,
+                provider_object_id: prod_platform,
+                provider_product_id: Some(prod_platform),
+                exposure: InterfaceExposure::Product,
+                criticality: Criticality::High,
+                data_classification: Some(DataClassification::Internal),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_catalog,
+                interface_id: int_catalog,
+                semantic_version: "1.0.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2026-02-01".into()),
+                available_until: None,
+                breaking_change: false,
+                contract_type: Some(ContractType::OpenApi),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
+                id: int_policy,
+                name: "Policy Decision API".into(),
+                level: InterfaceLevel::Application,
+                category: InterfaceCategory::Application,
+                kind: InterfaceKind::Api,
+                provider_object_id: prod_platform,
+                provider_product_id: Some(prod_platform),
+                exposure: InterfaceExposure::Internal,
+                criticality: Criticality::High,
+                data_classification: Some(DataClassification::Confidential),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_policy,
+                interface_id: int_policy,
+                semantic_version: "1.0.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2026-02-01".into()),
+                available_until: None,
+                breaking_change: false,
+                contract_type: Some(ContractType::OpenApi),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
+                id: int_lineage,
+                name: "Lineage & Governance API".into(),
+                level: InterfaceLevel::Application,
+                category: InterfaceCategory::Application,
+                kind: InterfaceKind::Api,
+                provider_object_id: prod_platform,
+                provider_product_id: Some(prod_platform),
+                exposure: InterfaceExposure::Product,
+                criticality: Criticality::High,
+                data_classification: Some(DataClassification::Internal),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_lineage,
+                interface_id: int_lineage,
+                semantic_version: "1.0.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2026-02-01".into()),
+                available_until: None,
+                breaking_change: false,
+                contract_type: Some(ContractType::OpenApi),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
                 id: int_data,
                 name: "Données Techniques API".into(),
                 level: InterfaceLevel::Application,
@@ -2383,6 +3413,60 @@ impl Repository {
             MapInterfaceVersion {
                 id: v_data,
                 interface_id: int_data,
+                semantic_version: "1.0.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2026-02-01".into()),
+                available_until: None,
+                breaking_change: false,
+                contract_type: Some(ContractType::OpenApi),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
+                id: int_bi,
+                name: "Rapports & Tableaux de Bord".into(),
+                level: InterfaceLevel::Application,
+                category: InterfaceCategory::Application,
+                kind: InterfaceKind::Ui,
+                provider_object_id: prod_bi,
+                provider_product_id: Some(prod_bi),
+                exposure: InterfaceExposure::Product,
+                criticality: Criticality::High,
+                data_classification: Some(DataClassification::Internal),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_bi,
+                interface_id: int_bi,
+                semantic_version: "1.0.0".into(),
+                publication_status: PublicationState::Published,
+                available_from: Some("2026-02-01".into()),
+                available_until: None,
+                breaking_change: false,
+                contract_type: Some(ContractType::Other),
+                revision: 1,
+            },
+        );
+        add_interface(
+            &mut data,
+            MapInterface {
+                id: int_ai,
+                name: "Modèles & Prédictions API".into(),
+                level: InterfaceLevel::Application,
+                category: InterfaceCategory::Application,
+                kind: InterfaceKind::Api,
+                provider_object_id: prod_ai,
+                provider_product_id: Some(prod_ai),
+                exposure: InterfaceExposure::Product,
+                criticality: Criticality::High,
+                data_classification: Some(DataClassification::Confidential),
+                revision: 1,
+            },
+            MapInterfaceVersion {
+                id: v_ai,
+                interface_id: int_ai,
                 semantic_version: "1.0.0".into(),
                 publication_status: PublicationState::Published,
                 available_from: Some("2026-02-01".into()),
@@ -2475,7 +3559,9 @@ impl Repository {
         );
 
         // Consommations : elles dessinent les routes de la carte. La
-        // conception consomme la matière et les essais ; l'usine consomme la
+        // plateforme ingère les sources ; les produits de données, la BI et
+        // l'IA consomment ses contrats ; la conception consomme la matière,
+        // les essais, les rapports et les modèles ; l'usine consomme la
         // conception, la simulation et les données ; la qualité contrôle la
         // série.
         for (version_id, consumer, criticality, since) in [
@@ -2489,6 +3575,38 @@ impl Repository {
             (v_industrial, app_qms, Criticality::High, "2026-03-01"),
             (v_compliance, app_mes, Criticality::High, "2026-03-01"),
             (v_ot, node_plm, Criticality::High, "2025-01-01"),
+            (v_design, app_ingestion, Criticality::High, "2026-01-15"),
+            (v_material, app_ingestion, Criticality::High, "2026-01-15"),
+            (v_test, app_ingestion, Criticality::High, "2026-01-15"),
+            (v_data, app_ingestion, Criticality::High, "2026-02-01"),
+            (v_mes, app_ingestion, Criticality::High, "2026-01-15"),
+            (v_sql, app_data, Criticality::Critical, "2026-02-01"),
+            (v_catalog, app_data, Criticality::High, "2026-02-01"),
+            (v_lineage, app_data, Criticality::High, "2026-02-01"),
+            (v_policy, app_data, Criticality::High, "2026-02-01"),
+            (v_sql, app_superset, Criticality::Critical, "2026-02-01"),
+            (v_sql, app_powerbi, Criticality::High, "2026-02-01"),
+            (v_sql, app_dataiku, Criticality::High, "2026-02-01"),
+            (v_sql, app_jupyter, Criticality::High, "2026-02-01"),
+            (v_policy, app_trino, Criticality::Critical, "2026-02-01"),
+            (v_policy, app_superset, Criticality::High, "2026-02-01"),
+            (v_policy, app_powerbi, Criticality::High, "2026-02-01"),
+            (v_policy, app_dataiku, Criticality::High, "2026-02-01"),
+            (v_policy, app_jupyter, Criticality::High, "2026-02-01"),
+            (v_catalog, app_trino, Criticality::High, "2026-02-01"),
+            (v_catalog, app_openmetadata, Criticality::High, "2026-02-01"),
+            (v_lineage, app_superset, Criticality::Medium, "2026-02-01"),
+            (v_lineage, app_dataiku, Criticality::Medium, "2026-02-01"),
+            (v_bi, prod_design, Criticality::High, "2026-02-01"),
+            (v_bi, prod_material, Criticality::High, "2026-02-01"),
+            (v_bi, prod_test, Criticality::High, "2026-02-01"),
+            (v_bi, prod_industrial, Criticality::High, "2026-02-01"),
+            (v_bi, prod_sustain, Criticality::High, "2026-02-01"),
+            (v_ai, prod_design, Criticality::High, "2026-02-01"),
+            (v_ai, prod_material, Criticality::High, "2026-02-01"),
+            (v_ai, prod_test, Criticality::High, "2026-02-01"),
+            (v_ai, prod_research, Criticality::High, "2026-02-01"),
+            (v_ai, prod_sustain, Criticality::High, "2026-02-01"),
         ] {
             data.consumptions.push(InterfaceConsumption {
                 id: id(),
@@ -2502,7 +3620,8 @@ impl Repository {
         }
 
         // Infrastructure : calcul haute performance, PLM, laboratoire,
-        // lakehouse et réseau industriel.
+        // lakehouse, réseau industriel et les trois socles on-prem de la
+        // plateforme data, de la BI et de la data science.
         for (node_id, name, kind, environment, provider_team) in [
             (
                 node_hpc,
@@ -2539,6 +3658,27 @@ impl Repository {
                 Environment::Prod,
                 team_industrial,
             ),
+            (
+                node_data_platform,
+                "Cluster Data Platform On-Prem",
+                TechnologyNodeKind::Cluster,
+                Environment::Prod,
+                team_data,
+            ),
+            (
+                node_bi,
+                "Serveur BI On-Prem",
+                TechnologyNodeKind::Server,
+                Environment::Prod,
+                team_bi,
+            ),
+            (
+                node_ds,
+                "Cluster Data Science On-Prem",
+                TechnologyNodeKind::Cluster,
+                Environment::Prod,
+                team_ai,
+            ),
         ] {
             data.nodes.push(TechnologyNode {
                 id: node_id,
@@ -2561,8 +3701,19 @@ impl Repository {
             (app_bench, node_lab),
             (app_mes, node_ot),
             (app_qms, node_lab),
-            (app_data, node_lake),
+            (app_data, node_data_platform),
             (app_ged, node_plm),
+            (app_ingestion, node_data_platform),
+            (app_dbt, node_data_platform),
+            (app_orchestrator, node_data_platform),
+            (app_trino, node_data_platform),
+            (app_polaris, node_data_platform),
+            (app_opa, node_data_platform),
+            (app_openmetadata, node_data_platform),
+            (app_superset, node_bi),
+            (app_powerbi, node_bi),
+            (app_dataiku, node_ds),
+            (app_jupyter, node_ds),
         ] {
             if let Some(application) = data.applications.iter_mut().find(|a| a.id == app_id) {
                 application.node_ids.push(node_id);
@@ -2612,49 +3763,153 @@ impl Repository {
         data.components.push(ApplicationComponent {
             id: comp_catalog,
             application_id: app_data,
-            name: "Catalogue données techniques".into(),
+            name: "API Données Techniques".into(),
             kind: ComponentKind::Service,
             interface_ids: vec![int_data],
             data_object_ids: vec![],
             revision: 1,
         });
+        data.components.push(ApplicationComponent {
+            id: comp_dlt,
+            application_id: app_ingestion,
+            name: "Connecteurs DLT".into(),
+            kind: ComponentKind::Adapter,
+            interface_ids: vec![],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_dbt,
+            application_id: app_dbt,
+            name: "Modèles DBT".into(),
+            kind: ComponentKind::Batch,
+            interface_ids: vec![],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_orchestration,
+            application_id: app_orchestrator,
+            name: "DAGs & planification".into(),
+            kind: ComponentKind::Service,
+            interface_ids: vec![],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_trino,
+            application_id: app_trino,
+            name: "Moteur de requête SQL".into(),
+            kind: ComponentKind::Service,
+            interface_ids: vec![int_sql],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_polaris,
+            application_id: app_polaris,
+            name: "Catalogue Iceberg".into(),
+            kind: ComponentKind::Service,
+            interface_ids: vec![int_catalog],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_opa,
+            application_id: app_opa,
+            name: "Policy decision point".into(),
+            kind: ComponentKind::Service,
+            interface_ids: vec![int_policy],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_openmetadata,
+            application_id: app_openmetadata,
+            name: "Lineage & gouvernance".into(),
+            kind: ComponentKind::Service,
+            interface_ids: vec![int_lineage],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_superset,
+            application_id: app_superset,
+            name: "Dashboards & explorations".into(),
+            kind: ComponentKind::Ui,
+            interface_ids: vec![int_bi],
+            data_object_ids: vec![],
+            revision: 1,
+        });
+        data.components.push(ApplicationComponent {
+            id: comp_jupyter,
+            application_id: app_jupyter,
+            name: "Notebooks".into(),
+            kind: ComponentKind::Ui,
+            interface_ids: vec![],
+            data_object_ids: vec![],
+            revision: 1,
+        });
 
-        // Business units : l'axe organisationnel du portefeuille.
+        // Business units : l'axe organisationnel du portefeuille. La RDI
+        // (recherche, développement et industrialisation) est découpée par
+        // discipline, pas par ligne de produit : un produit appartient à une
+        // seule unité, tandis que les segments (tourisme, poids lourd, génie
+        // civil) traversent toutes les disciplines et se représentent comme
+        // produits ou portefeuilles.
         for (unit_id, name, description, parent_id) in [
             (
                 bu_rd,
-                "R&D",
-                "Recherche et développement : matériaux, pneus, essais et données techniques.",
+                "RDI",
+                "Recherche, développement et industrialisation : recherche avancée, matériaux, conception, simulation, essais, vie série et industrialisation.",
                 None,
             ),
             (
+                bu_rd_innovation,
+                "RDI Innovation & Recherche Avancée",
+                "Recherche de rupture, matériaux durables, pneu connecté et partenariats académiques.",
+                Some(bu_rd),
+            ),
+            (
                 bu_rd_material,
-                "R&D Matériaux",
-                "Matières, mélanges, fournisseurs et propriétés physiques.",
+                "RDI Matériaux & Mélanges",
+                "Matières, mélanges, renforts, fournisseurs et propriétés physiques.",
                 Some(bu_rd),
             ),
             (
-                bu_rd_tires,
-                "R&D Pneus",
-                "Architecture, performance et simulation du pneu.",
+                bu_rd_design,
+                "RDI Conception Pneu",
+                "Architecture, sculpture, profil et performance du pneu.",
                 Some(bu_rd),
             ),
             (
-                bu_rd_tests,
-                "R&D Tests",
-                "Essais laboratoire, banc et piste, validation et preuves.",
+                bu_rd_simulation,
+                "RDI Simulation & Données",
+                "Calcul, prototypage virtuel, donnée technique et jumeau numérique du pneu.",
+                Some(bu_rd),
+            ),
+            (
+                bu_rd_validation,
+                "RDI Essais & Validation",
+                "Essais laboratoire, banc et piste, validation et preuves de performance.",
+                Some(bu_rd),
+            ),
+            (
+                bu_rd_sustain,
+                "RDI Ingénierie Vie Série",
+                "Maintien en performance, évolutions et conformité continue des pneus en série.",
+                Some(bu_rd),
+            ),
+            (
+                bu_rd_industrialization,
+                "RDI Industrialisation",
+                "Procédés, outillages, lignes pilotes et transfert des gammes vers les usines.",
                 Some(bu_rd),
             ),
             (
                 bu_quality,
                 "Qualité & Conformité",
                 "Homologation, exigences réglementaires et preuves produit.",
-                None,
-            ),
-            (
-                bu_manufacturing,
-                "Manufacturing",
-                "Procédés, outillages et mise en série des gammes.",
                 None,
             ),
         ] {
@@ -2667,6 +3922,7 @@ impl Repository {
             });
         }
 
+        data.demo = true;
         data.revision = 1;
         data
     }

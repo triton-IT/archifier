@@ -118,7 +118,12 @@ impl App {
         if let Some(window) = web_sys::window() {
             let route = app.route;
             let callback = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
-                route.set(parse_hash(&current_hash()));
+                let next = parse_hash(&current_hash());
+                let page_changed = next.page_path() != route.get_untracked().page_path();
+                route.set(next);
+                if page_changed {
+                    scroll_to_top();
+                }
             });
             let _ = window
                 .add_event_listener_with_callback("hashchange", callback.as_ref().unchecked_ref());
@@ -226,10 +231,25 @@ impl App {
     }
 
     pub fn navigate(&self, route: Route) {
+        let page_changed = route.page_path() != self.route.get_untracked().page_path();
         self.route.set(route.clone());
         if let Some(window) = web_sys::window() {
             let _ = window.location().set_hash(&route.to_hash());
         }
+        if page_changed {
+            scroll_to_top();
+        }
+    }
+}
+
+/// Remet la fenêtre en haut après un changement de page.
+///
+/// Le défilement est celui de la fenêtre : `.app` n'a pas de conteneur
+/// défilant propre. Les changements de filtres (même chemin, autre requête)
+/// ne remontent pas la page.
+fn scroll_to_top() {
+    if let Some(window) = web_sys::window() {
+        window.scroll_to_with_x_and_y(0.0, 0.0);
     }
 }
 

@@ -1764,10 +1764,22 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
             }
         })
         .collect_view();
+    let mut capability_scope = BTreeSet::new();
+    capability_scope.insert(id);
+    capability_scope.extend(
+        data.capability_descendants(id)
+            .into_iter()
+            .map(|capability| capability.id),
+    );
     let products: Vec<&Product> = data
         .products
         .iter()
-        .filter(|product| product.capability_ids.contains(&id))
+        .filter(|product| {
+            product
+                .capability_ids
+                .iter()
+                .any(|capability_id| capability_scope.contains(capability_id))
+        })
         .collect();
     let applications: Vec<&Application> = data
         .applications
@@ -1781,7 +1793,12 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
     let stages: Vec<&ValueStreamStage> = data
         .stages
         .iter()
-        .filter(|stage| stage.capability_ids.contains(&id))
+        .filter(|stage| {
+            stage
+                .capability_ids
+                .iter()
+                .any(|capability_id| capability_scope.contains(capability_id))
+        })
         .collect();
     let product_rows: Vec<(ObjectId, String)> = products
         .iter()

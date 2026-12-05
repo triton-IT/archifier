@@ -346,6 +346,15 @@ p { margin: 0 0 var(--step) * 2; }
 .banner.error { background: var(--danger-soft); color: #7a140c; }
 .banner.subtle { font-style: italic; }
 .banner.inline { border-radius: var(--radius-sm); border: 0; margin: 8px 0; }
+.banner.demo {
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border-bottom-color: var(--line-strong);
+}
+.banner.demo .banner-copy { display: flex; flex-wrap: wrap; gap: 4px; }
+.banner.demo .banner-warning { color: var(--danger); }
+.banner.demo .actions { margin: 0 0 0 auto; }
 
 .workspace { flex: 1; }
 

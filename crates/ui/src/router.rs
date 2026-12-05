@@ -735,6 +735,19 @@ impl Route {
         }
     }
 
+    /// Chemin logique de la page, sans paramètres de requête.
+    ///
+    /// Deux routes de même chemin (par exemple deux jeux de filtres produits)
+    /// désignent la même page : la remise en haut du défilement ne doit pas se
+    /// produire quand seuls les paramètres changent.
+    pub fn page_path(&self) -> String {
+        let hash = self.to_hash();
+        match hash.split_once('?') {
+            Some((path, _)) => path.to_string(),
+            None => hash,
+        }
+    }
+
     /// Libellé de l'entrée de navigation active.
     pub fn is_atelier(&self) -> bool {
         matches!(
@@ -1030,6 +1043,27 @@ mod tests {
             )
         );
         assert_eq!(parse_hash(&route.to_hash()).to_hash(), route.to_hash());
+    }
+
+    #[test]
+    fn page_path_ignores_query_parameters() {
+        let mut query = ProductQuery::home();
+        query.search = "api".into();
+        assert_eq!(
+            Route::Products(query).page_path(),
+            Route::Products(ProductQuery::home()).page_path()
+        );
+        let views = Route::Library {
+            tab: LibraryTab::Views,
+        }
+        .page_path();
+        let products = Route::Library {
+            tab: LibraryTab::Products,
+        }
+        .page_path();
+        assert_eq!(views, "#/library");
+        assert_eq!(products, "#/library/products");
+        assert_ne!(views, products);
     }
 
     #[test]

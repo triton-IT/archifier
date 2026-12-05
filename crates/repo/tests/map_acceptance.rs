@@ -578,32 +578,136 @@ fn demo_keeps_business_units() {
         .iter()
         .map(|unit| unit.name.as_str())
         .collect();
-    assert!(names.contains(&"R&D"));
-    assert!(names.contains(&"R&D Matériaux"));
-    assert!(names.contains(&"R&D Pneus"));
-    assert!(names.contains(&"R&D Tests"));
+    assert!(names.contains(&"RDI"));
+    assert!(names.contains(&"RDI Innovation & Recherche Avancée"));
+    assert!(names.contains(&"RDI Matériaux & Mélanges"));
+    assert!(names.contains(&"RDI Conception Pneu"));
+    assert!(names.contains(&"RDI Simulation & Données"));
+    assert!(names.contains(&"RDI Essais & Validation"));
+    assert!(names.contains(&"RDI Ingénierie Vie Série"));
+    assert!(names.contains(&"RDI Industrialisation"));
     assert!(names.contains(&"Qualité & Conformité"));
-    assert!(names.contains(&"Manufacturing"));
+    assert!(!names.contains(&"Manufacturing"));
 
-    let rd = data
+    let rdi = data
         .business_units
         .iter()
-        .find(|unit| unit.name == "R&D")
-        .expect("business unit R&D");
-    for child in ["R&D Matériaux", "R&D Pneus", "R&D Tests"] {
+        .find(|unit| unit.name == "RDI")
+        .expect("business unit RDI");
+    for child in [
+        "RDI Innovation & Recherche Avancée",
+        "RDI Matériaux & Mélanges",
+        "RDI Conception Pneu",
+        "RDI Simulation & Données",
+        "RDI Essais & Validation",
+        "RDI Ingénierie Vie Série",
+        "RDI Industrialisation",
+    ] {
         let unit = data
             .business_units
             .iter()
             .find(|unit| unit.name == child)
             .expect("sous-business unit");
-        assert_eq!(unit.parent_id, Some(rd.id));
+        assert_eq!(unit.parent_id, Some(rdi.id));
     }
-    assert_eq!(data.business_unit_descendants(rd.id).len(), 3);
+    assert_eq!(data.business_unit_descendants(rdi.id).len(), 7);
+
+    let simulation = data
+        .business_units
+        .iter()
+        .find(|unit| unit.name == "RDI Simulation & Données")
+        .expect("business unit Simulation & Données");
+    let technical_data = data
+        .products
+        .iter()
+        .find(|product| product.name == "Données Techniques & Simulation")
+        .expect("produit Données Techniques & Simulation");
+    assert_eq!(technical_data.business_unit_id, Some(simulation.id));
+
+    let sustain = data
+        .business_units
+        .iter()
+        .find(|unit| unit.name == "RDI Ingénierie Vie Série")
+        .expect("business unit Ingénierie Vie Série");
+    let sustain_product = data
+        .products
+        .iter()
+        .find(|product| product.name == "Ingénierie Vie Série")
+        .expect("produit Ingénierie Vie Série");
+    assert_eq!(sustain_product.business_unit_id, Some(sustain.id));
+
+    let innovation = data
+        .business_units
+        .iter()
+        .find(|unit| unit.name == "RDI Innovation & Recherche Avancée")
+        .expect("business unit Innovation & Recherche Avancée");
+    let research = data
+        .products
+        .iter()
+        .find(|product| product.name == "Recherche & Technologies")
+        .expect("produit Recherche & Technologies");
+    assert_eq!(research.business_unit_id, Some(innovation.id));
+
+    let industrialization = data
+        .business_units
+        .iter()
+        .find(|unit| unit.name == "RDI Industrialisation")
+        .expect("business unit Industrialisation");
+    let industrial_product = data
+        .products
+        .iter()
+        .find(|product| product.name == "Industrialisation Gamme")
+        .expect("produit Industrialisation Gamme");
+    assert_eq!(
+        industrial_product.business_unit_id,
+        Some(industrialization.id)
+    );
 
     assert!(data
         .products
         .iter()
         .all(|product| product.business_unit_id.is_some()));
+}
+
+#[test]
+fn demo_can_be_left_for_a_blank_repository() {
+    let repo = repo();
+    assert!(!repo.map_is_demo());
+    assert!(!repo.exit_demo_map().unwrap());
+    assert!(repo.map_is_empty());
+
+    assert!(repo.load_demo_map().unwrap());
+    assert!(repo.map_is_demo());
+    assert!(!repo.map_is_empty());
+
+    assert!(repo.exit_demo_map().unwrap());
+    assert!(!repo.map_is_demo());
+    assert!(repo.map_is_empty());
+    assert!(!repo.exit_demo_map().unwrap());
+}
+
+#[test]
+fn demo_marker_survives_a_snapshot() {
+    let repo = repo();
+    assert!(repo.load_demo_map().unwrap());
+    let loaded = Repository::from_json(
+        Rc::new(MemoryStore::new()),
+        &repo.export_json(),
+        1_760_000_000_000,
+        43,
+    )
+    .unwrap();
+    assert!(loaded.map_is_demo());
+}
+
+#[test]
+fn leaving_demo_does_not_clear_user_data() {
+    let repo = repo();
+    let (team, _) = seed_minimal(&repo);
+    assert!(!repo.exit_demo_map().unwrap());
+    let data = repo.map_data();
+    assert_eq!(data.teams.len(), 1);
+    assert_eq!(data.teams[0].id, team);
 }
 
 #[test]
@@ -667,6 +771,325 @@ fn demo_runs_from_material_to_industrialized_tire() {
         assert!(
             data.products.iter().any(|product| product.name == name),
             "produit {name} absent"
+        );
+    }
+}
+
+#[test]
+fn demo_exposes_rd_value_streams_from_research_to_sustaining() {
+    let repo = repo();
+    let _ = repo.load_demo_map().unwrap();
+    let data = repo.map_data();
+
+    for (stream_name, expected_stages) in [
+        (
+            "Explorer et mûrir une technologie",
+            vec![
+                "Veiller et cadrer l'opportunité",
+                "Explorer les concepts",
+                "Prototyper et simuler",
+                "Prouver la faisabilité",
+                "Décider la maturation",
+            ],
+        ),
+        (
+            "Maintenir la performance en série",
+            vec![
+                "Observer la performance en service",
+                "Analyser les écarts et les coûts",
+                "Instruire et qualifier le changement",
+                "Déployer et mettre à jour le référentiel",
+            ],
+        ),
+    ] {
+        let stream = data
+            .value_streams
+            .iter()
+            .find(|stream| stream.name == stream_name)
+            .unwrap_or_else(|| panic!("value stream {stream_name} absent"));
+        assert!(
+            stream.owner_team_id.is_some(),
+            "le value stream {stream_name} doit avoir une équipe propriétaire"
+        );
+        let stages: Vec<&str> = stream
+            .stage_ids
+            .iter()
+            .filter_map(|id| data.stage(*id))
+            .map(|stage| stage.name.as_str())
+            .collect();
+        assert_eq!(stages, expected_stages, "étapes de {stream_name}");
+        for stage_id in &stream.stage_ids {
+            let stage = data.stage(*stage_id).expect("étape résolue");
+            assert!(
+                !stage.product_ids.is_empty(),
+                "l'étape {} n'a aucun produit contributeur",
+                stage.name
+            );
+            assert!(
+                !stage.capability_ids.is_empty(),
+                "l'étape {} n'a aucune capacité habilitante",
+                stage.name
+            );
+        }
+    }
+
+    let enterprise = repo.map_projection(&MapQuery::enterprise());
+    for product in ["Recherche & Technologies", "Ingénierie Vie Série"] {
+        assert!(
+            enterprise.nodes.iter().any(|node| node.label == product),
+            "produit {product} absent de la carte entreprise"
+        );
+    }
+}
+
+#[test]
+fn demo_exposes_rd_capability_hierarchy() {
+    let repo = repo();
+    let _ = repo.load_demo_map().unwrap();
+    let data = repo.map_data();
+
+    let root = data
+        .capabilities
+        .iter()
+        .find(|capability| capability.name == "Recherche & Développement")
+        .expect("capacité racine R&D");
+    assert_eq!(root.level, 1);
+    assert!(root.parent_id.is_none());
+
+    for family in [
+        "Innovation & recherche avancée",
+        "Ingénierie matériaux",
+        "Ingénierie produit",
+        "Essais & validation",
+        "Industrialisation & transfert",
+        "Conformité & homologation",
+        "Données, simulation & outils",
+        "Ingénierie vie série",
+    ] {
+        let capability = data
+            .capabilities
+            .iter()
+            .find(|capability| capability.name == family)
+            .unwrap_or_else(|| panic!("famille {family} absente"));
+        assert_eq!(capability.parent_id, Some(root.id));
+        assert_eq!(capability.level, 2);
+    }
+
+    for capability in &data.capabilities {
+        if let Some(parent_id) = capability.parent_id {
+            let parent = data
+                .capability(parent_id)
+                .unwrap_or_else(|| panic!("parent de {} absent", capability.name));
+            assert_eq!(
+                capability.level,
+                parent.level + 1,
+                "niveau incohérent pour {}",
+                capability.name
+            );
+        } else {
+            assert_eq!(capability.level, 1, "racine {}", capability.name);
+        }
+        assert!(capability.level <= 3);
+    }
+
+    for name in [
+        "Veille scientifique & technologique",
+        "Recherche exploratoire matériaux",
+        "Propriété intellectuelle & brevets",
+        "Partenariats de recherche",
+        "Caractérisation physico-chimique",
+        "Éco-conception des matériaux",
+        "Optimisation performance & sécurité",
+        "Essais piste & endurance",
+        "Corrélation essais / simulation",
+        "Conception outillage & moules",
+        "Transfert usine & montée en cadence",
+        "Veille réglementaire & normalisation",
+        "Traçabilité technique & documentation",
+        "Gestion du cycle de vie produit (PLM)",
+        "Référentiels de données techniques",
+        "Calcul haute performance (HPC)",
+        "Gestion de laboratoire (LIMS)",
+        "Maintien en performance en série",
+        "Gestion des évolutions produit",
+    ] {
+        assert!(
+            data.capabilities
+                .iter()
+                .any(|capability| capability.name == name),
+            "capacité {name} absente"
+        );
+    }
+
+    let heatmap = capability_heatmap(&data, None);
+    let root_entry = heatmap
+        .entries
+        .iter()
+        .find(|entry| entry.id == root.id)
+        .expect("racine dans la heatmap");
+    assert!(
+        !root_entry.gap,
+        "la racine R&D doit être couverte par ses enfants"
+    );
+    assert!(root_entry.product_count >= 1);
+}
+
+#[test]
+fn demo_exposes_data_platform_bi_and_ai_products() {
+    let repo = repo();
+    let _ = repo.load_demo_map().unwrap();
+    let data = repo.map_data();
+
+    let platform = data
+        .products
+        .iter()
+        .find(|product| product.name == "Plateforme de Données R&D")
+        .expect("produit plateforme de données");
+    assert_eq!(platform.kind, ProductKind::Platform);
+    assert_eq!(
+        platform
+            .accountable_team_id
+            .and_then(|id| data.team(id))
+            .map(|team| team.name.as_str()),
+        Some("Équipe Données & Simulation")
+    );
+    assert!(
+        platform.primary_value_stream_id.is_none(),
+        "une plateforme vit dans les plateformes partagées"
+    );
+    for app_name in ["Orchestrateur Data R&D", "OpenMetadata"] {
+        assert!(
+            platform.application_ids.iter().any(|id| {
+                data.application(*id)
+                    .is_some_and(|application| application.name == app_name)
+            }),
+            "application {app_name} absente du produit plateforme"
+        );
+    }
+    for interface_name in [
+        "SQL Analytics API",
+        "Catalog & Metadata API",
+        "Policy Decision API",
+        "Lineage & Governance API",
+    ] {
+        assert!(
+            data.interfaces.iter().any(|interface| {
+                interface.name == interface_name
+                    && interface.provider_product_id == Some(platform.id)
+            }),
+            "interface {interface_name} absente du produit plateforme"
+        );
+    }
+    for capability_name in [
+        "Ingestion de données",
+        "Transformation & modélisation",
+        "Catalogage & gouvernance",
+        "Accès & sécurité des données",
+    ] {
+        assert!(
+            platform.capability_ids.iter().any(|id| {
+                data.capability(*id)
+                    .is_some_and(|capability| capability.name == capability_name)
+            }),
+            "capacité {capability_name} absente du produit plateforme"
+        );
+    }
+
+    let bi = data
+        .products
+        .iter()
+        .find(|product| product.name == "BI & Analytics R&D")
+        .expect("produit BI");
+    assert_eq!(bi.kind, ProductKind::Platform);
+    assert_eq!(
+        bi.accountable_team_id
+            .and_then(|id| data.team(id))
+            .map(|team| team.name.as_str()),
+        Some("Équipe BI & Analytics")
+    );
+    for app_name in ["BI Superset", "Power BI Report Server (on-prem)"] {
+        assert!(
+            bi.application_ids.iter().any(|id| {
+                data.application(*id)
+                    .is_some_and(|application| application.name == app_name)
+            }),
+            "application {app_name} absente du produit BI"
+        );
+    }
+    assert!(data.interfaces.iter().any(|interface| {
+        interface.name == "Rapports & Tableaux de Bord"
+            && interface.provider_product_id == Some(bi.id)
+    }));
+    assert!(bi.capability_ids.iter().any(|id| {
+        data.capability(*id)
+            .is_some_and(|capability| capability.name == "Analytique & visualisation")
+    }));
+
+    let ai = data
+        .products
+        .iter()
+        .find(|product| product.name == "IA & Data Science R&D")
+        .expect("produit IA");
+    assert_eq!(ai.kind, ProductKind::Platform);
+    assert_eq!(
+        ai.accountable_team_id
+            .and_then(|id| data.team(id))
+            .map(|team| team.name.as_str()),
+        Some("Équipe IA & Data Science")
+    );
+    for app_name in ["Dataiku DSS (on-prem)", "JupyterHub R&D (on-prem)"] {
+        assert!(
+            ai.application_ids.iter().any(|id| {
+                data.application(*id)
+                    .is_some_and(|application| application.name == app_name)
+            }),
+            "application {app_name} absente du produit IA"
+        );
+    }
+    assert!(data.interfaces.iter().any(|interface| {
+        interface.name == "Modèles & Prédictions API"
+            && interface.provider_product_id == Some(ai.id)
+    }));
+    for capability_name in ["Science des données & IA", "Industrialisation des modèles"] {
+        assert!(
+            ai.capability_ids.iter().any(|id| {
+                data.capability(*id)
+                    .is_some_and(|capability| capability.name == capability_name)
+            }),
+            "capacité {capability_name} absente du produit IA"
+        );
+    }
+
+    let data_product = data
+        .products
+        .iter()
+        .find(|product| product.name == "Données Techniques & Simulation")
+        .expect("produit de données");
+    assert_eq!(
+        data_product
+            .accountable_team_id
+            .and_then(|id| data.team(id))
+            .map(|team| team.name.as_str()),
+        Some("Équipe Produits de Données")
+    );
+
+    for (app_name, node_name) in [
+        ("Power BI Report Server (on-prem)", "Serveur BI On-Prem"),
+        ("Dataiku DSS (on-prem)", "Cluster Data Science On-Prem"),
+        ("Orchestrateur Data R&D", "Cluster Data Platform On-Prem"),
+        ("OpenMetadata", "Cluster Data Platform On-Prem"),
+    ] {
+        let application = data
+            .applications
+            .iter()
+            .find(|application| application.name == app_name)
+            .unwrap_or_else(|| panic!("application {app_name} absente"));
+        assert!(
+            application
+                .node_ids
+                .iter()
+                .any(|id| data.node(*id).is_some_and(|node| node.name == node_name)),
+            "application {app_name} non déployée sur {node_name}"
         );
     }
 }
