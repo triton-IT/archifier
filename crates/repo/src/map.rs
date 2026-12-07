@@ -9,6 +9,7 @@ use archifier_core::map::*;
 use archifier_core::ObjectId;
 use std::collections::BTreeSet;
 use time::format_description::well_known::Rfc3339;
+use time::OffsetDateTime;
 
 fn issue_error(issue: MapAnomaly) -> RepoError {
     RepoError::new(issue.code, issue.message)
@@ -203,6 +204,7 @@ pub struct NewSite {
     pub name: String,
     pub kind: SiteKind,
     pub description: String,
+    pub parent_site_id: Option<ObjectId>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -210,6 +212,7 @@ pub struct UpdateSite {
     pub name: String,
     pub kind: SiteKind,
     pub description: String,
+    pub parent_site_id: Option<ObjectId>,
 }
 
 /// Effets d'une suppression de business unit, pour un message exact.
@@ -361,7 +364,10 @@ impl Repository {
     }
 
     pub fn map_anomalies(&self) -> Vec<MapAnomaly> {
-        dataset_anomalies(&self.inner.borrow().data.map)
+        let today = OffsetDateTime::now_utc()
+            .format(&Rfc3339)
+            .unwrap_or_default();
+        dataset_anomalies_at(&self.inner.borrow().data.map, Some(&today))
     }
 }
 
@@ -380,10 +386,43 @@ impl Repository {
                 topology: input.topology,
                 mission: input.mission,
                 interaction_modes: vec![],
+                member_user_ids: vec![],
                 revision: 1,
             });
             inner.data.map.revision += 1;
             Ok(id)
+        })
+    }
+
+    /// Remplace les membres d'une équipe (Option B).
+    ///
+    /// L'appartenance est un fait d'organisation, pas une propriété d'objet :
+    /// elle alimente « Mes responsabilités » sans modifier les liens de
+    /// responsabilité existants.
+    pub fn map_set_team_members(&self, team_id: ObjectId, user_ids: Vec<String>) -> RepoResult<()> {
+        self.mutate(|inner| {
+            for user_id in &user_ids {
+                if !inner.data.users.iter().any(|user| &user.id == user_id) {
+                    return Err(RepoError::new(
+                        "USER-404",
+                        "L'utilisateur rattaché à l'équipe n'existe pas.",
+                    ));
+                }
+            }
+            let data = &mut inner.data.map;
+            let team = data
+                .teams
+                .iter_mut()
+                .find(|team| team.id == team_id)
+                .ok_or_else(|| RepoError::new("TEAM-404", "Équipe introuvable."))?;
+            let mut seen = BTreeSet::new();
+            team.member_user_ids = user_ids
+                .into_iter()
+                .filter(|id| seen.insert(id.clone()))
+                .collect();
+            team.revision += 1;
+            data.revision += 1;
+            Ok(())
         })
     }
 
@@ -590,11 +629,20 @@ impl Repository {
                     "Une géographie porte déjà ce nom.",
                 ));
             }
+            if let Some(parent_id) = input.parent_site_id {
+                if data.site(parent_id).is_none() {
+                    return Err(RepoError::new(
+                        "SITE-404",
+                        "Géographie parente introuvable.",
+                    ));
+                }
+            }
             data.sites.push(Site {
                 id,
                 name,
                 kind: input.kind,
                 description: input.description,
+                parent_site_id: input.parent_site_id,
                 revision: 1,
             });
             data.revision += 1;
@@ -616,16 +664,34 @@ impl Repository {
                     "Une géographie porte déjà ce nom.",
                 ));
             }
+            if input.parent_site_id == Some(id) {
+                return Err(RepoError::new(
+                    "SITE-003",
+                    "Une géographie ne peut pas être sa propre parente.",
+                ));
+            }
+            if let Some(parent_id) = input.parent_site_id {
+                if data.site(parent_id).is_none() {
+                    return Err(RepoError::new(
+                        "SITE-404",
+                        "Géographie parente introuvable.",
+                    ));
+                }
+            }
             let site = data
                 .sites
                 .iter_mut()
                 .find(|site| site.id == id)
                 .ok_or_else(|| RepoError::new("SITE-404", "Géographie introuvable."))?;
-            if site.name != name || site.kind != input.kind || site.description != input.description
+            if site.name != name
+                || site.kind != input.kind
+                || site.description != input.description
+                || site.parent_site_id != input.parent_site_id
             {
                 site.name = name;
                 site.kind = input.kind;
                 site.description = input.description;
+                site.parent_site_id = input.parent_site_id;
                 site.revision += 1;
                 data.revision += 1;
             }
@@ -642,6 +708,12 @@ impl Repository {
                 return Err(RepoError::new("SITE-404", "Géographie introuvable."));
             }
             data.business_unit_sites.retain(|link| link.site_id != id);
+            for node in &mut data.nodes {
+                if node.site_id == Some(id) {
+                    node.site_id = None;
+                    node.revision += 1;
+                }
+            }
             data.revision += 1;
             Ok(())
         })
@@ -676,7 +748,50 @@ impl Repository {
         })
     }
 
-    /// Supprime une business unit.
+    /// Ajoute un rattachement BU → site sans retirer les autres.
+    pub fn map_add_business_unit_site(
+        &self,
+        business_unit_id: ObjectId,
+        site_id: ObjectId,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if data.business_unit(business_unit_id).is_none() {
+                return Err(RepoError::new("BU-404", "Business unit introuvable."));
+            }
+            if data.site(site_id).is_none() {
+                return Err(RepoError::new("SITE-404", "Géographie introuvable."));
+            }
+            if !data
+                .business_unit_sites
+                .iter()
+                .any(|link| link.business_unit_id == business_unit_id && link.site_id == site_id)
+            {
+                data.business_unit_sites.push(BusinessUnitSite {
+                    business_unit_id,
+                    site_id,
+                    revision: 1,
+                });
+                data.revision += 1;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn map_remove_business_unit_site(
+        &self,
+        business_unit_id: ObjectId,
+        site_id: ObjectId,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            data.business_unit_sites.retain(|link| {
+                !(link.business_unit_id == business_unit_id && link.site_id == site_id)
+            });
+            data.revision += 1;
+            Ok(())
+        })
+    }
     ///
     /// Les produits rattachés sont détachés (aucun produit ne disparaît) et les
     /// sous-unités remontent à la parente de l'unité supprimée, ou à la racine.
@@ -847,10 +962,84 @@ impl Repository {
                 application_ids: input.application_ids,
                 revision: 1,
             };
-            validate_product(data, &product).map_err(issue_error)?;
+            // Un brouillon peut exister sans équipe ; `PRD-001` est vérifié à
+            // la publication. La hiérarchie parente est vide à la création.
             data.products.push(product);
             data.revision += 1;
             Ok(id)
+        })
+    }
+
+    /// Rattache un produit à un parent (`PRD-004`, profondeur max 3).
+    pub fn map_set_product_parent(
+        &self,
+        product_id: ObjectId,
+        parent_id: Option<ObjectId>,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if let Some(parent_id) = parent_id {
+                if parent_id == product_id {
+                    return Err(RepoError::new(
+                        "PRD-004",
+                        "Un produit ne peut pas être son propre parent.",
+                    ));
+                }
+                if data.product(parent_id).is_none() {
+                    return Err(RepoError::new(
+                        "PRD-004",
+                        "Le produit parent est introuvable.",
+                    ));
+                }
+                let mut depth = 1;
+                let mut cursor = data.product(parent_id);
+                while let Some(current) = cursor {
+                    depth += 1;
+                    if depth > 3 {
+                        return Err(RepoError::new(
+                            "PRD-004",
+                            "La hiérarchie de produits dépasse trois niveaux.",
+                        ));
+                    }
+                    cursor = current.parent_product_id.and_then(|id| data.product(id));
+                }
+            }
+            let product = data
+                .products
+                .iter_mut()
+                .find(|product| product.id == product_id)
+                .ok_or_else(|| RepoError::new("PRD-404", "Produit introuvable."))?;
+            if product.parent_product_id != parent_id {
+                product.parent_product_id = parent_id;
+                product.revision += 1;
+                data.revision += 1;
+            }
+            Ok(())
+        })
+    }
+
+    /// Déclare une équipe contributrice (`PRD-010`).
+    pub fn map_add_contributing_team(
+        &self,
+        product_id: ObjectId,
+        team_id: ObjectId,
+    ) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            if data.team(team_id).is_none() {
+                return Err(RepoError::new("TEAM-404", "Équipe introuvable."));
+            }
+            let product = data
+                .products
+                .iter_mut()
+                .find(|product| product.id == product_id)
+                .ok_or_else(|| RepoError::new("PRD-404", "Produit introuvable."))?;
+            if !product.contributing_team_ids.contains(&team_id) {
+                product.contributing_team_ids.push(team_id);
+                product.revision += 1;
+                data.revision += 1;
+            }
+            Ok(())
         })
     }
 
@@ -1093,7 +1282,8 @@ impl Repository {
                 node_ids: input.node_ids,
                 revision: 1,
             };
-            validate_application(data, &application).map_err(issue_error)?;
+            // Un brouillon peut exister sans équipe opératrice ; `PRD-009`
+            // est vérifié à la publication.
             data.applications.push(application);
             data.revision += 1;
             Ok(id)
@@ -1607,6 +1797,18 @@ impl Repository {
         if !self.map_is_empty() {
             return Ok(false);
         }
+        for (id, email, name) in [
+            ("u1", "claire.martin@example.org", "Claire Martin"),
+            ("u2", "samir.benali@example.org", "Samir Benali"),
+            ("u3", "julia.rossi@example.org", "Julia Rossi"),
+        ] {
+            if !self.users().iter().any(|user| user.id == id) {
+                self.add_user(id, email, name)?;
+            }
+        }
+        if self.users().iter().any(|user| user.id == "u1") {
+            self.set_current_user("u1");
+        }
         let dataset = self.demo_dataset();
         self.mutate(|inner| {
             inner.data.map = dataset;
@@ -1916,8 +2118,22 @@ impl Repository {
                 topology,
                 mission: mission.into(),
                 interaction_modes: vec![TeamInteractionMode::XAsAService],
+                member_user_ids: vec![],
                 revision: 1,
             });
+        }
+
+        // Membres de démonstration (Option B) : chaque utilisateur de l'exemple
+        // porte une équipe, pour que « Mes responsabilités » soit lisible dès le
+        // premier chargement.
+        for (team_id, user_id) in [
+            (team_design, "u1"),
+            (team_industrial, "u2"),
+            (team_data, "u3"),
+        ] {
+            if let Some(team) = data.teams.iter_mut().find(|team| team.id == team_id) {
+                team.member_user_ids = vec![user_id.to_string()];
+            }
         }
 
         // Value streams : développer un pneu, qualifier un matériau et

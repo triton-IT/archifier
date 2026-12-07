@@ -232,6 +232,22 @@
   --ease-emphasis: cubic-bezier(0.3, 0, 0.1, 1);
 }
 
+/* ------------------------------------------------- design system, contrôles */
+
+:root {
+  --control-height: 34px;
+  --control-height-sm: 32px;
+  --control-radius: 8px;
+  --control-border: var(--line);
+  --control-border-focus: var(--accent);
+  --control-bg: var(--surface);
+  --control-ink: var(--ink);
+  --control-ink-muted: var(--ink-soft);
+  --select-menu-max-h: 264px;
+  --select-option-radius: var(--radius-sm);
+  --select-option-selected-ink: #1d4ed8;
+}
+
 /* -------------------------------------------------- focus, contraste, cibles */
 
 :root {

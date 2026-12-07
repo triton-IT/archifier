@@ -113,6 +113,12 @@
   font-weight: 650;
 }
 
+.domain-hub-card-head .card-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
 .domain-hub-count {
   padding: 2px 6px;
   border: 1px solid var(--line);

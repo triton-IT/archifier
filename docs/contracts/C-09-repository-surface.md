@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Réf.** | C-09 |
-| **Version** | 1.4 — 24/11/2026 (D-027 : cycle de vie des business units) |
+| **Version** | 1.5 — 6/12/2026 (couche native v0.4 : carte, règles, sites, produits) |
 | **Propriétaire** | Orchestrateur (gel) ; implémentation : Dev Atelier (`crates/repo`) |
 | **Sources** | D-016, D-026, `technical-specifications.md` §15.3, `crates/repo/src/lib.rs`, `crates/ui/tests/architecture.rs` ; VD-03, VD-04, VD-15 |
 | **Dépend de** | C-01, C-02, C-06 |
@@ -34,6 +34,7 @@ relationship_endpoints, usages
 documentation, documentation_history, history, revision_snapshot, revisions,
 revision_diff, comparable_revisions
 search, all_objects, palette, stats, audit, comments, object_ref, template_choices
+map_data, map_is_empty, map_is_demo, map_projection, map_search, map_inventory, map_anomalies
 ```
 
 ## 3. Surface gelée (écriture)
@@ -51,6 +52,28 @@ set_documentation
 create_story, save_story, pin_story_revisions, unpin_story_revisions
 create_review, set_review_status, add_comment
 apply_changeset, apply_operations, make_changeset, preview_changeset
+```
+
+### 3.1 Surface native v0.4 (additive)
+
+```text
+map_create_team, map_create_value_stream, map_create_stage,
+map_add_product_to_stage, map_add_capability_to_stage,
+map_create_business_unit, map_update_business_unit, map_delete_business_unit,
+map_merge_business_units, map_set_product_business_unit,
+map_create_site, map_update_site, map_delete_site,
+map_assign_business_unit_site, map_add_business_unit_site, map_remove_business_unit_site,
+map_create_product, map_set_product_parent, map_add_contributing_team,
+map_add_application_to_product, map_add_capability_to_product,
+map_set_product_value_stream, map_set_product_accountable_team,
+map_set_application_operating_team, map_set_value_stream_owner,
+map_create_capability, map_create_application, map_create_component,
+map_create_interface, map_create_interface_version, map_add_interface_consumption,
+map_create_node, map_set_node_site, map_set_node_provider_team, map_deploy_application,
+map_create_interface_between, map_rename_object,
+map_set_anchor, map_clear_anchor, map_create_group, map_delete_group,
+map_rename_group, map_set_group_bounds, map_clear_group_bounds,
+load_demo_map, exit_demo_map
 ```
 
 Les méthodes `add_node`, `set_node_position`, `add_edge`, `remove_node` restent exposées

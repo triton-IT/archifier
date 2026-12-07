@@ -3,12 +3,14 @@
 //! Le canvas ne lit jamais le dépôt : les faits (`NodeFacts`, `EdgeLine`) sont
 //! préparés par `design::commands`.
 
+use crate::components::glyph_icon;
 use crate::design::commands::{edge_lines, node_facts, EdgeLine, NodeFacts};
 use crate::design::{Designer, Selection};
+use crate::diagram_filter::{subject_type_key, type_options, visible_node_ids, DiagramTypeFilter};
 use crate::i18n::t;
 use archifier_core::{BoundarySide, DiagramLayout, DraftShape, TemporalStatus};
 use leptos::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, PartialEq)]
 struct View {
@@ -41,12 +43,29 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
         y: initial.framing.y + initial.viewport.y,
     });
     let drag = RwSignal::new(None::<Drag>);
+    let hidden_types = RwSignal::new(HashSet::<String>::new());
+    let svg_ref = NodeRef::<leptos::svg::Svg>::new();
 
     let facts = Memo::new(move |_| {
         let layout = designer.layout.get();
         node_facts(&layout, temporal_at(&layout))
     });
     let edges = Memo::new(move |_| edge_lines(&designer.layout.get()));
+    let layout_signal = designer.layout;
+    let subject_designer = designer.clone();
+    let subject_type = Memo::new(move |_| {
+        let _ = subject_designer.app.version.get();
+        subject_type_key(
+            subject_designer
+                .detail()
+                .and_then(|detail| detail.diagram.subject_id),
+        )
+    });
+    let type_choices =
+        Memo::new(move |_| type_options(&facts.get(), subject_type.get().as_deref()));
+    let visible = Memo::new(move |_| {
+        visible_node_ids(&layout_signal.get(), &facts.get(), &hidden_types.get())
+    });
 
     let designer_commit = designer.clone();
     let commit_move = move |state: Drag| {
@@ -126,6 +145,88 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
         });
     };
 
+    // Une sélection devenue invisible ne doit pas rester active dans
+    // l'inspecteur, et une liaison en cours ne doit pas pointer un nœud masqué.
+    let designer_guard = designer.clone();
+    let facts_guard = facts;
+    let hidden_guard = hidden_types;
+    Effect::new(move |_| {
+        let hidden = hidden_guard.get();
+        if hidden.is_empty() {
+            return;
+        }
+        let facts = facts_guard.get();
+        let is_hidden = |node_id: &str| {
+            facts
+                .get(node_id)
+                .map(|fact| hidden.contains(&fact.type_key))
+                .unwrap_or(false)
+        };
+        if let Selection::Node(node_id) = designer_guard.selection.get() {
+            if is_hidden(&node_id) {
+                designer_guard.selection.set(Selection::None);
+            }
+        }
+        let endpoint_hidden = designer_guard
+            .link_from
+            .get()
+            .as_deref()
+            .map(is_hidden)
+            .unwrap_or(false)
+            || designer_guard
+                .link_to
+                .get()
+                .as_deref()
+                .map(is_hidden)
+                .unwrap_or(false);
+        if endpoint_hidden {
+            designer_guard.link_from.set(None);
+            designer_guard.link_to.set(None);
+        }
+    });
+
+    // Action explicite : recadre la caméra locale sur les nœuds encore visibles.
+    // Le filtrage, lui, ne modifie jamais le cadrage.
+    let fit_visible = Callback::new(move |_: ()| {
+        let ids = visible.get_untracked();
+        let layout = layout_signal.get_untracked();
+        let nodes: Vec<_> = layout
+            .nodes
+            .iter()
+            .filter(|node| ids.contains(&node.id))
+            .collect();
+        if nodes.is_empty() {
+            return;
+        }
+        let min_x = nodes.iter().map(|n| n.x).fold(f64::MAX, f64::min);
+        let min_y = nodes.iter().map(|n| n.y).fold(f64::MAX, f64::min);
+        let max_x = nodes.iter().map(|n| n.x + n.w).fold(f64::MIN, f64::max);
+        let max_y = nodes.iter().map(|n| n.y + n.h).fold(f64::MIN, f64::max);
+        let (viewport_w, viewport_h) = svg_ref
+            .get()
+            .map(|svg| {
+                let rect = svg.get_bounding_client_rect();
+                (rect.width(), rect.height())
+            })
+            .unwrap_or((960.0, 640.0));
+        if viewport_w <= 0.0 || viewport_h <= 0.0 {
+            return;
+        }
+        let padding = 48.0;
+        let width = (max_x - min_x).max(1.0);
+        let height = (max_y - min_y).max(1.0);
+        let zoom = ((viewport_w - padding * 2.0) / width)
+            .min((viewport_h - padding * 2.0) / height)
+            .clamp(0.25, 1.25);
+        let center_x = (min_x + max_x) / 2.0;
+        let center_y = (min_y + max_y) / 2.0;
+        view.set(View {
+            zoom,
+            x: viewport_w / 2.0 - center_x * zoom,
+            y: viewport_h / 2.0 - center_y * zoom,
+        });
+    });
+
     let designer_layers = designer.clone();
     let designer_zones = designer.clone();
     let designer_nodes = designer.clone();
@@ -145,6 +246,7 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
                 class="canvas"
                 role="application"
                 aria-label=t("design.palette")
+                node_ref=svg_ref
                 on:pointermove=on_move
                 on:pointerup=on_up
                 on:pointerleave=move |_| drag.set(None)
@@ -154,8 +256,8 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
                 <g transform=transform>
                     {move || render_layers(&designer_layers.layout.get(), detail(), aggregate())}
                     {move || render_zones(designer_zones.clone())}
-                    {move || render_edges(edges.get())}
-                    {move || render_nodes(designer_nodes.clone(), facts.get(), drag.get(), detail())}
+                    {move || render_edges(edges.get(), &visible.get())}
+                    {move || render_nodes(designer_nodes.clone(), facts.get(), drag.get(), detail(), &visible.get())}
                     {move || render_drafts(designer_drafts.clone())}
                 </g>
                 <defs>
@@ -165,6 +267,22 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
                     </marker>
                 </defs>
             </svg>
+            <DiagramTypeFilter
+                class="canvas-filters"
+                options=Signal::derive(move || type_choices.get())
+                hidden=hidden_types
+                on_fit=fit_visible
+            />
+            {move || {
+                let layout = layout_signal.get();
+                if layout.nodes.is_empty() || !visible.get().is_empty() {
+                    ().into_any()
+                } else {
+                    view! {
+                        <p class="canvas-filter-empty">{t("diagram.filters.empty")}</p>
+                    }.into_any()
+                }
+            }}
             <div class="canvas-hint" aria-live="polite">
                 {move || {
                     let layout = designer_hint.layout.get();
@@ -245,9 +363,10 @@ fn render_zones(designer: Designer) -> AnyView {
         .into_any()
 }
 
-fn render_edges(lines: Vec<EdgeLine>) -> AnyView {
+fn render_edges(lines: Vec<EdgeLine>, visible: &HashSet<String>) -> AnyView {
     lines
         .into_iter()
+        .filter(|line| visible.contains(&line.from_node_id) && visible.contains(&line.to_node_id))
         .map(|line| {
             let label = line.label.clone();
             view! {
@@ -278,15 +397,18 @@ fn render_nodes(
     facts: HashMap<String, NodeFacts>,
     drag_state: Option<Drag>,
     detail: bool,
+    visible: &HashSet<String>,
 ) -> AnyView {
     let layout = designer.layout.get();
     let selection = designer.selection.get();
     layout
         .nodes
         .into_iter()
+        .filter(|node| visible.contains(&node.id))
         .map(|node| {
             let info = facts.get(&node.id).cloned().unwrap_or_else(|| NodeFacts {
                 name: "?".into(),
+                type_key: "unknown".into(),
                 type_label: String::new(),
                 domain_name: String::new(),
                 glyph: "rect".into(),
@@ -313,6 +435,7 @@ fn render_nodes(
             let designer_down = designer.clone();
             let designer_click = designer.clone();
             let designer_dbl = designer.clone();
+            let icon = glyph_icon(&info.glyph);
             let name = info.name.clone();
             let type_label = info.type_label.clone();
             let domain_name = info.domain_name.clone();
@@ -356,12 +479,20 @@ fn render_nodes(
                             </g>
                         }.into_any()
                     } else { ().into_any() }}
-                    <text x="10" y="22" class="node-title">{name}</text>
+                    <use
+                        href=icon
+                        x="10"
+                        y="8"
+                        width="16"
+                        height="16"
+                        class="node-icon"
+                    ></use>
+                    <text x="34" y="22" class="node-title">{name}</text>
                     {if detail {
                         view! {
                             <>
-                                <text x="10" y="40" class="node-type">{type_label}</text>
-                                <text x="10" y="56" class="node-domain">{domain_name}</text>
+                                <text x="34" y="40" class="node-type">{type_label}</text>
+                                <text x="34" y="56" class="node-domain">{domain_name}</text>
                             </>
                         }.into_any()
                     } else { ().into_any() }}
@@ -391,6 +522,7 @@ fn render_draft(designer: Designer, draft: DraftShape, selection: &Selection) ->
     let selected = *selection == Selection::Draft(draft_id.clone());
     let class = format!("draft {}", if selected { "selected" } else { "" });
     let is_port = draft.shape == archifier_core::ShapeKind::Port;
+    let icon = draft_icon(&draft);
     let designer_click = designer.clone();
     let designer_dbl = designer.clone();
     let down_id = draft.id.clone();
@@ -413,12 +545,88 @@ fn render_draft(designer: Designer, draft: DraftShape, selection: &Selection) ->
             {if is_port {
                 view! { <circle cx="0" cy="0" r="9" class="port prospect"></circle> }.into_any()
             } else {
-                view! { <rect width=fmt(draft.w) height=fmt(draft.h) rx="8" class="draft-box"></rect> }.into_any()
+                view! {
+                    <>
+                        <rect width=fmt(draft.w) height=fmt(draft.h) rx="8" class="draft-box"></rect>
+                        <use
+                            href=icon
+                            x="8"
+                            y="8"
+                            width="16"
+                            height="16"
+                            class="node-icon draft-icon"
+                        ></use>
+                    </>
+                }.into_any()
             }}
-            <text x="8" y="20" class="draft-label">{draft.label.clone()}</text>
+            <text x="32" y="22" class="draft-label">{draft.label.clone()}</text>
         </g>
     }
     .into_any()
+}
+
+/// Icône d'un croquis d'après la classe suggérée par la palette.
+///
+/// Le canvas ne lit pas le dépôt : on reste sur une correspondance de mots-clés
+/// de métaclasses, suffisante pour distinguer acteur, interface, processus,
+/// donnée, composant, nœud et produit.
+fn draft_icon(draft: &DraftShape) -> &'static str {
+    let Some(metaclass) = draft.suggested_metaclass.as_deref() else {
+        return glyph_icon("rect");
+    };
+    let key = metaclass.to_lowercase();
+    let glyph = if key.contains("actor")
+        || key.contains("role")
+        || key.contains("stakeholder")
+        || key.contains("collaboration")
+    {
+        "actor"
+    } else if key.contains("interface") || key.contains("port") {
+        "interface"
+    } else if key.contains("gateway") {
+        "gateway-x"
+    } else if key.contains("event") {
+        "event"
+    } else if key.contains("process")
+        || key.contains("task")
+        || key.contains("function")
+        || key.contains("activity")
+    {
+        "process"
+    } else if key.contains("service") {
+        "service"
+    } else if key.contains("object")
+        || key.contains("data")
+        || key.contains("artifact")
+        || key.contains("contract")
+    {
+        "object"
+    } else if key.contains("node")
+        || key.contains("device")
+        || key.contains("network")
+        || key.contains("path")
+    {
+        "node"
+    } else if key.contains("component")
+        || key.contains("application")
+        || key.contains("class")
+        || key.contains("package")
+        || key.contains("enum")
+    {
+        "component"
+    } else if key.contains("product") {
+        "product"
+    } else if key.contains("goal")
+        || key.contains("driver")
+        || key.contains("assessment")
+        || key.contains("deliverable")
+        || key.contains("workpackage")
+    {
+        "goal"
+    } else {
+        "rect"
+    };
+    glyph_icon(glyph)
 }
 
 fn temporal_at(layout: &DiagramLayout) -> Option<time::OffsetDateTime> {

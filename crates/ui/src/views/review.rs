@@ -3,6 +3,7 @@
 use crate::components::{
     compact_value, date_or_dash, window_label, Empty, Markdown, TemporalBadge,
 };
+use crate::design_system::{SearchSelect, SelectOption};
 use crate::state::{fmt_date, input_value, parse_object_id, repo, App};
 use archifier_core::{ObjectId, ReviewStatus};
 use archifier_repo::{Anomaly, InterfaceRow, ReviewComparison};
@@ -275,11 +276,8 @@ fn ComparePanel(app: App, id: ObjectId) -> impl IntoView {
 
     let options = candidates
         .iter()
-        .map(|review| {
-            let value = review.id.to_string();
-            view! { <option value=value>{review.name.clone()}</option> }
-        })
-        .collect_view();
+        .map(|review| SelectOption::new(review.id.to_string(), review.name.clone()))
+        .collect::<Vec<_>>();
 
     view! {
         <div class="card">
@@ -292,16 +290,16 @@ fn ComparePanel(app: App, id: ObjectId) -> impl IntoView {
                 view! {
                     <label class="field">
                         <span>"Revue à comparer"</span>
-                        <select
-                            prop:value=move || target.get()
-                            on:change=move |ev| {
-                                set_target.set(input_value(&ev));
+                        <SearchSelect
+                            aria_label="Revue à comparer"
+                            options=options
+                            selected=target
+                            on_change=Callback::new(move |value: String| {
+                                set_target.set(value);
                                 set_comparison.set(None);
                                 set_compare_error.set(None);
-                            }
-                        >
-                            {options}
-                        </select>
+                            })
+                        />
                     </label>
                     <div class="actions">
                         <button class="btn primary" on:click=move |_| compare()>"Comparer"</button>

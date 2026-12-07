@@ -108,3 +108,19 @@ jobs:
 
       - name: Lancer les E2E
         run: npm run test:e2e
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Vérifier les contrats et les specs
+        run: node scripts/check-docs.mjs

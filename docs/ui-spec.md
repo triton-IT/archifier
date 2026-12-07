@@ -1,35 +1,44 @@
-# Spécification d'interface — Le portail Enterprise Architecture et la Carte
+# Spécification d'interface — Le portail Vue d'ensemble et la Carte
 
 | | |
 |---|---|
 | **Document** | Grammaire visuelle, navigation, lentilles et pages produit / business unit / équipe / value stream / application / infrastructure |
-| **Version** | 2.6 — 4 décembre 2026 (portail Enterprise Landscape, contexte transversal, fiches business unit) |
-| **Statut** | **v2.5 — cible portail ; remplace le point d'entrée de D-022/D-025 par D-028** |
-| **Sources** | `functional-specifications.md` § « Cible v0.4 », FR-040..083, NFR-021..036 ; `docs/contracts/C-10-produit-carte-navigation.md` ; `docs/technical-specifications-decisions.md` (D-011 à D-029) ; `docs/contracts/*` |
+| **Version** | 3.1 — 6 décembre 2026 (Option B livrée : Explorer multi-objets, vue Produits, espace personnel) |
+| **Statut** | **v3.1 — cible portail et implémentation Option B ; remplace la destination Portefeuille par l'Explorer ; conserve D-028/D-043 et le value stream comme entrée métier (D-045)** |
+| **Sources** | `functional-specifications.md` § « Cible v0.4 », FR-040..086, NFR-021..036 ; `docs/contracts/C-10-produit-carte-navigation.md` ; `docs/technical-specifications-decisions.md` (D-011 à D-045, avenant Option B de D-043) ; `docs/contracts/*` |
 | **Opposable en revue** | Oui. Une violation est un motif de NO-GO (voir §16). |
+| **Statut documentaire** | **Normatif** pour la grammaire visuelle, les écrans, les gestes et le copy ; **informatif** pour les niveaux, types, routes, tokens et codes exacts, qui appartiennent aux contrats (voir `docs/documentation-governance.md`). |
 
-> **Mise à jour (4 décembre 2026 — D-028 / D-029 / D-042).** `/` ouvre le portail **Enterprise
-> Architecture** avec la section **Enterprise Landscape**. Le portefeuille de produits décrit
-> au §13.1 reste la référence, mais il est servi sur `#/products`. Les fiches business unit sont des
-> portails de business unit. Le contexte d'architecture (business unit, géographie, date de
-> référence) est partagé et persisté ; il s'applique au portail, au portefeuille, aux listes
-> de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches business unit. La date
-> filtre les interfaces. La géographie est une entité `Site` rattachée aux business units ;
-> l'état d'architecture As-Is / Transition / To-Be est porté par chaque vue authored.
+> **Mise à jour (5 décembre 2026 — D-028 / D-029 / D-042 / D-043).** `/` ouvre le portail
+> **Vue d'ensemble** (section « Lecture de l'entreprise »). L'**Explorer** remplace la
+> destination **Portefeuille** (`#/explore`) : c'est un annuaire multi-objets dont la vue
+> **Produits** reste le catalogue filtrable (`#/products` en alias). La carte est sur
+> `#/map`. La navigation principale se limite à **Vue d'ensemble**, **Explorer**, **Carte**.
+> L'**Atelier** est une surface secondaire ; l'**Organisation** (business units, géographies)
+> est gérée depuis `#/business-units` et `#/sites`. Le **Périmètre** (business unit, géographie)
+> et la **Date de référence** sont deux contrôles distincts. Le drill-down — portail → carte →
+> produit → application → infrastructure — reste la lecture de référence. La géographie est une
+> entité `Site` rattachée aux business units ; l'état d'architecture As-Is / Transition / To-Be
+> est porté par chaque vue authored.
 > **D-042 : la business unit reste l'unité d'organisation ; le domaine métier séparé est supprimé.**
+> **D-045 : le value stream est l'entrée métier ; le portail s'ouvre sur les value streams, la
+> carte sur la lentille `VALUE` à L0/L1, et la capability map se lit par périmètre value stream.**
+> **Option B : le produit reste le pivot de lecture, mais il n'est plus une destination ; la vue
+> Produits est une vue de l'Explorer, à côté des value streams, capacités, applications,
+> interfaces, équipes, business units et infrastructure.**
 
-## 0. Portail Enterprise Architecture (accueil `/`)
+## 0. Portail Vue d'ensemble (accueil `/`)
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ◧ Archifier  Landscape  Produits  Carte  Atelier   Contexte  Claire      │
+│ ◧ Archifier  Vue d'ensemble  Explorer  Carte   ⋯   Périmètre  Date      │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Portail d'architecture / Enterprise Architecture                        │
+│ Portail d'architecture / Vue d'ensemble                                 │
 │ Référentiel · N capacités · N applications · N BU                       │
-│ Contexte : business unit · date · recherche                             │
-│ ┌ Enterprise Landscape ───────────────────────────────────────────────┐  │
-│ │ [Capacités] [Value streams] [Business units]                        │  │
-│ │ tuiles de capacités, value streams ou business units                │  │
+│ Périmètre : business unit · géographie      Date : JJ/MM/AAAA            │
+│ ┌ Lecture de l'entreprise ───────────────────────────────────────────┐  │
+│ │ [Value streams] [Capacités] [Organisation]                          │  │
+│ │ tuiles de value streams, capacités ou unités d'organisation         │  │
 │ └─────────────────────────────────────────────────────────────────────┘  │
 │ Perspectives : Business · Solution · Data · Integration · Technology ·  │
 │ Security · Transformation & gouvernance                                  │
@@ -37,49 +46,60 @@
 ```
 
 - Le portail lit le même référentiel ; il ne crée ni objet ni relation.
-- Trois projections : **Capacités** (tuiles réelles, sans familles inventées), **Value streams**,
-  **Business units** (unités d'organisation et équipes).
+- Trois projections : **Value streams** (projection d'ouverture, D-045), **Capacités**
+  (tuiles réelles, sans familles inventées), **Organisation** (business units et équipes).
+- Chaque tuile ouvre la fiche de l'objet (capacité, value stream, business unit) : c'est le
+  premier pas du drill-down. La carte poursuit ensuite jusqu'à l'infrastructure.
 - Chaque business unit a une fiche portail (`#/business-units/:id`) : capacités, value
   streams, organisation, applications, interfaces, information, technologie, processus,
   roadmap, décisions, produits de la business unit.
 - Les perspectives et le bloc Transformation & gouvernance ouvrent les espaces existants ;
   ils ne créent pas de silos.
-- Le contexte est partagé par la coquille : business unit, géographie et date de
-  référence sont persistés. La recherche reste locale au portail.
+- Le **Périmètre** et la **Date de référence** sont persistés et partagés par la coquille.
+  La recherche reste locale au portail.
 - Limites : les déploiements par application/nœud ne sont pas encore rattachés à une
   géographie ; anomalies, couverture et exports du Contrôle restent globaux.
 
-Ce document décrit le **portail Enterprise Architecture**, le **portefeuille de produits**, la
-**Carte**, l'**Atelier** et les **fiches d'objet et de business unit**. Il fixe ce que l'architecte
-**voit**, **comprend** et **fait**. Les contrats de données sont dans `docs/contracts/` ; les
-routes sont fixées par C-06 et C-10.
+Ce document décrit le **portail Vue d'ensemble**, l'**Explorer** (vue Produits et espace
+personnel), la **Carte**, l'**Atelier** et les **fiches d'objet et de business unit**. Il fixe
+ce que l'architecte **voit**, **comprend** et **fait**. Les contrats de données sont dans
+`docs/contracts/` ; les routes sont fixées par C-06 et C-10.
 
 ---
 
 ## 1. Principes
 
-1. **L'accueil est le portail Enterprise Architecture, la Carte est une surface.** `/` ouvre
-   le portail (`#/`) ; le portefeuille produits est sur `#/products` ; `/map` ouvre la carte de
-   l'entreprise en lecture Produits (`MapQuery::map_default()`). Jamais un inventaire, un
-   tableau de bord ou une galerie d'intentions (D-028).
+1. **L'accueil est le portail Vue d'ensemble, la Carte est une surface.** `/` ouvre le portail
+   (`#/`) ; l'**Explorer** est sur `#/explore` (vue Produits : `#/products`, conservé comme
+   alias) ; `/map` ouvre la carte de l'entreprise en lecture Valeur (`MapQuery::map_default()`).
+   Jamais un inventaire, un tableau de bord ou une galerie d'intentions (D-028, D-043,
+   Option B).
 2. **Le produit est le pivot de lecture et de responsabilité, pas le centre du
    référentiel.** Un produit appartient à une équipe ; une application est utilisée par un
    ou plusieurs produits ; une business unit regroupe le produit dans l'organisation, elle ne le possède pas. Une capacité,
    une application, une interface ou une donnée peuvent se lire sans passer par un produit ;
-   la société/groupe reste une dimension à part, pas un attribut du produit.
+   la société/groupe reste une dimension à part, pas un attribut du produit. **Le produit est
+   une vue de l'Explorer, pas une destination de navigation.**
 3. **Le zoom est sémantique et géographique.** Cinq niveaux : entreprise, portefeuille,
    produit, application, infrastructure. Franchir un seuil change la requête, pas
    seulement l'échelle.
 4. **Une seule géographie, plusieurs lentilles.** Les lentilles changent la couleur, les
    arêtes et les filtres ; elles ne déplacent jamais un objet.
-5. **L'Atelier est la surface d'édition.** On y compose les vues authored, les diagrammes
-   narratifs, les Stories et les Revues ; il n'est plus l'écran d'accueil.
+5. **L'Atelier est la surface d'édition secondaire.** On y compose les vues authored, les
+   diagrammes narratifs, les Stories et les Revues ; il n'est ni l'écran d'accueil ni une
+   destination de lecture de la navigation principale.
 6. **Le dessin est la surface, le référentiel est la vérité.** Une forme non identifiée
    est un croquis visible comme tel ; supprimer une forme ne supprime jamais un objet.
 7. **Formalisation progressive.** `Croquis → Brouillon formalisé → Objet valide`, visible
    en permanence, sans ambiguïté sur ce qui est publié.
 8. **L'inventaire est secondaire.** Bibliothèque et Contrôle existent, jamais comme
    passage obligé ; aucune table n'est le contenu principal de la carte.
+9. **Une destination, une fonction.** La navigation principale ne contient que des
+   destinations de lecture : **Vue d'ensemble**, **Explorer**, **Carte**. L'Explorer est un
+   **annuaire multi-objets** et un espace personnel, pas un catalogue produit ni un
+   inventaire. Le contexte filtre (Périmètre, Date), l'Organisation gère (business units,
+   géographies), l'Atelier édite. Un objet du modèle n'est pas une destination de navigation ;
+   un même mot ne doit pas désigner à la fois une page, un filtre et un onglet (D-043).
 
 ## 2. Grille, espace, densité
 
@@ -113,13 +133,9 @@ par la couleur. Le type, l'état et le propriétaire sont écrits.
 
 ## 4. Zoom sémantique — cinq niveaux
 
-| Niveau | Nom | Ce qui est visible | Ce qui disparaît | Clic |
-|---|---|---|---|---|
-| **L0** | **Entreprise** | quartiers (value streams ; portefeuille en cible), bâtiments (produits), utilités (plateformes), routes agrégées, criticité | applications, composants, nœuds | quartier → L1, produit → L2, route → panneau |
-| **L1** | **Portefeuille / quartier** | produits du périmètre, plateformes partagées, interfaces produit à produit, capacités en chaleur | composants, infrastructure | produit → L2 |
-| **L2** | **Produit** | frontière, ports, applications, interfaces applicatives, produits externes atténués | composants internes, nœuds | application → L3, port → interface |
-| **L3** | **Application** | composants, services, interfaces, données, déploiement | produits, value streams | composant → détail, nœud → L4 |
-| **L4** | **Infrastructure** | nœuds, environnements, réseaux, applications déployées, interfaces techniques | composants métier | nœud → détail, application → L3 |
+Cinq niveaux structurent la lecture : **Entreprise**, **Portefeuille**, **Produit**,
+**Application**, **Infrastructure**. Le contenu obligatoire et les clics sont fixés par
+**C-10 §6.4** ; l'UI ne fixe que le rendu et les règles d'interaction ci-dessous.
 
 Règles :
 
@@ -139,17 +155,9 @@ Règles :
 
 ## 5. Quartiers, bâtiments, blocs, utilités
 
-| Élément | Objet | Règle |
-|---|---|---|
-| **Quartier** | Value stream, portefeuille ; unité d'organisation en cible | Zone stable, nommée, teintée ; ne crée pas d'objet. |
-| **Bâtiment** | Produit | Position stable ; porte le nom, l'équipe, le cycle de vie, la criticité. |
-| **Bloc / pièce** | Application | Visible à L2+ ; positionné dans la frontière du produit. |
-| **Étage / local** | Composant applicatif | Visible à L3 ; pas de déplacement à L2. |
-| **Utilitaire** | Produit plateforme ou nœud partagé | Placé en bordure de quartier ; relié par des routes. |
-| **Route** | Interface ou flux agrégé | Dépliable ; jamais une flèche anonyme. |
-| **Port** | Interface exposée | Posé sur la frontière du produit ou de l'application. |
-| **Zone `BUSINESS_DOMAIN`** | Domaine | Regroupement visuel, pas un territoire de propriété ; ne crée jamais d'équipe. |
-| **Groupe** | Regroupement visuel | Couloir, environnement, lot ; bordure pointillée. |
+Le vocabulaire de la carte (quartier, bâtiment, bloc, utilité, route, port, zone, groupe)
+et sa correspondance avec les objets du référentiel sont fixés par **C-10 §2**. L'UI fixe
+le traitement visuel et les règles de composition ci-dessous.
 
 Règles :
 
@@ -209,7 +217,7 @@ routes. Les **bandes de couches** restent la grammaire des vues authored dans l'
 - Le clic ouvre un panneau latéral : interfaces, versions, fournisseurs, consommateurs,
   états. Le panneau ne remplace pas la carte.
 - « Déplier » isole le couple fournisseur/consommateur ou descend d'un niveau.
-- Une route non dépliable est un défaut (`MAP-005`).
+- Une route non dépliable est un défaut (`MAP-ERR-005`).
 - Une route stratégique saisie manuellement est marquée `strategic` et visuellement
   distincte ; elle ne remplace jamais une route dérivée.
 - À L2, les routes relient des applications ; à L3, des composants ; à L4, des nœuds.
@@ -217,7 +225,8 @@ routes. Les **bandes de couches** restent la grammaire des vues authored dans l'
 ## 8. Temps et cycle de vie dans la carte
 
 Le curseur temporel est dans la barre d'outils : un champ date + « Aujourd'hui » +
-« Effacer ». Il ne déplace rien, ne réécrit rien.
+« Effacer ». Il ne déplace rien, ne réécrit rien. Les valeurs de tokens temporels sont
+fixées par **C-07 §6** ; l'UI ne fixe que leur lecture.
 
 | État | Motif | Texte | Couleur d'appui |
 |---|---|---|---|
@@ -249,29 +258,21 @@ Règles :
 
 Un croquis ne se distingue pas par une teinte « brouillon » : il se distingue par son
 **trait**, son **badge** et son **absence d'identité** (pas de type, pas de propriétaire).
+Les états, transitions et conditions de publication sont fixés par **C-04 §1–5**.
 
 ## 10. Les lentilles
 
 Une lentille est une projection du même graphe. Elle répond à une question et encode une
 dimension. Les lentilles se **superposent**.
 
-| Lentille | Question | Encodage | Niveaux |
-|---|---|---|---|
-| **Valeur** | Quel parcours, quelles étapes, quels produits ? | quartiers = value streams, bandes = étapes | L0, L1, L2 |
-| **Capacité** | Quelles capacités, couvertes par quoi ? | chaleur de couverture/maturité | L0, L1, L2 |
-| **Produit** | Quel portefeuille, quel cycle de vie ? | couleur = lifecycle/criticality | L0, L1, L2 |
-| **Organisation** | Qui possède quoi, où sont les dépendances ? | couleur = équipe / business unit, frontières | L0, L1, L2 |
-| **Applicatif** | Quelles applications, quels composants ? | couleur = type/âge | L1, L2, L3 |
-| **Interface** | Qui expose/consomme quoi, quelles versions ? | ports + routes | Tous |
-| **Technologie** | Quelles plateformes, quelle obsolescence ? | couleur = type/âge/environnement | L2, L3, L4 |
-| **Données** | Quels objets, quels flux, quelle classification ? | couleur = classification | L1, L2, L3 |
-| **Temps** | Où en est-on à T ? | motif = scheduled/active/expired | Tous |
-| **Risque / coût** | Où sont les risques, coûts, dettes ? | chaleur | L0, L1, L2, L3 |
+Le catalogue des lentilles, leurs questions, leur encodage et leurs niveaux disponibles
+sont fixés par **C-10 §7**. L'UI fixe la superposition, la légende et les règles de
+lisibilité ci-dessous.
 
 Règles :
 
-- Au moins une lentille est active ; la lentille par défaut est **Produit** à L0/L1 et
-  **Interface** à L2/L3.
+- Au moins une lentille est active ; la lentille par défaut est **Valeur** à L0/L1 et
+  **Interface** à L2/L3 (D-045).
 - Une lentille ne modifie jamais la position, la taille ou la hiérarchie.
 - Une lentille indisponible au niveau courant est grisée avec sa raison, pas silencieusement
   retirée.
@@ -289,7 +290,9 @@ Règles :
 ### 10.1 Les sept intentions de l'Atelier (conservées pour les vues authored)
 
 Le catalogue C-03 reste valable pour les vues authored. Chaque intention a un aperçu
-spatial, une palette filtrée, un état vide et un modèle JSON.
+spatial, une palette filtrée, un état vide et un modèle JSON. La configuration exacte
+(palette, bandes, modèle, frontières, temporalité) est fixée par **C-03 §2–9** ; le tableau
+ci-dessous ne porte que le copy et l'aperçu UI.
 
 | Intention | Ce que la vue doit montrer d'emblée | État vide (phrase d'invitation) |
 |---|---|---|
@@ -310,16 +313,16 @@ zones et exemple changent.
 
 | Geste | Souris | Clavier | Résultat | Refus attendu |
 |---|---|---|---|---|
-| Ouvrir un quartier / produit | clic | `Entrée` | zoome au niveau suivant | `MAP-002` si niveau incompatible |
+| Ouvrir un quartier / produit | clic | `Entrée` | zoome au niveau suivant | `MAP-ERR-002` si niveau incompatible |
 | Revenir | bouton fil d'Ariane | `Alt+←` | restaure le cadrage précédent | — |
-| Déplier une route | clic | `Entrée` sur la route | panneau d'interfaces | `MAP-005` si non dépliable |
-| Changer de lentille | palette de lentilles | `L` puis flèches | ré-encodage sans déplacement | `MAP-004` si indisponible |
+| Déplier une route | clic | `Entrée` sur la route | panneau d'interfaces | `MAP-ERR-005` si non dépliable |
+| Changer de lentille | palette de lentilles | `L` puis flèches | ré-encodage sans déplacement | `MAP-ERR-004` si indisponible |
 | Déplacer un objet | glisser (mode édition) | `Maj`+flèches | crée une ancre `pinned` | `MAP-024` si collision |
 | Grouper une zone | lasso puis nom | — | crée un groupe visuel authored, sans déplacer les objets | — |
 | Créer un produit | bouton « Nouveau produit » | `P` | panneau latéral non modal | `PRD-001` si équipe absente |
 | Créer une interface | port sur frontière | `I` | panneau interface + version | `PRD-024` / `PRD-025` |
 | Rechercher | barre de recherche | `Ctrl/Cmd+K` | saute à l'objet et zoome | — |
-| Curseur temporel | champ date | focus barre, flèches | ré-encodage d'état | `MAP-006` si date illisible |
+| Curseur temporel | champ date | focus barre, flèches | ré-encodage d'état | `MAP-ERR-006` si date illisible |
 | Ouvrir la fiche | double-clic | `Entrée` | page produit/application/interface | — |
 
 ### 11.2 Atelier
@@ -353,54 +356,110 @@ carte ni dans l'Atelier.
 
 ## 13. Écrans
 
-### 13.1 `/` — Portefeuille de produits
+### 13.1 `#/explore` — Explorer
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ◧ Archifier   Produits   Carte   Atelier                    Claire ▾   │
+│ ◧ Archifier  Vue d'ensemble  Explorer  Carte   ⋯  Périmètre  Date        │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Produits                          [Carte de l'entreprise] [+ Créer]      │
-│ 12 produits · 7 affichés · 2 filtres actifs                             │
-│ ┌ Rechercher ─────┐ ┌ Business unit ┐ ┌ Équipe ─┐ ┌ Type ─┐ …      │
-│ ┌ R&D Pneu ──────────────────────────────────────────────────────────┐  │
-│ │ ┌ Parcours Souscription ─────────┐ ┌ Hub Paiements ────────────────┐ │  │
-│ │ │ Client · Découverte · Élevée   │ │ Plateforme · Run · Haute      │ │  │
-│ │ │ R&D Pneu · Paiements · Souscrire│ │ R&D Pneu · Paiements · Hors VS│ │  │
-│ │ │ 3 capacités · 4 applis · 6 API │ │ 1 capacité · 2 applis · 2 API│ │  │
-│ │ └ Voir sur la carte · Ouvrir ────┘ └ Voir sur la carte · Ouvrir ───┘ │  │
-│ └────────────────────────────────────────────────────────────────────┘  │
+│ Explorer                                  [Carte de l'entreprise] [+ Créer]│
+│ 128 objets · 12 favoris · 4 responsabilités                              │
+│ ┌ Rechercher un objet… ────────────────────────┐  Tri ▾                  │
+│ Mon espace : [Favoris] [Mes responsabilités] [Récents] [Vues sauvegardées]│
+│ [Tous] [Produits] [Value streams] [Capacités] [Applications] [Interfaces] │
+│ [Équipes] [Business units] [Infrastructure]                              │
+│ ┌ Facettes du type courant ────────────────────────────────────────────┐  │
+│ │ Équipe ▾ · Business unit ▾ · Cycle de vie ▾ · Criticité ▾ · …        │  │
+│ └──────────────────────────────────────────────────────────────────────┘  │
+│ ┌ Résultats ───────────────────────────────────────────────────────────┐  │
+│ │ Produits 24 · Value streams 6 · Capacités 42 · Applications 31 …     │  │
+│ │ ┌ Parcours Souscription ─┐ ┌ Hub Paiements ─┐ ┌ Checkout ─┐         │  │
+│ │ └ Voir · Carte · ☆ ──────┘ └ Voir · Carte · ☆┘ └ Voir · ☆─┘         │  │
+│ └──────────────────────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Le contenu principal est le **portefeuille de produits**, pas la carte et pas un
-  inventaire. Les compteurs restent une ligne de statut.
-- La requête d'accueil est `ProductQuery::home()` ; elle est sérialisée dans l'URL
-  (`#/?team=…&bu=…&lifecycle=…&capability=…`) et reste partageable.
-- Le catalogue **groupe par business unit** dès qu'il en existe : un en-tête par business unit,
-  puis la grille de cards. Les produits sans business unit forment « Sans business unit ». Sans aucune
-  business unit, la grille reste plate et propose d'en créer une.
+- L'**Explorer** est l'annuaire de lecture du référentiel. Il remplace la destination
+  **Portefeuille** : le catalogue produit devient sa **vue Produits**, pas la page entière.
+- L'onglet de type est le premier contrôle : **Tous**, Produits, Value streams, Capacités,
+  Applications, Interfaces, Équipes, Business units, Infrastructure. Chaque onglet porte son
+  compteur. `Tous` regroupe les résultats par type, avec un aperçu et « Voir tout » ; il ne
+  déverse pas une table unique de 5 000 lignes.
+- À l'ouverture, l'Explorer reprend le **dernier type consulté** par l'utilisateur, sinon
+  `Tous`. Il ne s'ouvre pas d'office sur Produits : le produit reste un pivot de lecture,
+  pas la destination.
+- La **recherche** filtre le type courant sur le nom et le sous-titre. La recherche globale
+  (`#/search`, `Ctrl+K`) reste l'entrée transversale vers les vues authored, Stories et
+  Revues ; l'Explorer ne la remplace pas.
+- Les **facettes** sont propres au type (C-10 §6.5) ; elles se combinent en **OU dans une
+  facette, ET entre facettes**. Les filtres actifs sont affichés en chips retirables et
+  sérialisés dans l'URL (`#/explore?type=…&q=…&facet=…&sort=…`).
+- Chaque résultat est une **carte d'objet** : nom, sous-titre, badges utiles (type, cycle de
+  vie, criticité, équipe propriétaire, signaux), action « Ouvrir », « Voir sur la carte »
+  lorsqu'une carte existe, et **étoile de favori**. Aucune donnée n'est inventée pour
+  remplir une carte.
 - L'en-tête garde une entrée **permanente** : menu « ＋ Créer » (produit, business unit,
-  équipe, value stream, capacité, application, nœud, interface) et lien « Business units ».
-  L'invitation de l'état vide n'est jamais le seul chemin de création.
-- Chaque groupe propose **« ＋ Produit »** (business unit présélectionnée) et **« Gérer »**
-  (ouvre la page de la business unit). Le groupe « Sans business unit » n'affiche
-  que « ＋ Produit ».
-- Filtres : recherche, équipe, **business unit**, type, cycle de vie, criticité, value stream,
-  capacité, application, niveau d'interface, exposition, complétude, tri. Combinaison **OU
-  dans une facette, ET entre facettes** (D-025, D-042).
+  équipe, value stream, capacité, application, nœud, interface) et lien vers la carte.
+- **État vide de référence** : « Aucun objet ne correspond à ces filtres. » + réinitialiser ;
+  référentiel vide : créer un produit, charger l'exemple, ouvrir la carte.
+- L'Explorer **n'est pas un inventaire de contrôle** : pas de table d'audit, pas d'export,
+  pas d'édition en masse. La Bibliothèque et le Contrôle restent les espaces assumés pour
+  ces usages.
+
+#### 13.1.1 `#/products` — vue Produits (alias de `#/explore?type=product`)
+
+- La vue Produits conserve le **catalogue filtrable** : recherche, équipe, business unit,
+  géographie, type, cycle de vie, criticité, value stream, capacité, application, niveau
+  d'interface, exposition, complétude, tri.
+- Elle **groupe par business unit** dès qu'il en existe ; les produits sans business unit
+  forment « Sans business unit ». Sans aucune business unit, la grille reste plate et
+  propose d'en créer une.
 - Chaque carte produit montre : nom, type, cycle de vie, criticité, équipe accountable,
   **business unit**, value stream, nombre de capacités/applications/interfaces, signaux et
-  manques. Actions : ouvrir la fiche, voir sur la carte.
-- État vide : « Votre portefeuille est vide » + créer un produit, charger l'exemple, ouvrir
+  manques. Actions : ouvrir la fiche, voir sur la carte, épingler.
+- Chaque groupe propose **« ＋ Produit »** (business unit présélectionnée) et **« Gérer »**
+  (ouvre la page de la business unit). Le groupe « Sans business unit » n'affiche que
+  « ＋ Produit ».
+- État vide : « Aucun produit ne correspond à ces filtres. » + réinitialiser ; référentiel
+  vide : « Aucun produit dans le référentiel » + créer un produit, charger l'exemple, ouvrir
   la carte.
 - Le premier lancement propose d'abord un **premier produit**, puis l'**équipe
   responsable** (§13.13). Aucun formulaire de business unit, aucune galerie d'intentions.
+- `#/products?…` reste un **alias** de la vue Produits : les liens profonds existants
+  conservent leurs filtres.
 
-### 13.1.1 `#/business-units` — Gestion des business units
+#### 13.1.2 Mon espace — favoris, responsabilités, récents, vues sauvegardées
+
+Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
+
+- **Favoris** : étoile sur les cartes et les fiches d'objet. Liste ordonnée par
+  ajout, retirable d'un geste. Tous les types d'objets navigables sont éligibles. État vide :
+  « Épinglez un objet pour le retrouver ici. »
+- **Mes responsabilités** : vue **dérivée**, jamais saisie. Elle liste les produits dont
+  l'utilisateur est membre de l'équipe accountable ou d'une équipe contributrice, les value
+  streams dont son équipe est propriétaire, les applications que son équipe opère,
+  l'infrastructure dont son équipe est fournisseuse et les équipes dont il est membre. Elle
+  exige l'appartenance utilisateur↔équipe (`Team.memberUserIds`) ; sans appartenance, l'état
+  vide propose « Rattacher cet utilisateur à une équipe ».
+- **Récents** : consultation automatique, plafonnée (20 objets), ordonnée du plus récent au
+  plus ancien, sans écriture dans le référentiel.
+- **Vues sauvegardées** : requête nommée (type, recherche, facettes, tri), créée depuis les
+  filtres courants, renommable et supprimable. Une vue sauvegardée est **personnelle** ;
+  copier son lien partage la requête, pas l'identité.
+- **Bascule d'utilisateur** : favoris, responsabilités, récents et vues sauvegardées changent
+  avec l'utilisateur courant ; ils ne fuient pas d'un profil à l'autre.
+- **Persistance** : ces quatre listes sont des préférences locales par utilisateur, hors
+  `Dataset` et hors export `.archifier.json`. Une réinitialisation du stockage les efface,
+  sans toucher au référentiel.
+- **Accessibilité** : les onglets de type et les sections personnelles sont des onglets ou
+  des listes navigables au clavier ; les compteurs sont annoncés ; l'étoile expose
+  `aria-pressed` et un libellé explicite.
+
+#### 13.1.3 `#/business-units` — Organisation : gestion des business units
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ Business units                            [Portefeuille] [Carte]        │
+│ Organisation                     [Géographies] [Explorer] [Carte]       │
 │ 4 business units · 9 produits rattachés · 3 sans business unit          │
 ├──────────────────────────────────────────────┬───────────────────────────┤
 │ Groupe                                      │ Nouvelle business unit    │
@@ -412,8 +471,9 @@ carte ni dans l'Atelier.
 └──────────────────────────────────────────────┴───────────────────────────┘
 ```
 
-- Page de gestion de l'axe organisationnel, pas un second catalogue : les produits
-  restent accessibles par leur fiche et le portefeuille.
+- Espace **Organisation** de la navigation secondaire, pas un second catalogue : les produits
+  restent accessibles par leur fiche et l'Explorer. Il regroupe la gestion des business
+  units et un accès aux **Géographies** (`#/sites`).
 - Création : nom (unique, insensible à la casse), description, parente facultative.
   L'erreur de doublon est affichée **avant** la soumission.
 - Chaque business unit expose : renommage, description, déplacement dans la hiérarchie,
@@ -426,9 +486,9 @@ carte ni dans l'Atelier.
 - Le panneau latéral liste les **produits sans business unit** avec un rattachement
   direct, et la création d'une business unit reste accessible en permanence.
 - `?focus=<id>` ouvre la business unit concernée (édition dépliée), utilisé par « Gérer » depuis
-  un groupe du catalogue. `#/business-units/:id` ouvre la fiche de la business unit.
+  un groupe de la vue Produits. `#/business-units/:id` ouvre la fiche de la business unit.
 
-### 13.1.2 `#/sites` — Géographies
+#### 13.1.4 `#/sites` — Géographies
 
 - **Liste** : nom, type (`Région`, `Pays`, `Ville`, `Site`, `Datacenter`, `Cloud`) et
   suppression. Renommage et changement de type en place.
@@ -442,7 +502,7 @@ carte ni dans l'Atelier.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ◧ Archifier   Produits   Carte   Atelier                    Claire ▾   │
+│ ◧ Archifier  Vue d'ensemble  Explorer  Carte   ⋯  Périmètre  Date       │
 ├───────────────┬──────────────────────────────────────────────────────────┤
 │ LENTILLES     │  ENTREPRISE › Commande client › Paiement › …             │
 │ ● Produit     │  ┌ quartier Commande client ───────────────────────────┐ │
@@ -459,8 +519,8 @@ carte ni dans l'Atelier.
 ```
 
 - `/map` applique `MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire
-  **Produit** (D-024/025). Un lien profond explicite (`scope`, `level`, `lens`, `date`)
-  reste prioritaire.
+  **Valeur** (D-045 ; le produit reste le nœud et l'unité de responsabilité, D-024). Un lien
+  profond explicite (`scope`, `level`, `lens`, `date`) reste prioritaire.
 - Les quartiers sont des value streams ; le quartier portefeuille et le quartier d'unité
   d'organisation sont des cibles de projection (la première tranche projette value streams,
   plateformes partagées et « Non rattaché »). Les bâtiments sont des produits ; les
@@ -468,8 +528,8 @@ carte ni dans l'Atelier.
   sont le contexte de lecture.
 - Les routes sont agrégées et dépliables.
 - Paramètres : `scope`, `level`, `lens`, `date`, `focus`, `filter`, `mode`, `caption`
-  (C-10 §9). Un scope inconnu retombe sur l'entreprise avec `MAP-001`, sans perdre le lien.
-  Un niveau incompatible est corrigé vers le niveau le plus proche avec `MAP-002`.
+  (C-06 §4.1). Un scope inconnu retombe sur l'entreprise avec `MAP-ERR-001`, sans perdre le lien.
+  Un niveau incompatible est corrigé vers le niveau le plus proche avec `MAP-ERR-002`.
 - Les **filtres de carte** (type de produit, cycle de vie, criticité, équipe accountable,
   niveau/type/exposition d'interface, objets externes, interfaces expirées) sont exposés dans
   « Calques » ; ils sont sérialisés dans le lien profond par `filter=…`. Les filtres de
@@ -512,22 +572,35 @@ carte ni dans l'Atelier.
 - **Carte** : produits possédés, applications opérées, interfaces fournies/consommées,
   dépendances vers d'autres équipes.
 - **Sections** : Produits · Applications · Interfaces · Dépendances · Modes d'interaction ·
-  Charge & criticité.
+  Membres · Charge & criticité.
+- **Membres** : liste des utilisateurs membres de l'équipe, avec
+  rattachement et retrait. Cette appartenance (`Team.memberUserIds`) alimente la vue
+  « Mes responsabilités » de l'Explorer ; elle ne crée aucune propriété individuelle sur les
+  objets. Un utilisateur peut appartenir à plusieurs équipes.
 - **Signal** : une équipe qui possède trop de produits critiques ou d'applications
   partagées est un signal de charge cognitive, pas une faute.
 
 ### 13.5 `/value-streams/:id` — Page value stream
 
 - **Bandeau** : nom, client, proposition de valeur, équipe propriétaire.
+- **Lecture** : la proposition de valeur est au-dessus du schéma ; les produits
+  contributeurs, les capacités habilitantes et les étapes ordonnées sont en dessous.
 - **Carte L1** : étapes de gauche à droite, produits contributeurs, capacités habilitantes,
   interfaces critiques, applications de support.
-- **Sections** : Étapes · Produits · Capacités · Interfaces critiques · Processus BPMN ·
-  Indicateurs · Initiatives.
+- **Sections** : Étapes · Produits · Capacités · Couverture capacitaire · Interfaces
+  critiques · Processus BPMN · Indicateurs · Initiatives.
+- **Couverture capacitaire** : capability map restreinte au value stream (produits du stream
+  principal ou contributeurs à une étape, étapes du stream). Le résumé affiche
+  `capacités · couvertes · écarts · partagées` ; les capacités non réalisées restent listées
+  comme écarts.
 - **Action** : ouvrir le processus BPMN d'une étape (`REALIZES` / `DESCRIBES`).
 
 ### 13.6 `/capabilities/:id` — Page capacité
 
-- **Bandeau** : nom, niveau, maturité, criticité.
+- **Bandeau** : repère de type « Capacité », nom, niveau, maturité, criticité ; le fil
+  d'Ariane remonte les capacités parentes.
+- **Identité** : type, niveau, criticité, maturité et capacité parente dans le panneau
+  latéral, pour que la nature de l'objet reste lisible sans le bandeau.
 - **Carte** : hiérarchie, chaleur de couverture, produits réalisateurs, applications de
   support, étapes de value stream habilitées.
 - **Capability map** : section dédiée sous le contexte système. Chaque capacité affiche
@@ -535,6 +608,9 @@ carte ni dans l'Atelier.
   produit/application/étape, sa couverture (non couverte, produit seul, partielle,
   complète) et les signaux « Écart » / « Partagée ». Une légende de couverture est
   toujours visible et le codage ne repose pas seulement sur la couleur.
+- **Périmètre de lecture** : un sélecteur « Value stream de lecture » (`Tous les value
+  streams` par défaut) recalcule les compteurs et les écarts sans retirer de capacité de
+  la hiérarchie. Le périmètre business unit global reste appliqué en plus.
 - **Deux lectures** : la carte des produits réalisateurs et la **capability map**
   hiérarchique (grille) ; les deux partagent le même modèle, sans duplication.
 - **Sections** : Décomposition · Couverture · Produits · Applications · Value streams ·
@@ -599,11 +675,13 @@ carte ni dans l'Atelier.
 - Barre d'état : `Enregistré · révision N`, nombre de croquis, alerte de conflit, légende
   temporelle, zoom.
 - Aucun bouton « Enregistrer » principal ; `Ctrl/Cmd+S` est un secours discret.
-- L'Atelier est atteint depuis le portefeuille, la carte, la Bibliothèque ou un lien
+- L'Atelier est atteint depuis l'Explorer, la carte, la Bibliothèque ou un lien
   authored ; il n'est plus le point d'entrée.
 
 **Fiches produit, capacité et value stream**
 
+- Le schéma **« Système · contexte visuel »** occupe toute la largeur de la fiche ; les
+  panneaux de lecture sont répartis en bandes au-dessus et en dessous.
 - Une carte **« Vues authored »** liste les vues dont le sujet est l'objet, avec leur
   intention.
 - L'action **« Créer une vue »** ouvre `/design/new?subject=<id>` et présélectionne le
@@ -632,7 +710,7 @@ carte ni dans l'Atelier.
 
 ### 13.13 Onboarding
 
-Trois gestes guidés, dans le portefeuille, sans modal : **créer un produit**, **créer son
+Trois gestes guidés, dans l'Explorer, sans modal : **créer un produit**, **créer son
 équipe responsable**, **le rattacher à un value stream** (facultatif). Le produit est
 proposé en premier (D-024/025) ; si aucune équipe n'existe, le formulaire de produit
 explique la condition `PRD-001` et propose de la créer. La carte (`/map`) reste accessible
@@ -660,7 +738,7 @@ contrat.
   La propriété reste l'équipe accountable.
 - **Alias** : `#/domains/:id`, `#/business-domains/:id`, `#/library/domains/:id`, `#/view/domains/:id`.
 
-### 13.16 `/portfolios/:id` — Portefeuille
+### 13.16 `/portfolios/:id` — Portefeuille (objet natif, cible)
 
 - **Bandeau** : nom, type (value stream, BU, thème, plateforme, ligne produit), nombre de
   produits, criticité agrégée.
@@ -670,13 +748,17 @@ contrat.
   Investissements.
 - **Usage** : revue de portefeuille, arbitrage d'investissement, rationalisation.
 - **État vide** : « Ce portefeuille ne contient encore aucun produit. »
+- **Distinction** : cette page est celle de l'**objet natif `Portfolio`**, cible non exposée
+  en v0.4. Elle ne se confond pas avec la destination **Explorer** ; le mot « portefeuille »
+  ne désigne plus une destination de navigation.
 
 ## 14. Matrice d'états
 
 | Écran | Chargement | Vide | Erreur | Conflit | Partiel |
 |---|---|---|---|---|---|
-| `/` Portefeuille | squelette de cartes produit | onboarding premier produit | « Impossible de lire le portefeuille » + réessayer | — | filtres sans résultat → réinitialiser |
-| `/map` Carte | squelette de quartiers | invitation à créer un produit | `MAP-001` + retour entreprise | — | `MAP-002` → niveau corrigé |
+| `/` Vue d'ensemble | squelette de tuiles | onboarding premier produit | « Impossible de lire le portail » + réessayer | — | périmètre vide → réinitialiser |
+| `#/explore` Explorer (vue Produits : `#/products`) | squelette de cartes d'objet | onboarding premier produit | « Impossible de lire l'Explorer » + réessayer | — | filtres sans résultat → réinitialiser |
+| `/map` Carte | squelette de quartiers | invitation à créer un produit | `MAP-ERR-001` + retour entreprise | — | `MAP-ERR-002` → niveau corrigé |
 | `/products/:id` | frontière + blocs squelettes | « Ce produit n'a pas d'application » + ajouter | produit introuvable → carte + recherche | `REV-409` | application manquante → bloc fantôme |
 | `/teams/:id` | liste + carte squelettes | « Cette équipe ne possède pas encore de produit » | équipe introuvable → carte | — | produit retiré → bandeau |
 | `/value-streams/:id` | étapes squelettes | « Ajoutez la première étape » | value stream introuvable | — | étape sans produit → signal |
@@ -712,8 +794,11 @@ phrase et une action.
 
 Une porte est **NO-GO** si l'une de ces réponses est fausse :
 
-1. `/` montre-t-il le portefeuille de produits, et `/map` la carte de l'entreprise, sans
-   inventaire, tableau de bord ou galerie d'intentions ?
+1. `/` montre-t-il le portail **Vue d'ensemble**, `#/explore` l'Explorer (vue Produits
+   `#/products` en alias) et `/map` la carte de l'entreprise, sans inventaire, tableau de
+   bord ou galerie d'intentions ? La navigation principale se limite-t-elle à ces trois
+   destinations, avec l'Atelier en secondaire et l'Organisation dans un espace de gestion
+   distinct ?
 2. Peut-on zoomer de l'entreprise à l'infrastructure sans changer d'outil ni perdre le
    contexte ?
 3. Les lentilles changent-elles l'encodage sans déplacer aucun objet ?
@@ -729,8 +814,11 @@ Une porte est **NO-GO** si l'une de ces réponses est fausse :
 11. Le croquis est-il visible comme croquis, et refusé à la publication ?
 12. Les états temporels et les cycles de vie sont-ils lisibles sans couleur seule ni fiche ?
 13. La Bibliothèque et le Contrôle sont-ils des espaces secondaires ?
-14. Aucune dépendance nouvelle (layout, graphe, icônes, virtualisation) sans décision ?
-15. Aucune chaîne en dur, aucun token en dur, aucun accès dépôt depuis une vue ?
+14. L'Explorer reste-t-il un **annuaire de navigation** (types, facettes, favoris,
+    responsabilités, vues sauvegardées), et non un tableau d'inventaire, un export ou une
+    surface d'édition en masse ?
+15. Aucune dépendance nouvelle (layout, graphe, icônes, virtualisation) sans décision ?
+16. Aucune chaîne en dur, aucun token en dur, aucun accès dépôt depuis une vue ?
 
 ## 17. Légende de carte (toujours accessible)
 

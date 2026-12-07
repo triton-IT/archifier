@@ -341,7 +341,7 @@ impl MapLevel {
 impl MapLens {
     pub fn default_for(level: MapLevel) -> Self {
         match level {
-            MapLevel::Enterprise | MapLevel::Portfolio => Self::Product,
+            MapLevel::Enterprise | MapLevel::Portfolio => Self::Value,
             MapLevel::Product | MapLevel::Application => Self::Interface,
             MapLevel::Infrastructure => Self::Technology,
         }
@@ -675,6 +675,13 @@ pub struct MapQuery {
     pub focus: Vec<ObjectId>,
     pub filters: MapFilter,
     pub mode: MapMode,
+    /// Légende de lien partagé (C-06 §4.1).
+    #[serde(default)]
+    pub caption: Option<String>,
+    /// Un scope d'URL inconnu a été remplacé par `ENTERPRISE` ; `MAP-ERR-001`
+    /// doit être signalé par la projection.
+    #[serde(default)]
+    pub unknown_scope: bool,
 }
 
 impl Default for MapQuery {
@@ -682,17 +689,19 @@ impl Default for MapQuery {
         Self {
             scope: MapScope::enterprise(),
             level: MapLevel::Enterprise,
-            lenses: vec![MapLens::Product],
+            lenses: vec![MapLens::Value],
             date: None,
             focus: vec![],
             filters: MapFilter::default(),
             mode: MapMode::Read,
+            caption: None,
+            unknown_scope: false,
         }
     }
 }
 
 impl MapQuery {
-    /// Requête par défaut de la carte (`/map`) : l'entreprise lue par ses produits.
+    /// Requête par défaut de la carte (`/map`) : l'entreprise lue par ses value streams.
     ///
     /// La carte n'est plus l'accueil depuis D-025 : l'accueil est le catalogue
     /// produits. Un lien profond qui précise `scope`, `level` ou `lens` reste
@@ -701,11 +710,13 @@ impl MapQuery {
         Self {
             scope: MapScope::enterprise(),
             level: MapLevel::Enterprise,
-            lenses: vec![MapLens::Product],
+            lenses: vec![MapLens::Value],
             date: None,
             focus: vec![],
             filters: MapFilter::default(),
             mode: MapMode::Read,
+            caption: None,
+            unknown_scope: false,
         }
     }
 
@@ -785,9 +796,18 @@ impl MapQuery {
                 .id
                 .is_some_and(|id| data.nodes.iter().any(|p| p.id == id)),
         };
+        if query.unknown_scope {
+            anomalies.push(MapAnomaly::new(
+                "MAP-ERR-001",
+                "Périmètre inconnu : retour à la carte de l'entreprise.",
+                false,
+                query.scope.id,
+            ));
+            query.unknown_scope = false;
+        }
         if !scope_ok {
             anomalies.push(MapAnomaly::new(
-                "MAP-001",
+                "MAP-ERR-001",
                 "Périmètre inconnu : retour à la carte de l'entreprise.",
                 false,
                 query.scope.id,
@@ -798,7 +818,7 @@ impl MapQuery {
         if !query.level.compatible_with(query.scope.kind) {
             let closest = MapLevel::closest_for(query.scope.kind);
             anomalies.push(MapAnomaly::new(
-                "MAP-002",
+                "MAP-ERR-002",
                 format!(
                     "Niveau {} incompatible avec le périmètre : niveau {} appliqué.",
                     query.level.as_str(),
@@ -821,7 +841,7 @@ impl MapQuery {
                 }
             } else {
                 anomalies.push(MapAnomaly::new(
-                    "MAP-004",
+                    "MAP-ERR-004",
                     lens.unavailable_reason(query.level).unwrap_or_default(),
                     false,
                     None,
@@ -836,7 +856,7 @@ impl MapQuery {
         if let Some(date) = &query.date {
             if !is_valid_date(date) {
                 anomalies.push(MapAnomaly::new(
-                    "MAP-006",
+                    "MAP-ERR-006",
                     format!("Date illisible « {date} » : carte sans curseur temporel."),
                     false,
                     None,
@@ -856,9 +876,11 @@ impl MapQuery {
         date: Option<&str>,
         focus: &str,
         filter: Option<&str>,
-        mode: &str,
+        _mode: &str,
     ) -> Self {
-        let scope = MapScope::parse(scope).unwrap_or_default();
+        let parsed_scope = MapScope::parse(scope);
+        let unknown_scope = parsed_scope.is_none();
+        let scope = parsed_scope.unwrap_or_default();
         let level = MapLevel::parse(level).unwrap_or_else(|| MapLevel::closest_for(scope.kind));
         let lenses: Vec<MapLens> = lens.split(',').filter_map(MapLens::parse).collect();
         let lenses = if lenses.is_empty() {
@@ -877,11 +899,9 @@ impl MapQuery {
             date: date.map(|value| value.to_string()),
             focus,
             filters: filter.map(MapFilter::from_param).unwrap_or_default(),
-            mode: if mode.eq_ignore_ascii_case("edit") {
-                MapMode::Edit
-            } else {
-                MapMode::Read
-            },
+            mode: MapMode::Read,
+            caption: None,
+            unknown_scope,
         }
     }
 
@@ -914,8 +934,8 @@ impl MapQuery {
         if let Some(filter) = self.filters.to_param() {
             parts.push(format!("filter={}", encode(&filter)));
         }
-        if self.mode == MapMode::Edit {
-            parts.push("mode=edit".into());
+        if let Some(caption) = &self.caption {
+            parts.push(format!("caption={}", encode(caption)));
         }
         parts.join("&")
     }
@@ -1020,6 +1040,10 @@ pub struct Team {
     pub topology: TeamTopology,
     pub mission: String,
     pub interaction_modes: Vec<TeamInteractionMode>,
+    /// Utilisateurs membres de l'équipe (Option B). L'appartenance alimente
+    /// « Mes responsabilités » sans créer de propriété individuelle.
+    #[serde(default)]
+    pub member_user_ids: Vec<String>,
     pub revision: u64,
 }
 
@@ -1157,6 +1181,8 @@ pub struct Site {
     pub name: String,
     pub kind: SiteKind,
     pub description: String,
+    #[serde(default)]
+    pub parent_site_id: Option<ObjectId>,
     pub revision: u64,
 }
 
@@ -1315,6 +1341,75 @@ impl MapDataset {
         self.teams.iter().find(|t| t.id == id)
     }
 
+    /// Équipes dont l'utilisateur est membre (Option B).
+    pub fn teams_of_user(&self, user_id: &str) -> Vec<&Team> {
+        self.teams
+            .iter()
+            .filter(|team| team.member_user_ids.iter().any(|member| member == user_id))
+            .collect()
+    }
+
+    pub fn is_team_member(&self, team_id: ObjectId, user_id: &str) -> bool {
+        self.team(team_id)
+            .is_some_and(|team| team.member_user_ids.iter().any(|member| member == user_id))
+    }
+
+    /// Objets dont l'utilisateur porte une responsabilité via ses équipes.
+    ///
+    /// La responsabilité reste portée par l'équipe : cette méthode ne fait que
+    /// dériver une lecture pour « Mes responsabilités » (Option B).
+    pub fn responsibility_object_ids(&self, user_id: &str) -> BTreeSet<ObjectId> {
+        let team_ids: BTreeSet<ObjectId> = self
+            .teams_of_user(user_id)
+            .into_iter()
+            .map(|team| team.id)
+            .collect();
+        let mut ids = BTreeSet::new();
+        if team_ids.is_empty() {
+            return ids;
+        }
+        for team_id in &team_ids {
+            ids.insert(*team_id);
+        }
+        for product in &self.products {
+            if product
+                .accountable_team_id
+                .is_some_and(|id| team_ids.contains(&id))
+                || product
+                    .contributing_team_ids
+                    .iter()
+                    .any(|id| team_ids.contains(id))
+            {
+                ids.insert(product.id);
+            }
+        }
+        for stream in &self.value_streams {
+            if stream
+                .owner_team_id
+                .is_some_and(|id| team_ids.contains(&id))
+            {
+                ids.insert(stream.id);
+            }
+        }
+        for application in &self.applications {
+            if application
+                .operating_team_id
+                .is_some_and(|id| team_ids.contains(&id))
+            {
+                ids.insert(application.id);
+            }
+        }
+        for node in &self.nodes {
+            if node
+                .provider_team_id
+                .is_some_and(|id| team_ids.contains(&id))
+            {
+                ids.insert(node.id);
+            }
+        }
+        ids
+    }
+
     pub fn value_stream(&self, id: ObjectId) -> Option<&ValueStream> {
         self.value_streams.iter().find(|v| v.id == id)
     }
@@ -1389,6 +1484,14 @@ impl MapDataset {
             .map(|link| link.site_id)
     }
 
+    pub fn business_unit_sites(&self, business_unit_id: ObjectId) -> Vec<ObjectId> {
+        self.business_unit_sites
+            .iter()
+            .filter(|link| link.business_unit_id == business_unit_id)
+            .map(|link| link.site_id)
+            .collect()
+    }
+
     pub fn product_site(&self, product: &Product) -> Option<ObjectId> {
         product
             .business_unit_id
@@ -1399,11 +1502,14 @@ impl MapDataset {
     /// nœuds sur lesquels ses applications sont déployées.
     pub fn product_sites(&self, product: &Product) -> BTreeSet<ObjectId> {
         let mut sites = BTreeSet::new();
-        if let Some(site) = product
-            .business_unit_id
-            .and_then(|id| self.business_unit_site(id))
-        {
-            sites.insert(site);
+        if let Some(business_unit_id) = product.business_unit_id {
+            for link in self
+                .business_unit_sites
+                .iter()
+                .filter(|link| link.business_unit_id == business_unit_id)
+            {
+                sites.insert(link.site_id);
+            }
         }
         for application_id in &product.application_ids {
             if let Some(application) = self.application(*application_id) {
@@ -1591,6 +1697,31 @@ impl MapDataset {
             .collect()
     }
 
+    /// Vrai si le produit expose au moins une interface non interne, directement
+    /// ou via une de ses applications/composants (`PRD-007`).
+    pub fn product_exposes_interface(&self, product: &Product) -> bool {
+        self.interfaces.iter().any(|interface| {
+            if interface.exposure == InterfaceExposure::Internal {
+                return false;
+            }
+            if interface.provider_product_id == Some(product.id)
+                || interface.provider_object_id == product.id
+            {
+                return true;
+            }
+            if product
+                .application_ids
+                .contains(&interface.provider_object_id)
+            {
+                return true;
+            }
+            self.component(interface.provider_object_id)
+                .is_some_and(|component| {
+                    product.application_ids.contains(&component.application_id)
+                })
+        })
+    }
+
     pub fn products_of_team(&self, team_id: ObjectId) -> Vec<&Product> {
         self.products
             .iter()
@@ -1735,28 +1866,28 @@ impl MapAnomaly {
 /// Toutes les anomalies de modèle, triées par code puis objet pour rester
 /// déterministes (`MAP-012`).
 pub fn dataset_anomalies(data: &MapDataset) -> Vec<MapAnomaly> {
+    dataset_anomalies_at(data, None)
+}
+
+/// Variante datée : permet de signaler une consommation d'interface expirée
+/// (`MIG-002`) sans introduire d'horloge implicite dans le module.
+pub fn dataset_anomalies_at(data: &MapDataset, at: Option<&str>) -> Vec<MapAnomaly> {
     let mut out = Vec::new();
 
     for product in &data.products {
         if let Some(issue) = product_issue(data, product) {
             out.push(issue);
         }
-        if product.kind == ProductKind::Platform {
-            let exposed = data.interfaces.iter().any(|interface| {
-                interface.provider_product_id == Some(product.id)
-                    && interface.exposure != InterfaceExposure::Internal
-            });
-            if !exposed {
-                out.push(MapAnomaly::new(
-                    "PRD-007",
-                    format!(
-                        "Le produit plateforme « {} » n'expose aucune interface aux autres produits.",
-                        product.name
-                    ),
-                    false,
-                    Some(product.id),
-                ));
-            }
+        if product.kind == ProductKind::Platform && !data.product_exposes_interface(product) {
+            out.push(MapAnomaly::new(
+                "PRD-007",
+                format!(
+                    "Le produit plateforme « {} » n'expose aucune interface aux autres produits.",
+                    product.name
+                ),
+                false,
+                Some(product.id),
+            ));
         }
         if product.application_ids.is_empty() {
             out.push(MapAnomaly::new(
@@ -1781,12 +1912,10 @@ pub fn dataset_anomalies(data: &MapDataset) -> Vec<MapAnomaly> {
             ));
         }
         if !product.is_platform() {
-            let contributes = data.stages.iter().any(|stage| {
-                stage.product_ids.contains(&product.id)
-                    || product
-                        .primary_value_stream_id
-                        .is_some_and(|stream| stream == stage.value_stream_id)
-            });
+            let contributes = data
+                .stages
+                .iter()
+                .any(|stage| stage.product_ids.contains(&product.id));
             if !contributes {
                 out.push(MapAnomaly::new(
                     "PRD-002",
@@ -1824,7 +1953,12 @@ pub fn dataset_anomalies(data: &MapDataset) -> Vec<MapAnomaly> {
                 Some(application.id),
             ));
         }
-        if application.node_ids.is_empty() {
+        if application.node_ids.is_empty()
+            && !matches!(
+                application.kind,
+                ApplicationKind::Saas | ApplicationKind::External
+            )
+        {
             out.push(MapAnomaly::new(
                 "PRD-022",
                 format!(
@@ -1850,9 +1984,7 @@ pub fn dataset_anomalies(data: &MapDataset) -> Vec<MapAnomaly> {
     }
 
     for interface in &data.interfaces {
-        if data.interface(interface.provider_object_id).is_some()
-            || data.object_label(interface.provider_object_id).is_none()
-        {
+        if !is_interface_party(data, interface.provider_object_id) {
             out.push(MapAnomaly::new(
                 "PRD-024",
                 format!(
@@ -1863,11 +1995,44 @@ pub fn dataset_anomalies(data: &MapDataset) -> Vec<MapAnomaly> {
                 Some(interface.id),
             ));
         }
-        if data.versions_of(interface.id).is_empty() {
+        let expected_category = match interface.level {
+            InterfaceLevel::Business => InterfaceCategory::Business,
+            InterfaceLevel::Application => InterfaceCategory::Application,
+            InterfaceLevel::Infrastructure => InterfaceCategory::Technical,
+        };
+        if interface.category != expected_category {
+            out.push(MapAnomaly::new(
+                "PRD-024",
+                format!(
+                    "L'interface « {} » a une catégorie incohérente avec son niveau.",
+                    interface.name
+                ),
+                true,
+                Some(interface.id),
+            ));
+        }
+        let has_published = data
+            .versions_of(interface.id)
+            .into_iter()
+            .any(|version| version.publication_status == PublicationState::Published);
+        if !has_published {
             out.push(MapAnomaly::new(
                 "PRD-025",
                 format!(
-                    "L'interface « {} » n'a aucune version : elle ne peut pas être publiée.",
+                    "L'interface « {} » n'a aucune version publiée : elle ne peut pas être publiée.",
+                    interface.name
+                ),
+                true,
+                Some(interface.id),
+            ));
+        }
+        if interface.level == InterfaceLevel::Infrastructure
+            && data.node(interface.provider_object_id).is_none()
+        {
+            out.push(MapAnomaly::new(
+                "PRD-029",
+                format!(
+                    "L'interface d'infrastructure « {} » doit être fournie par un nœud technique.",
                     interface.name
                 ),
                 true,
@@ -1903,6 +2068,20 @@ pub fn dataset_anomalies(data: &MapDataset) -> Vec<MapAnomaly> {
                 true,
                 None,
             ));
+        } else if let Some(date) = at {
+            if data
+                .interface_version(consumption.interface_version_id)
+                .and_then(|version| temporal_status(version, Some(date)))
+                .as_deref()
+                == Some("EXPIRED")
+            {
+                out.push(MapAnomaly::new(
+                    "MIG-002",
+                    "Une consommation référence une version d'interface expirée.",
+                    false,
+                    Some(consumption.consumer_object_id),
+                ));
+            }
         }
     }
 
@@ -2020,13 +2199,39 @@ pub fn validate_interface(
     interface: &MapInterface,
     publish: bool,
 ) -> Result<(), MapAnomaly> {
-    if data.object_label(interface.provider_object_id).is_none() {
+    if !is_interface_party(data, interface.provider_object_id) {
         return Err(MapAnomaly::new(
             "PRD-024",
             format!(
                 "L'interface « {} » n'a pas de fournisseur résolu.",
                 interface.name
             ),
+            true,
+            Some(interface.id),
+        ));
+    }
+    let expected = match interface.level {
+        InterfaceLevel::Business => InterfaceCategory::Business,
+        InterfaceLevel::Application => InterfaceCategory::Application,
+        InterfaceLevel::Infrastructure => InterfaceCategory::Technical,
+    };
+    if interface.category != expected {
+        return Err(MapAnomaly::new(
+            "PRD-024",
+            format!(
+                "L'interface « {} » a une catégorie incohérente avec son niveau.",
+                interface.name
+            ),
+            true,
+            Some(interface.id),
+        ));
+    }
+    if interface.level == InterfaceLevel::Infrastructure
+        && data.node(interface.provider_object_id).is_none()
+    {
+        return Err(MapAnomaly::new(
+            "PRD-029",
+            "Une interface d'infrastructure doit être fournie par un nœud technique.",
             true,
             Some(interface.id),
         ));
@@ -2044,18 +2249,31 @@ pub fn validate_interface(
             Some(interface.id),
         ));
     }
-    if publish && data.versions_of(interface.id).is_empty() {
-        return Err(MapAnomaly::new(
-            "PRD-025",
-            format!(
-                "L'interface « {} » ne peut pas être publiée sans version.",
-                interface.name
-            ),
-            true,
-            Some(interface.id),
-        ));
+    if publish {
+        let published = data
+            .versions_of(interface.id)
+            .into_iter()
+            .any(|version| version.publication_status == PublicationState::Published);
+        if !published {
+            return Err(MapAnomaly::new(
+                "PRD-025",
+                format!(
+                    "L'interface « {} » ne peut pas être publiée sans version publiée.",
+                    interface.name
+                ),
+                true,
+                Some(interface.id),
+            ));
+        }
     }
     Ok(())
+}
+
+fn is_interface_party(data: &MapDataset, id: ObjectId) -> bool {
+    data.product(id).is_some()
+        || data.application(id).is_some()
+        || data.component(id).is_some()
+        || data.node(id).is_some()
 }
 
 /// `PRD-026` : une consommation référence toujours une version précise.
@@ -2080,10 +2298,10 @@ pub fn validate_consumption(
             None,
         ));
     }
-    if data.object_label(consumer_id).is_none() {
+    if !is_interface_party(data, consumer_id) {
         return Err(MapAnomaly::new(
             "PRD-026",
-            "Le consommateur de l'interface n'existe pas dans le référentiel.",
+            "Le consommateur de l'interface n'est ni un produit, ni une application, ni un composant, ni un nœud.",
             true,
             None,
         ));
@@ -2297,6 +2515,37 @@ fn consumption_active_at(consumption: &InterfaceConsumption, date: &str) -> bool
 // Capability heatmap (couverture, maturité, écarts)
 // ---------------------------------------------------------------------------
 
+/// Périmètre de lecture d'une capability map.
+///
+/// Le périmètre filtre les produits, applications et étapes pris en compte ;
+/// il ne retire jamais une capacité de la hiérarchie. Une capacité non réalisée
+/// dans le périmètre reste donc visible comme écart.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CapabilityHeatmapScope {
+    pub business_unit: Option<ObjectId>,
+    pub value_stream: Option<ObjectId>,
+}
+
+impl CapabilityHeatmapScope {
+    pub fn enterprise() -> Self {
+        Self::default()
+    }
+
+    pub fn business_unit(id: ObjectId) -> Self {
+        Self {
+            business_unit: Some(id),
+            value_stream: None,
+        }
+    }
+
+    pub fn value_stream(id: ObjectId) -> Self {
+        Self {
+            business_unit: None,
+            value_stream: Some(id),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CapabilityHeatmapEntry {
     pub id: ObjectId,
@@ -2327,16 +2576,37 @@ pub struct CapabilityHeatmap {
 
 /// Construit la capability map : hiérarchie, couverture et maturité.
 ///
-/// Les produits sont filtrés par domaine (business unit) ; les applications
-/// sont déduites de ces produits. Les étapes restent globales à ce stade. La
-/// couverture d'une capacité agrège celle de ses sous-capacités : une branche
-/// sans aucun produit est un écart, une capacité réalisée par plusieurs
-/// produits est signalée comme partagée.
-pub fn capability_heatmap(data: &MapDataset, business_unit: Option<ObjectId>) -> CapabilityHeatmap {
+/// Les produits sont filtrés par le périmètre demandé (business unit, value
+/// stream) ; les applications sont déduites de ces produits. Un produit
+/// appartient au périmètre value stream s'il en est le value stream principal
+/// ou s'il contribue à l'une de ses étapes. Les étapes prises en compte sont
+/// celles du value stream demandé, ou toutes les étapes hors périmètre value
+/// stream. La couverture d'une capacité agrège celle de ses sous-capacités :
+/// une branche sans aucun produit est un écart, une capacité réalisée par
+/// plusieurs produits est signalée comme partagée.
+pub fn capability_heatmap(data: &MapDataset, scope: CapabilityHeatmapScope) -> CapabilityHeatmap {
+    let stream_product_ids: BTreeSet<ObjectId> = scope
+        .value_stream
+        .map(|stream_id| {
+            data.stages
+                .iter()
+                .filter(|stage| stage.value_stream_id == stream_id)
+                .flat_map(|stage| stage.product_ids.iter().copied())
+                .collect()
+        })
+        .unwrap_or_default();
     let products: Vec<&Product> = data
         .products
         .iter()
-        .filter(|product| business_unit.is_none_or(|id| product.business_unit_id == Some(id)))
+        .filter(|product| {
+            scope
+                .business_unit
+                .is_none_or(|id| product.business_unit_id == Some(id))
+                && scope.value_stream.is_none_or(|stream_id| {
+                    product.primary_value_stream_id == Some(stream_id)
+                        || stream_product_ids.contains(&product.id)
+                })
+        })
         .collect();
 
     let mut children: BTreeMap<Option<ObjectId>, Vec<ObjectId>> = BTreeMap::new();
@@ -2371,6 +2641,7 @@ pub fn capability_heatmap(data: &MapDataset, business_unit: Option<ObjectId>) ->
             &products,
             &children,
             capability.id,
+            scope.value_stream,
             &mut product_ids,
             &mut applications,
             &mut stage_ids,
@@ -2443,6 +2714,7 @@ fn collect_capability_coverage(
     products: &[&Product],
     children: &BTreeMap<Option<ObjectId>, Vec<ObjectId>>,
     id: ObjectId,
+    value_stream: Option<ObjectId>,
     product_ids: &mut BTreeSet<ObjectId>,
     applications: &mut BTreeSet<ObjectId>,
     stage_ids: &mut BTreeSet<ObjectId>,
@@ -2458,7 +2730,9 @@ fn collect_capability_coverage(
         }
     }
     for stage in &data.stages {
-        if stage.capability_ids.contains(&id) {
+        if value_stream.is_none_or(|stream_id| stage.value_stream_id == stream_id)
+            && stage.capability_ids.contains(&id)
+        {
             stage_ids.insert(stage.id);
         }
     }
@@ -2468,6 +2742,7 @@ fn collect_capability_coverage(
             products,
             children,
             *child,
+            value_stream,
             product_ids,
             applications,
             stage_ids,
@@ -3370,7 +3645,7 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
     anomalies.extend(dataset_anomalies.iter().cloned());
     if raw_nodes > limit {
         anomalies.push(MapAnomaly::new(
-            "MAP-003",
+            "MAP-ERR-003",
             format!(
                 "{raw_nodes} nœuds visibles : agrégation par quartier en {} nœuds (limite {limit}).",
                 layout.nodes.len()
@@ -3786,9 +4061,20 @@ fn project_enterprise(data: &MapDataset, query: &MapQuery, layout: &mut Layout) 
 
 fn project_portfolio(data: &MapDataset, query: &MapQuery, layout: &mut Layout) {
     let products = visible_products(data, &query.filters);
+    // Dans un value stream, les plateformes affichées doivent réellement
+    // contribuer à ce stream (étape ou value stream principal). Les autres
+    // plateformes partagées n'ont pas de lien et ne doivent pas apparaître.
+    let mut value_stream_contribution: Option<BTreeSet<ObjectId>> = None;
     let (scope_label, members): (String, Vec<&Product>) = match query.scope.kind {
         MapScopeKind::ValueStream => {
             let id = query.scope.id;
+            let contributing: BTreeSet<ObjectId> = data
+                .stages
+                .iter()
+                .filter(|stage| Some(stage.value_stream_id) == id)
+                .flat_map(|stage| stage.product_ids.iter().copied())
+                .collect();
+            value_stream_contribution = Some(contributing);
             (
                 scope_label(data, query.scope),
                 products
@@ -3843,6 +4129,13 @@ fn project_portfolio(data: &MapDataset, query: &MapQuery, layout: &mut Layout) {
         .iter()
         .copied()
         .filter(|product| product.is_platform())
+        .filter(|product| match &value_stream_contribution {
+            Some(contributing) => {
+                product.primary_value_stream_id == query.scope.id
+                    || contributing.contains(&product.id)
+            }
+            None => true,
+        })
         .collect();
     if !platforms.is_empty() {
         let index = add_district(
@@ -4501,7 +4794,9 @@ pub fn search(data: &MapDataset, query: &str) -> Vec<MapSearchHit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{product_catalog, ProductGap, ProductQuery, ProductSort};
+    use crate::catalog::{
+        product_catalog, ExplorerObjectType, ProductGap, ProductQuery, ProductSort,
+    };
 
     fn id(n: u8) -> ObjectId {
         ObjectId::from_parts(1_700_000_000_000 + n as u64, n as u128)
@@ -4514,6 +4809,7 @@ mod tests {
             topology: TeamTopology::StreamAligned,
             mission: "Posséder le parcours de souscription.".into(),
             interaction_modes: vec![],
+            member_user_ids: vec![],
             revision: 1,
         };
         let team_b = Team {
@@ -4522,6 +4818,7 @@ mod tests {
             topology: TeamTopology::Platform,
             mission: "Fournir le hub de paiement.".into(),
             interaction_modes: vec![],
+            member_user_ids: vec![],
             revision: 1,
         };
         let value_stream = ValueStream {
@@ -4778,6 +5075,34 @@ mod tests {
     }
 
     #[test]
+    fn saas_without_deployment_is_exempt_from_prd_022() {
+        let mut data = fixture();
+        let application_id = data.applications[0].id;
+        let application = data
+            .applications
+            .iter_mut()
+            .find(|application| application.id == application_id)
+            .expect("application de la fixture");
+        application.kind = ApplicationKind::Saas;
+        application.node_ids.clear();
+        assert!(!dataset_anomalies(&data)
+            .iter()
+            .any(|issue| issue.code == "PRD-022" && issue.object_id == Some(application_id)));
+    }
+
+    #[test]
+    fn product_primary_value_stream_alone_does_not_count_as_stage_contribution() {
+        let mut data = fixture();
+        let product_id = id(6);
+        for stage in &mut data.stages {
+            stage.product_ids.retain(|id| *id != product_id);
+        }
+        assert!(dataset_anomalies(&data)
+            .iter()
+            .any(|issue| issue.code == "PRD-002" && issue.object_id == Some(product_id)));
+    }
+
+    #[test]
     fn application_is_used_by_products_not_owned() {
         let data = fixture();
         let app = &data.applications[1];
@@ -4831,19 +5156,19 @@ mod tests {
     }
 
     #[test]
-    fn map_opens_on_products() {
+    fn map_opens_on_value_streams() {
         let projection = project(&fixture(), &MapQuery::map_default());
         assert_eq!(projection.query.scope.kind, MapScopeKind::Enterprise);
         assert_eq!(projection.query.level, MapLevel::Enterprise);
-        assert_eq!(projection.query.primary_lens(), MapLens::Product);
+        assert_eq!(projection.query.primary_lens(), MapLens::Value);
         assert!(!projection.nodes.is_empty());
     }
 
     #[test]
-    fn map_default_lens_is_product() {
-        assert_eq!(MapLens::default_for(MapLevel::Enterprise), MapLens::Product);
-        assert_eq!(MapLens::default_for(MapLevel::Portfolio), MapLens::Product);
-        assert_eq!(MapQuery::map_default().primary_lens(), MapLens::Product);
+    fn map_default_lens_is_value() {
+        assert_eq!(MapLens::default_for(MapLevel::Enterprise), MapLens::Value);
+        assert_eq!(MapLens::default_for(MapLevel::Portfolio), MapLens::Value);
+        assert_eq!(MapQuery::map_default().primary_lens(), MapLens::Value);
     }
 
     #[test]
@@ -4858,6 +5183,54 @@ mod tests {
     // -----------------------------------------------------------------------
     // Catalogue produits (D-025)
     // -----------------------------------------------------------------------
+
+    // -----------------------------------------------------------------------
+    // Explorer et appartenance (Option B)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn explorer_mine_derives_from_team_membership() {
+        let mut data = fixture();
+        data.teams
+            .iter_mut()
+            .find(|team| team.id == id(1))
+            .expect("equipe accountable")
+            .member_user_ids = vec!["u1".into()];
+
+        let ids = data.responsibility_object_ids("u1");
+        assert!(ids.contains(&id(1)), "l'equipe elle-meme");
+        assert!(ids.contains(&id(6)), "le produit accountable");
+        assert!(ids.contains(&id(3)), "le value stream possede");
+        assert!(ids.contains(&id(7)), "l'application operee");
+        assert!(!ids.contains(&id(12)), "le produit d'une autre equipe");
+    }
+
+    #[test]
+    fn explorer_lists_all_navigable_types() {
+        let labels: Vec<&str> = ExplorerObjectType::ALL
+            .iter()
+            .map(|kind| kind.label())
+            .collect();
+        assert!(labels.contains(&"Produits"));
+        assert!(labels.contains(&"Value streams"));
+        assert!(labels.contains(&"Capacites") || labels.contains(&"Capacités"));
+        assert!(labels.contains(&"Infrastructure"));
+        assert_eq!(
+            ExplorerObjectType::parse("BUSINESS_UNIT"),
+            Some(ExplorerObjectType::BusinessUnit)
+        );
+    }
+
+    #[test]
+    fn explorer_product_view_matches_catalog() {
+        let data = fixture();
+        let product_query = ProductQuery::home();
+        let explorer_query = crate::catalog::ExplorerQuery::products(product_query.clone());
+        assert_eq!(explorer_query.object_type, ExplorerObjectType::Product);
+        assert_eq!(explorer_query.product, product_query);
+        let catalog = product_catalog(&data, &explorer_query.product);
+        assert_eq!(catalog.total, 2);
+    }
 
     #[test]
     fn catalog_lists_all_products() {
@@ -5395,7 +5768,7 @@ mod tests {
         assert!(projection
             .anomalies
             .iter()
-            .any(|issue| issue.code == "MAP-003" && !issue.blocking));
+            .any(|issue| issue.code == "MAP-ERR-003" && !issue.blocking));
     }
 
     #[test]
@@ -5470,12 +5843,12 @@ mod tests {
         assert!(!projection
             .anomalies
             .iter()
-            .any(|issue| issue.code == "MAP-003"));
+            .any(|issue| issue.code == "MAP-ERR-003"));
     }
 
     #[test]
     fn capability_heatmap_counts_coverage_and_sharing() {
-        let heatmap = capability_heatmap(&fixture(), None);
+        let heatmap = capability_heatmap(&fixture(), CapabilityHeatmapScope::enterprise());
         assert_eq!(heatmap.total, 2);
         assert_eq!(heatmap.covered, 2);
         assert_eq!(heatmap.gaps, 0);
@@ -5529,7 +5902,7 @@ mod tests {
             criticality: Criticality::Low,
             revision: 1,
         });
-        let heatmap = capability_heatmap(&data, None);
+        let heatmap = capability_heatmap(&data, CapabilityHeatmapScope::enterprise());
         let parent = heatmap
             .entries
             .iter()
@@ -5571,7 +5944,7 @@ mod tests {
             criticality: Criticality::Critical,
             revision: 1,
         });
-        let heatmap = capability_heatmap(&data, None);
+        let heatmap = capability_heatmap(&data, CapabilityHeatmapScope::enterprise());
         let root = heatmap
             .entries
             .iter()
@@ -5587,7 +5960,7 @@ mod tests {
 
     #[test]
     fn capability_heatmap_respects_business_unit_context() {
-        let heatmap = capability_heatmap(&fixture(), Some(id(20)));
+        let heatmap = capability_heatmap(&fixture(), CapabilityHeatmapScope::business_unit(id(20)));
         let cash = heatmap
             .entries
             .iter()
@@ -5598,6 +5971,92 @@ mod tests {
     }
 
     #[test]
+    fn capability_heatmap_scopes_to_value_stream() {
+        let mut data = fixture();
+        let stream_id = id(30);
+        data.value_streams.push(ValueStream {
+            id: stream_id,
+            name: "Payer autrement".into(),
+            value_proposition: "Un paiement alternatif.".into(),
+            stage_ids: vec![id(31)],
+            owner_team_id: Some(id(2)),
+            revision: 1,
+        });
+        data.stages.push(ValueStreamStage {
+            id: id(31),
+            value_stream_id: stream_id,
+            name: "Encaisser autrement".into(),
+            order: 1,
+            value_item: "Un paiement alternatif encaissé".into(),
+            capability_ids: vec![id(10)],
+            product_ids: vec![id(6)],
+            process_ids: vec![],
+            revision: 1,
+        });
+        data.products.push(Product {
+            id: id(32),
+            name: "Paiement alternatif".into(),
+            kind: ProductKind::Customer,
+            lifecycle: LifecycleState::Run,
+            criticality: Criticality::High,
+            parent_product_id: None,
+            business_unit_id: Some(id(20)),
+            portfolio_ids: vec![],
+            accountable_team_id: Some(id(2)),
+            contributing_team_ids: vec![],
+            primary_value_stream_id: Some(stream_id),
+            primary_portfolio_id: None,
+            value_proposition: "Payer autrement.".into(),
+            capability_ids: vec![id(9)],
+            application_ids: vec![id(7)],
+            revision: 1,
+        });
+
+        let heatmap = capability_heatmap(&data, CapabilityHeatmapScope::value_stream(stream_id));
+        let pricing = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(9))
+            .expect("capacité Tarification");
+        assert_eq!(pricing.product_count, 2);
+        assert_eq!(pricing.stage_count, 0);
+        assert!(pricing.shared);
+
+        let cash = heatmap
+            .entries
+            .iter()
+            .find(|entry| entry.id == id(10))
+            .expect("capacité Encaissement");
+        // La plateforme hors périmètre réalise aussi cette capacité : si elle
+        // était retenue, le compteur passerait à 2.
+        assert_eq!(cash.product_count, 1);
+        assert_eq!(cash.stage_count, 1);
+        assert!(!cash.shared);
+    }
+
+    #[test]
+    fn capability_heatmap_keeps_gaps_in_value_stream_scope() {
+        let mut data = fixture();
+        let empty_stream = id(40);
+        data.value_streams.push(ValueStream {
+            id: empty_stream,
+            name: "Value stream sans produit".into(),
+            value_proposition: String::new(),
+            stage_ids: vec![],
+            owner_team_id: None,
+            revision: 1,
+        });
+
+        let heatmap = capability_heatmap(&data, CapabilityHeatmapScope::value_stream(empty_stream));
+        assert_eq!(heatmap.total, data.capabilities.len());
+        assert_eq!(heatmap.gaps, heatmap.total);
+        assert!(heatmap
+            .entries
+            .iter()
+            .all(|entry| entry.gap && entry.coverage == 0));
+    }
+
+    #[test]
     fn map_filter_filters_by_site_through_business_unit() {
         let mut data = fixture();
         data.sites.push(Site {
@@ -5605,6 +6064,7 @@ mod tests {
             name: "Europe".into(),
             kind: SiteKind::Region,
             description: String::new(),
+            parent_site_id: None,
             revision: 1,
         });
         data.business_unit_sites.push(BusinessUnitSite {
@@ -5637,6 +6097,7 @@ mod tests {
             name: "Europe".into(),
             kind: SiteKind::Region,
             description: String::new(),
+            parent_site_id: None,
             revision: 1,
         });
         data.nodes
@@ -5725,11 +6186,11 @@ mod tests {
         let data = fixture();
         let query = MapQuery::enterprise().with_lens(MapLens::Technology);
         let projection = project(&data, &query);
-        assert_eq!(projection.query.lenses, vec![MapLens::Product]);
+        assert_eq!(projection.query.lenses, vec![MapLens::Value]);
         assert!(projection
             .anomalies
             .iter()
-            .any(|issue| issue.code == "MAP-004"));
+            .any(|issue| issue.code == "MAP-ERR-004"));
     }
 
     #[test]
@@ -5741,7 +6202,19 @@ mod tests {
         assert!(projection
             .anomalies
             .iter()
-            .any(|issue| issue.code == "MAP-001"));
+            .any(|issue| issue.code == "MAP-ERR-001"));
+    }
+
+    #[test]
+    fn map_unknown_scope_parameter_is_signalled() {
+        let data = fixture();
+        let query = MapQuery::from_params("NOPE", "", "", None, "", None, "read");
+        let projection = project(&data, &query);
+        assert_eq!(projection.query.scope.kind, MapScopeKind::Enterprise);
+        assert!(projection
+            .anomalies
+            .iter()
+            .any(|issue| issue.code == "MAP-ERR-001"));
     }
 
     #[test]
@@ -5758,7 +6231,7 @@ mod tests {
         assert!(MapAnomaly::new("PRD-033", "", false, None).is_completeness());
         assert!(MapAnomaly::new("PRD-003", "", false, None).is_completeness());
         assert!(!MapAnomaly::new("PRD-006", "", false, None).is_completeness());
-        assert!(!MapAnomaly::new("MAP-002", "", false, None).is_completeness());
+        assert!(!MapAnomaly::new("MAP-ERR-002", "", false, None).is_completeness());
     }
 
     #[test]
@@ -5781,8 +6254,30 @@ mod tests {
         assert!(projection
             .anomalies
             .iter()
-            .any(|issue| issue.code == "MAP-002"));
+            .any(|issue| issue.code == "MAP-ERR-002"));
         assert!(!projection.nodes.is_empty());
+    }
+
+    #[test]
+    fn value_stream_scope_hides_platforms_without_a_link() {
+        let mut data = fixture();
+        let query = MapQuery::default()
+            .at_scope(MapScope::value_stream(id(3)))
+            .level(MapLevel::Portfolio);
+
+        let projection = project(&data, &query);
+        assert!(
+            projection.nodes.iter().all(|node| node.object_id != id(12)),
+            "une plateforme hors périmètre ne doit pas apparaître dans le schéma du value stream"
+        );
+
+        // Dès qu'elle contribue à une étape, la plateforme rejoint le schéma.
+        data.stages[0].product_ids.push(id(12));
+        let projection = project(&data, &query);
+        assert!(
+            projection.nodes.iter().any(|node| node.object_id == id(12)),
+            "une plateforme contributrice reste visible"
+        );
     }
 
     #[test]

@@ -4,11 +4,11 @@
 use crate::i18n::t;
 use crate::state::{new_object_id, now, repo, save_last_view, App, LastView};
 use archifier_core::{
-    apply_view_command, default_intent_for, migrate_layout_v1_to_v2, version_temporal_status,
-    CommandError, DiagramLayout, DraftShape, DraftStatus, EdgeRouting, EndPoint, InterfaceCategory,
-    NodeKind, Notation, ObjectKind as ViewObjectKind, PropertyBag, PublicationStatus, RepoEffect,
-    ShapeKind, Size, Target, TemporalStatus, ViewCommand, ViewCommandBody, ViewFraming, ViewIntent,
-    ViewWorld, Visibility,
+    apply_view_command, default_intent_for, map::MapObjectKind, migrate_layout_v1_to_v2,
+    version_temporal_status, CommandError, DiagramLayout, DraftShape, DraftStatus, EdgeRouting,
+    EndPoint, InterfaceCategory, NodeKind, Notation, ObjectKind as ViewObjectKind, PropertyBag,
+    PublicationStatus, RepoEffect, ShapeKind, Size, Target, TemporalStatus, ViewCommand,
+    ViewCommandBody, ViewFraming, ViewIntent, ViewWorld, Visibility,
 };
 use archifier_repo::{DiagramDetail, Repository};
 use leptos::prelude::*;
@@ -693,6 +693,9 @@ impl ViewWorld for RepoWorld {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeFacts {
     pub name: String,
+    /// Clé stable de type (notation + métaclasse, ou catégorie d'interface).
+    /// Elle sert aux filtres de visibilité, pas au rendu.
+    pub type_key: String,
     pub type_label: String,
     pub domain_name: String,
     pub glyph: String,
@@ -701,15 +704,29 @@ pub struct NodeFacts {
     pub archived: bool,
 }
 
+/// Clé de type stable d'une interface, partagée par le rendu et les filtres.
+pub fn interface_type_key(category: InterfaceCategory) -> String {
+    let suffix = match category {
+        InterfaceCategory::Business => "business",
+        InterfaceCategory::Application => "application",
+        InterfaceCategory::Technical => "technical",
+    };
+    format!("interface:{suffix}")
+}
+
 pub fn node_facts(
     layout: &DiagramLayout,
     at: Option<OffsetDateTime>,
 ) -> HashMap<String, NodeFacts> {
     let repository = repo();
+    let map_data = repository.map_data();
     let mut facts = HashMap::new();
     let when = at.unwrap_or_else(now);
     for node in &layout.nodes {
-        let reference = repository.object_ref(node.object_id);
+        let mut name = repository
+            .object_ref(node.object_id)
+            .map(|reference| reference.name);
+        let mut type_key = "unknown".to_string();
         let mut type_label = String::new();
         let mut glyph = "rect".to_string();
         let mut archived = false;
@@ -718,6 +735,11 @@ pub fn node_facts(
 
         if let Some(element) = repository.element(node.object_id) {
             archived = !element.object.is_active();
+            type_key = format!(
+                "element:{}:{}",
+                element.notation.as_str(),
+                element.metaclass
+            );
             if let Some(profile) = repository.metamodel().profile_for(element.notation) {
                 if let Some(def) = profile.element_by_metaclass(&element.metaclass) {
                     type_label = def.label.clone();
@@ -729,6 +751,7 @@ pub fn node_facts(
             }
         } else if let Some(interface) = repository.interface_detail(node.object_id) {
             archived = !interface.interface.object.is_active();
+            type_key = interface_type_key(interface.interface.category);
             type_label = format!("Interface {}", interface.interface.category.label());
             glyph = "interface".into();
             let version_id = node
@@ -746,8 +769,24 @@ pub fn node_facts(
             }
         } else if let Some(diagram) = repository.diagram_detail(node.object_id) {
             archived = !diagram.diagram.object.is_active();
+            type_key = "diagram".into();
             type_label = "Vue".into();
             glyph = "diagram".into();
+        } else if let Some((kind, label)) = map_data.object_label(node.object_id) {
+            name = Some(label);
+            let (key, glyph_key) = match kind {
+                MapObjectKind::Product => ("map:product", "product"),
+                MapObjectKind::Application => ("map:application", "application"),
+                MapObjectKind::Component => ("map:component", "component"),
+                MapObjectKind::Node => ("map:node", "node"),
+                MapObjectKind::Capability => ("map:capability", "capability"),
+                MapObjectKind::Team => ("map:team", "team"),
+                MapObjectKind::Stage => ("map:stage", "stage"),
+                MapObjectKind::Interface => ("map:interface", "interface"),
+            };
+            type_key = key.into();
+            type_label = kind.label().into();
+            glyph = glyph_key.into();
         }
 
         let domain_name = repository
@@ -764,7 +803,8 @@ pub fn node_facts(
         facts.insert(
             node.id.clone(),
             NodeFacts {
-                name: reference.map(|r| r.name).unwrap_or_else(|| "?".into()),
+                name: name.unwrap_or_else(|| "?".into()),
+                type_key,
                 type_label,
                 domain_name,
                 glyph,
@@ -780,6 +820,9 @@ pub fn node_facts(
 #[derive(Debug, Clone, PartialEq)]
 pub struct EdgeLine {
     pub id: String,
+    /// Extrémités du nœud : une arête est masquée dès qu'un de ses bouts l'est.
+    pub from_node_id: String,
+    pub to_node_id: String,
     pub x1: f64,
     pub y1: f64,
     pub x2: f64,
@@ -807,6 +850,8 @@ pub fn edge_lines(layout: &DiagramLayout) -> Vec<EdgeLine> {
             .unwrap_or_default();
         lines.push(EdgeLine {
             id: edge.id.clone(),
+            from_node_id: from.id.clone(),
+            to_node_id: to.id.clone(),
             x1: from.x + from.w / 2.0,
             y1: from.y + from.h / 2.0,
             x2: to.x + to.w / 2.0,

@@ -7,8 +7,8 @@ test.describe("menus desktop", () => {
     page,
   }) => {
     await page.goto(BASE + "/#/");
-    const trigger = page.locator("summary.context-trigger");
-    const panel = page.locator(".context-panel");
+    const trigger = page.locator("summary.scope-trigger");
+    const panel = page.locator(".scope-panel");
     await expect(panel).toBeHidden();
     await trigger.hover();
     await expect(panel).toBeVisible();
@@ -28,8 +28,8 @@ test.describe("menus mobile", () => {
 
   test("le tap ouvre puis referme le contexte", async ({ page }) => {
     await page.goto(BASE + "/#/");
-    const trigger = page.locator("summary.context-trigger");
-    const panel = page.locator(".context-panel");
+    const trigger = page.locator("summary.scope-trigger");
+    const panel = page.locator(".scope-panel");
     await expect(panel).toBeHidden();
     await trigger.tap();
     await expect(panel).toBeVisible();

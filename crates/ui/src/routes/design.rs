@@ -3,6 +3,7 @@
 //! Toute mutation passe par `design::Designer`, donc par le bus de commandes.
 
 use crate::canvas::Canvas;
+use crate::components::glyph_icon;
 use crate::design::commands::{self, Designer};
 use crate::design::history::SaveState;
 use crate::design::{Selection, SubjectPicker, Tool};
@@ -408,11 +409,14 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
                                             <h3>{t(&format!("layer.{}", group.layer_id))}</h3>
                                             {entries.into_iter().map(|entry| {
                                                 let designer = designer_entry.clone();
+                                                let icon = glyph_icon(&entry.glyph);
+                                                let label = entry.label.clone();
+                                                let metaclass = entry.metaclass.clone();
                                                 view! {
                                                     <button class="palette-entry" on:click=move |_| {
                                                         let layout = designer_entry.layout.get_untracked();
                                                         let mut draft = commands::draft_shape(designer.intent(), layout.drafts.len());
-                                                        draft.suggested_metaclass = Some(entry.metaclass.clone());
+                                                        draft.suggested_metaclass = Some(metaclass.clone());
                                                         draft.suggested_domain_id = layout.scope.domain_id;
                                                         draft.zone_id = layout.zones.first().map(|z| z.id.clone());
                                                         let draft_id = draft.id.clone();
@@ -421,8 +425,10 @@ pub fn Design(app: App, id: archifier_core::ObjectId, reading: bool, link: ViewL
                                                         designer.focus_name.set(true);
                                                         designer.tool.set(Tool::Select);
                                                     }>
-                                                        <span class="glyph">{entry.glyph.clone()}</span>
-                                                        <span>{entry.label.clone()}</span>
+                                                        <svg class="icon palette-entry-icon" aria-hidden="true">
+                                                            <use href=icon></use>
+                                                        </svg>
+                                                        <span>{label}</span>
                                                     </button>
                                                 }
                                             }).collect_view()}

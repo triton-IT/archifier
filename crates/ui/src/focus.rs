@@ -1,11 +1,19 @@
-//! Gabarit commun des fiches : contexte système visuel et panneaux latéraux.
+//! Gabarit commun des fiches : contexte système visuel pleine largeur.
 //!
 //! Toute fiche d'objet construit un `FocusGraph` et obtient le même rendu :
-//! l'objet au centre, ses objets liés autour, les propriétés dans les rails.
+//! l'objet au centre, ses objets liés autour, les panneaux de lecture répartis
+//! en bandes au-dessus et en dessous du schéma.
 
+use crate::components::glyph_icon;
+use crate::design::commands::interface_type_key;
+use crate::diagram_filter::{group_type_options, DiagramTypeFilter};
+use crate::i18n::t;
+use crate::state::repo;
+use archifier_core::map::MapDataset;
 use archifier_core::ObjectId;
+use archifier_repo::Repository;
 use leptos::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ContextSide {
@@ -21,6 +29,8 @@ struct ContextNode {
     sublabel: String,
     color_key: String,
     route: String,
+    type_key: String,
+    type_label: String,
     side: ContextSide,
     x: f64,
     y: f64,
@@ -30,6 +40,8 @@ struct ContextNode {
 
 #[derive(Clone, Debug)]
 struct ContextEdge {
+    from: ObjectId,
+    to: ObjectId,
     path: String,
     title: String,
 }
@@ -38,6 +50,7 @@ struct ContextEdge {
 pub(crate) struct ContextVisual {
     width: f64,
     height: f64,
+    center_id: ObjectId,
     center_x: f64,
     center_y: f64,
     center_w: f64,
@@ -45,6 +58,8 @@ pub(crate) struct ContextVisual {
     center_label: String,
     center_meta: String,
     center_badge: Option<String>,
+    center_type_key: String,
+    center_type_label: String,
     empty_label: Option<String>,
     left_label: Option<String>,
     right_label: Option<String>,
@@ -148,6 +163,130 @@ fn context_anchor(
     (anchor_x, node.y + node.h / 2.0)
 }
 
+/// Type d'objet affiché par un nœud de contexte.
+///
+/// Les objets natifs de la carte (produit, application, capacité…) sont
+/// prioritaires ; les objets authored (élément, interface, vue) servent de
+/// repli pour les fiches d'objet du référentiel.
+/// Icône du sprite pour un type d'objet du contexte système.
+///
+/// Les clés sont celles de `object_type` : objet natif de la carte, interface,
+/// vue ou élément du référentiel. Le repli reste une icône de boîte, jamais un
+/// glyphe brut.
+fn context_icon(type_key: &str) -> &'static str {
+    if let Some(key) = type_key.strip_prefix("map:") {
+        return match key {
+            "product" => glyph_icon("product"),
+            "application" | "component" => glyph_icon("component"),
+            "value_stream" | "stage" => glyph_icon("stage"),
+            "capability" => glyph_icon("capability"),
+            "team" => glyph_icon("team"),
+            "node" => glyph_icon("node"),
+            "interface" => glyph_icon("interface"),
+            "business_unit" => glyph_icon("business_unit"),
+            _ => glyph_icon("rect"),
+        };
+    }
+    if type_key.starts_with("interface:") {
+        return glyph_icon("interface");
+    }
+    if type_key == "diagram" {
+        return glyph_icon("diagram");
+    }
+    if let Some(rest) = type_key.strip_prefix("element:") {
+        let key = rest.to_ascii_lowercase();
+        return if key.contains("actor") || key.contains("role") || key.contains("stakeholder") {
+            glyph_icon("actor")
+        } else if key.contains("interface") || key.contains("port") {
+            glyph_icon("interface")
+        } else if key.contains("process") || key.contains("function") || key.contains("task") {
+            glyph_icon("process")
+        } else if key.contains("service") {
+            glyph_icon("service")
+        } else if key.contains("event") {
+            glyph_icon("event")
+        } else if key.contains("node") || key.contains("device") || key.contains("network") {
+            glyph_icon("node")
+        } else if key.contains("component") || key.contains("application") || key.contains("class")
+        {
+            glyph_icon("component")
+        } else if key.contains("object") || key.contains("data") || key.contains("artifact") {
+            glyph_icon("object")
+        } else if key.contains("product") {
+            glyph_icon("product")
+        } else {
+            glyph_icon("rect")
+        };
+    }
+    glyph_icon("rect")
+}
+
+fn object_type(repository: &Repository, data: &MapDataset, id: ObjectId) -> (String, String) {
+    if data.application(id).is_some() {
+        return ("map:application".into(), "Application".into());
+    }
+    if data.product(id).is_some() {
+        return ("map:product".into(), "Produit".into());
+    }
+    if data.value_stream(id).is_some() {
+        return ("map:value_stream".into(), "Value stream".into());
+    }
+    if data.stage(id).is_some() {
+        return ("map:stage".into(), "Étape".into());
+    }
+    if data.capability(id).is_some() {
+        return ("map:capability".into(), "Capacité".into());
+    }
+    if data.team(id).is_some() {
+        return ("map:team".into(), "Équipe".into());
+    }
+    if data.component(id).is_some() {
+        return ("map:component".into(), "Composant".into());
+    }
+    if data.interface(id).is_some() {
+        return ("map:interface".into(), "Interface".into());
+    }
+    if data.node(id).is_some() {
+        return ("map:node".into(), "Nœud".into());
+    }
+    if data.domain(id).is_some() {
+        return ("map:business_unit".into(), "Business unit".into());
+    }
+
+    if let Some(element) = repository.element(id) {
+        let label = repository
+            .metamodel()
+            .profile_for(element.notation)
+            .and_then(|profile| profile.element_by_metaclass(&element.metaclass))
+            .map(|definition| definition.label.clone())
+            .unwrap_or_else(|| element.metaclass.clone());
+        return (
+            format!(
+                "element:{}:{}",
+                element.notation.as_str(),
+                element.metaclass
+            ),
+            label,
+        );
+    }
+    if let Some(interface) = repository.interface_detail(id) {
+        return (
+            interface_type_key(interface.interface.category),
+            format!("Interface {}", interface.interface.category.label()),
+        );
+    }
+    if repository.diagram_detail(id).is_some() {
+        return ("diagram".into(), "Vue".into());
+    }
+    if let Some(reference) = repository.object_ref(id) {
+        return (
+            format!("object:{}", reference.object_type.as_str()),
+            reference.object_type.label().into(),
+        );
+    }
+    ("unknown".into(), "Objet".into())
+}
+
 pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
     let FocusGraph {
         center_id,
@@ -166,15 +305,54 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
         around_legend,
     } = graph;
 
-    let center_x = 182.0;
+    let repository = repo();
+    let map_data = repository.map_data();
+    let type_of = |id: ObjectId| object_type(&repository, &map_data, id);
+    let (center_type_key, center_type_label) = type_of(center_id);
+
+    // Le schéma occupe toute la largeur de la fiche. Les objets liés passent sur
+    // deux colonnes de chaque côté dès qu'ils sont nombreux : la hauteur reste
+    // lisible et la largeur disponible est réellement utilisée.
+    let width = 1480.0;
+    let margin_x = 24.0;
+    let section_gap = 24.0;
     let center_y = 44.0;
-    let center_w = 396.0;
-    let header_h = 64.0;
-    let padding = 18.0;
-    let node_w = 172.0;
-    let node_h = 62.0;
-    let node_gap = 12.0;
-    let columns = 2usize;
+    let header_h = 84.0;
+    let padding = 24.0;
+    let node_w = 208.0;
+    let node_h = 68.0;
+    let node_gap = 16.0;
+    let around_w = 190.0;
+    let around_h = 62.0;
+    let around_gap_x = 12.0;
+    let around_gap_y = 10.0;
+    let row_step = around_h + around_gap_y;
+
+    let left_count = left.len();
+    let right_count = right.len();
+    let left_cols = if left_count <= 6 { 1 } else { 2 };
+    let right_cols = if right_count <= 6 { 1 } else { 2 };
+    let side_width =
+        |cols: usize| cols as f64 * around_w + cols.saturating_sub(1) as f64 * around_gap_x;
+    let left_width = if left_count == 0 {
+        0.0
+    } else {
+        side_width(left_cols)
+    };
+    let right_width = if right_count == 0 {
+        0.0
+    } else {
+        side_width(right_cols)
+    };
+    let center_x = margin_x + left_width + if left_count == 0 { 0.0 } else { section_gap };
+    let center_w = width
+        - margin_x
+        - right_width
+        - if right_count == 0 { 0.0 } else { section_gap }
+        - center_x;
+
+    let columns = (((center_w - 2.0 * padding + node_gap) / (node_w + node_gap)).floor() as usize)
+        .clamp(1, 3);
     let rows = inside.len().max(1).div_ceil(columns);
     let grid_h = if inside.is_empty() {
         52.0
@@ -182,67 +360,87 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
         rows as f64 * node_h + rows.saturating_sub(1) as f64 * node_gap
     };
     let center_h = header_h + padding + grid_h + padding;
+    let grid_w = columns as f64 * node_w + columns.saturating_sub(1) as f64 * node_gap;
+    let grid_x = center_x + (center_w - grid_w) / 2.0;
 
     let mut inside_nodes = Vec::new();
     for (index, node) in inside.into_iter().enumerate() {
         let column = index % columns;
         let row = index / columns;
+        let (type_key, type_label) = type_of(node.id);
         inside_nodes.push(ContextNode {
             id: node.id,
             label: node.label,
             sublabel: node.sublabel,
             color_key: node.color_key,
             route: node.route,
+            type_key,
+            type_label,
             side: ContextSide::Inside,
-            x: center_x + padding + column as f64 * (node_w + node_gap),
+            x: grid_x + column as f64 * (node_w + node_gap),
             y: center_y + header_h + row as f64 * (node_h + node_gap),
             w: node_w,
             h: node_h,
         });
     }
 
-    let around_w = 150.0;
-    let around_h = 58.0;
-    let around_gap = 14.0;
-    let stack_height = |count: usize| {
-        if count == 0 {
+    let around_rows = |count: usize, cols: usize| if count == 0 { 0 } else { count.div_ceil(cols) };
+    let side_height = |count: usize, cols: usize| {
+        let rows = around_rows(count, cols);
+        if rows == 0 {
             0.0
         } else {
-            count as f64 * around_h + count.saturating_sub(1) as f64 * around_gap
+            rows as f64 * around_h
+                + rows.saturating_sub(1) as f64 * around_gap_y
+                + if cols > 1 { row_step / 2.0 } else { 0.0 }
         }
     };
-    let left_height = stack_height(left.len());
-    let right_height = stack_height(right.len());
+    let left_height = side_height(left_count, left_cols);
+    let right_height = side_height(right_count, right_cols);
     let left_top = center_y + ((center_h - left_height) / 2.0).max(0.0);
     let right_top = center_y + ((center_h - right_height) / 2.0).max(0.0);
-    let along_left = !left.is_empty();
-    let along_right = !right.is_empty();
+    let along_left = left_count > 0;
+    let along_right = right_count > 0;
+    let left_rows_count = around_rows(left_count, left_cols);
+    let right_rows_count = around_rows(right_count, right_cols);
+    let inner_left_x = center_x - section_gap - around_w;
+    let inner_right_x = center_x + center_w + section_gap;
 
     let mut around = Vec::new();
     for (index, node) in left.into_iter().enumerate() {
+        let column = index / left_rows_count.max(1);
+        let row = index % left_rows_count.max(1);
+        let (type_key, type_label) = type_of(node.id);
         around.push(ContextNode {
             id: node.id,
             label: node.label,
             sublabel: node.sublabel,
             color_key: node.color_key,
             route: node.route,
+            type_key,
+            type_label,
             side: ContextSide::Left,
-            x: 8.0,
-            y: left_top + index as f64 * (around_h + around_gap),
+            x: inner_left_x - column as f64 * (around_w + around_gap_x),
+            y: left_top + row as f64 * row_step + if column > 0 { row_step / 2.0 } else { 0.0 },
             w: around_w,
             h: around_h,
         });
     }
     for (index, node) in right.into_iter().enumerate() {
+        let column = index / right_rows_count.max(1);
+        let row = index % right_rows_count.max(1);
+        let (type_key, type_label) = type_of(node.id);
         around.push(ContextNode {
             id: node.id,
             label: node.label,
             sublabel: node.sublabel,
             color_key: node.color_key,
             route: node.route,
+            type_key,
+            type_label,
             side: ContextSide::Right,
-            x: center_x + center_w + 24.0,
-            y: right_top + index as f64 * (around_h + around_gap),
+            x: inner_right_x + column as f64 * (around_w + around_gap_x),
+            y: right_top + row as f64 * row_step + if column > 0 { row_step / 2.0 } else { 0.0 },
             w: around_w,
             h: around_h,
         });
@@ -284,6 +482,8 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
                 .unwrap_or_else(|| "?".into())
         };
         edges.push(ContextEdge {
+            from: link.from,
+            to: link.to,
             path: format!(
                 "M {sx:.1} {sy:.1} C {mid:.1} {sy:.1}, {mid:.1} {ty:.1}, {tx:.1} {ty:.1}"
             ),
@@ -295,8 +495,9 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
         .max(left_top + left_height)
         .max(right_top + right_height);
     ContextVisual {
-        width: 760.0,
+        width,
         height: content_bottom + 28.0,
+        center_id,
         center_x,
         center_y,
         center_w,
@@ -304,6 +505,8 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
         center_label,
         center_meta,
         center_badge,
+        center_type_key,
+        center_type_label,
         empty_label,
         left_label: along_left.then_some(left_label).flatten(),
         right_label: along_right.then_some(right_label).flatten(),
@@ -326,6 +529,7 @@ pub(crate) fn focus_context_card(
     let ContextVisual {
         width,
         height,
+        center_id,
         center_x,
         center_y,
         center_w,
@@ -333,6 +537,8 @@ pub(crate) fn focus_context_card(
         center_label,
         center_meta,
         center_badge,
+        center_type_key,
+        center_type_label,
         empty_label,
         left_label,
         right_label,
@@ -345,12 +551,35 @@ pub(crate) fn focus_context_card(
         inside_legend,
         around_legend,
     } = visual;
-    let has_inside = !inside.is_empty();
-    let has_around = !around.is_empty();
+    let center_icon = context_icon(&center_type_key);
+    // Une étape de value stream a une icône dédiée : le mot « Étape » serait
+    // redondant dans la boîte centrale. Le type reste nommé dans l'en-tête de
+    // fiche, la légende et l'infobulle de l'icône.
+    let center_type_caption = (center_type_key != "map:stage").then(|| center_type_label.clone());
+    let center_type_tooltip = if center_type_key == "map:stage" {
+        "Étape de value stream".to_string()
+    } else {
+        center_type_label.clone()
+    };
     let inside_swatch = inside
         .first()
         .map(|node| node.color_key.clone())
         .unwrap_or_else(|| "run".into());
+
+    let mut type_entries = Vec::new();
+    let mut type_by_id = HashMap::new();
+    for node in inside.iter().chain(around.iter()) {
+        type_entries.push((node.type_key.clone(), node.type_label.clone()));
+        type_by_id.insert(node.id, node.type_key.clone());
+    }
+    type_entries.push((center_type_key.clone(), center_type_label.clone()));
+    type_by_id.insert(center_id, center_type_key.clone());
+    let options = group_type_options(type_entries, Some(&center_type_key));
+    let options_signal = Signal::derive(move || options.clone());
+    let hidden_types = RwSignal::new(HashSet::<String>::new());
+    let action_view = action.map(|(href, label)| {
+        view! { <a class="btn ghost small" href=href>{label}</a> }
+    });
 
     view! {
         <section class="card entity-context" aria-labelledby="entity-context-title">
@@ -359,131 +588,212 @@ pub(crate) fn focus_context_card(
                     <h2 id="entity-context-title">"Système · contexte visuel"</h2>
                     <p class="muted small">{summary}</p>
                 </div>
-                {action.map(|(href, label)| view! {
-                    <a class="btn ghost small" href=href>{label}</a>
-                })}
+                <div class="entity-context-tools">
+                    <DiagramTypeFilter
+                        class="inline"
+                        options=options_signal
+                        hidden=hidden_types
+                    />
+                    {action_view}
+                </div>
             </header>
-            <div class="entity-context-canvas">
-                <svg
-                    class="entity-context-svg"
-                    role="group"
-                    aria-label=format!("Contexte système : {center_label}")
-                    viewBox=format!("0 0 {width} {height}")
-                    preserveAspectRatio="xMidYMid meet"
-                >
-                    <defs>
-                        <marker
-                            id="entity-context-arrow"
-                            viewBox="0 0 10 10"
-                            refX="9"
-                            refY="5"
-                            markerWidth="7"
-                            markerHeight="7"
-                            orient="auto-start-reverse"
-                        >
-                            <path d="M 0 0 L 10 5 L 0 10 z" class="map-arrow-head"></path>
-                        </marker>
-                    </defs>
-                    {edges.into_iter().map(|edge| view! {
-                        <g class="map-edge context-edge">
-                            <path
-                                class="map-edge-line"
-                                d=edge.path
-                                marker-end="url(#entity-context-arrow)"
-                            ></path>
-                            <title>{edge.title}</title>
-                        </g>
-                    }).collect_view()}
-                    <g class="context-center">
-                        <rect
-                            x=center_x
-                            y=center_y
-                            width=center_w
-                            height=center_h
-                            rx="16"
-                        ></rect>
-                        <text
-                            x=center_x + 18.0
-                            y=center_y + 28.0
-                            class="context-center-title"
-                        >
-                            {shorten(&center_label, 34)}
-                        </text>
-                        <text
-                            x=center_x + 18.0
-                            y=center_y + 47.0
-                            class="context-center-sub"
-                        >
-                            {center_meta}
-                        </text>
-                        {center_badge.map(|badge| view! {
-                            <text
-                                x=center_x + center_w - 16.0
-                                y=center_y + 28.0
-                                text-anchor="end"
-                                class="context-center-badge"
+            {move || {
+                let hidden = hidden_types.get();
+                let visible_inside: Vec<ContextNode> = inside
+                    .iter()
+                    .filter(|node| !hidden.contains(&node.type_key))
+                    .cloned()
+                    .collect();
+                let visible_around: Vec<ContextNode> = around
+                    .iter()
+                    .filter(|node| !hidden.contains(&node.type_key))
+                    .cloned()
+                    .collect();
+                let endpoint_visible = |id: &ObjectId| {
+                    *id == center_id
+                        || type_by_id
+                            .get(id)
+                            .map(|type_key| !hidden.contains(type_key))
+                            .unwrap_or(true)
+                };
+                let visible_edges: Vec<ContextEdge> = edges
+                    .iter()
+                    .filter(|edge| {
+                        endpoint_visible(&edge.from) && endpoint_visible(&edge.to)
+                    })
+                    .cloned()
+                    .collect();
+                let has_inside = !visible_inside.is_empty();
+                let has_around = !visible_around.is_empty();
+                let has_edges = !visible_edges.is_empty();
+                let has_left = visible_around
+                    .iter()
+                    .any(|node| node.side == ContextSide::Left);
+                let has_right = visible_around
+                    .iter()
+                    .any(|node| node.side == ContextSide::Right);
+                let empty_text = if !hidden.is_empty() && !has_inside && !has_around {
+                    Some(t("diagram.filters.empty"))
+                } else if hidden.is_empty() {
+                    empty_label.clone().filter(|_| !has_inside)
+                } else {
+                    None
+                };
+                let inside_legend = inside_legend.clone().filter(|_| has_inside);
+                let around_legend = around_legend.clone().filter(|_| has_around);
+
+                view! {
+                    <>
+                        <div class="entity-context-canvas">
+                            <svg
+                                class="entity-context-svg"
+                                role="group"
+                                aria-label=format!("Contexte système : {center_label}")
+                                viewBox=format!("0 0 {width} {height}")
+                                preserveAspectRatio="xMidYMid meet"
                             >
-                                {badge}
-                            </text>
-                        })}
-                    </g>
-                    {left_label.map(|label| view! {
-                        <text
-                            x=8.0
-                            y=left_zone_y.unwrap_or(center_y)
-                            class="context-zone-label"
-                        >
-                            {label}
-                        </text>
-                    })}
-                    {right_label.map(|label| view! {
-                        <text
-                            x=center_x + center_w + 24.0
-                            y=right_zone_y.unwrap_or(center_y)
-                            class="context-zone-label"
-                        >
-                            {label}
-                        </text>
-                    })}
-                    {empty_label.filter(|_| !has_inside).map(|label| view! {
-                        <text
-                            x=center_x + center_w / 2.0
-                            y=center_y + 110.0
-                            text-anchor="middle"
-                            class="context-empty"
-                        >
-                            {label}
-                        </text>
-                    })}
-                    {inside.into_iter().map(context_node_view).collect_view()}
-                    {around.into_iter().map(context_node_view).collect_view()}
-                </svg>
-            </div>
-            <footer class="entity-context-legend">
-                <span>
-                    <i class="swatch context-swatch-center"></i>{center_legend}
-                </span>
-                {inside_legend.map(|label| view! {
-                    <span><i class=format!("swatch c-{inside_swatch}")></i>{label}</span>
-                })}
-                {around_legend.map(|label| view! {
-                    <span><i class="swatch c-external"></i>{label}</span>
-                })}
-                {(has_inside || has_around).then(|| view! {
-                    <span><i class="context-line-swatch"></i>"Relation"</span>
-                })}
-                {(!has_around).then(|| view! {
-                    <span class="muted">"Aucun objet lié visible"</span>
-                })}
-            </footer>
+                                <defs>
+                                    <marker
+                                        id="entity-context-arrow"
+                                        viewBox="0 0 10 10"
+                                        refX="9"
+                                        refY="5"
+                                        markerWidth="7"
+                                        markerHeight="7"
+                                        orient="auto-start-reverse"
+                                    >
+                                        <path d="M 0 0 L 10 5 L 0 10 z" class="map-arrow-head"></path>
+                                    </marker>
+                                </defs>
+                                // Le fond de la boîte centrale est une couche de fond :
+                                // il doit passer sous les arêtes, sinon les liaisons vers
+                                // les objets englobés (étapes d'un value stream) sont
+                                // masquées, pointes de flèche comprises.
+                                <g class="context-center">
+                                    <rect
+                                        x=center_x
+                                        y=center_y
+                                        width=center_w
+                                        height=center_h
+                                        rx="16"
+                                    ></rect>
+                                </g>
+                                {visible_edges.into_iter().map(|edge| view! {
+                                    <g class="map-edge context-edge">
+                                        <path
+                                            class="map-edge-line"
+                                            d=edge.path
+                                            marker-end="url(#entity-context-arrow)"
+                                        ></path>
+                                        <title>{edge.title}</title>
+                                    </g>
+                                }).collect_view()}
+                                <g class="context-center">
+                                    <g class="context-icon context-center-icon">
+                                        <use
+                                            href=center_icon
+                                            x=center_x + 18.0
+                                            y=center_y + 8.0
+                                            width="16"
+                                            height="16"
+                                        ></use>
+                                        <title>{center_type_tooltip.clone()}</title>
+                                    </g>
+                                    {center_type_caption.clone().map(|label| view! {
+                                        <text
+                                            x=center_x + 40.0
+                                            y=center_y + 17.0
+                                            class="context-center-kind"
+                                        >
+                                            {label}
+                                        </text>
+                                    })}
+                                    <text
+                                        x=center_x + 18.0
+                                        y=center_y + 38.0
+                                        class="context-center-title"
+                                    >
+                                        {shorten(&center_label, 46)}
+                                    </text>
+                                    <text
+                                        x=center_x + 18.0
+                                        y=center_y + 57.0
+                                        class="context-center-sub"
+                                    >
+                                        {center_meta.clone()}
+                                    </text>
+                                    {center_badge.clone().map(|badge| view! {
+                                        <text
+                                            x=center_x + center_w - 16.0
+                                            y=center_y + 38.0
+                                            text-anchor="end"
+                                            class="context-center-badge"
+                                        >
+                                            {badge}
+                                        </text>
+                                    })}
+                                </g>
+                                {left_label.clone().filter(|_| has_left).map(|label| view! {
+                                    <text
+                                        x=24.0
+                                        y=left_zone_y.unwrap_or(center_y)
+                                        class="context-zone-label"
+                                    >
+                                        {label}
+                                    </text>
+                                })}
+                                {right_label.clone().filter(|_| has_right).map(|label| view! {
+                                    <text
+                                        x=center_x + center_w + 28.0
+                                        y=right_zone_y.unwrap_or(center_y)
+                                        class="context-zone-label"
+                                    >
+                                        {label}
+                                    </text>
+                                })}
+                                {empty_text.map(|label| view! {
+                                    <text
+                                        x=center_x + center_w / 2.0
+                                        y=center_y + 110.0
+                                        text-anchor="middle"
+                                        class="context-empty"
+                                    >
+                                        {label}
+                                    </text>
+                                })}
+                                {visible_inside.into_iter().map(context_node_view).collect_view()}
+                                {visible_around.into_iter().map(context_node_view).collect_view()}
+                            </svg>
+                        </div>
+                        <footer class="entity-context-legend">
+                            <span>
+                                <i class="swatch context-swatch-center"></i>{center_legend.clone()}
+                            </span>
+                            {inside_legend.map(|label| view! {
+                                <span><i class=format!("swatch c-{inside_swatch}")></i>{label}</span>
+                            })}
+                            {around_legend.map(|label| view! {
+                                <span><i class="swatch c-external"></i>{label}</span>
+                            })}
+                            {(has_inside || has_around || has_edges).then(|| view! {
+                                <span><i class="context-line-swatch"></i>"Relation"</span>
+                            })}
+                            {(!has_around && hidden.is_empty()).then(|| view! {
+                                <span class="muted">"Aucun objet lié visible"</span>
+                            })}
+                        </footer>
+                    </>
+                }.into_any()
+            }}
         </section>
     }
     .into_any()
 }
 
 fn context_node_view(node: ContextNode) -> AnyView {
-    let label = shorten(&node.label, 22);
-    let sublabel = shorten(&node.sublabel, 24);
+    let icon = context_icon(&node.type_key);
+    let label = shorten(&node.label, 26);
+    let sublabel = shorten(&node.sublabel, 30);
     let aria = format!("{} — {} — ouvrir la fiche", node.label, node.sublabel);
     let route = node.route.clone();
     let key_route = node.route.clone();
@@ -502,8 +812,16 @@ fn context_node_view(node: ContextNode) -> AnyView {
             }
         >
             <rect x=node.x y=node.y width=node.w height=node.h rx="9"></rect>
-            <text x=node.x + 12.0 y=node.y + 24.0 class="map-node-label">{label}</text>
-            <text x=node.x + 12.0 y=node.y + 42.0 class="map-node-sub">{sublabel}</text>
+            <use
+                href=icon
+                x=node.x + 8.0
+                y=node.y + 8.0
+                width="14"
+                height="14"
+                class="context-icon"
+            ></use>
+            <text x=node.x + 30.0 y=node.y + 26.0 class="map-node-label">{label}</text>
+            <text x=node.x + 30.0 y=node.y + 46.0 class="map-node-sub">{sublabel}</text>
             <title>{node.label.clone()}</title>
         </g>
     }

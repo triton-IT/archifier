@@ -4,10 +4,13 @@
 //! Chaque page est une lecture contextualisée du même référentiel ; elle ne
 //! duplique jamais la carte et renvoie toujours vers son niveau de zoom.
 //!
-//! Toutes les fiches partagent le même gabarit : un contexte système visuel au
-//! centre, les propriétés réparties dans des panneaux latéraux. Seul le graphe
-//! central change avec le type d'objet.
+//! Toutes les fiches partagent le même gabarit : un contexte système visuel
+//! pleine largeur, les panneaux de lecture répartis au-dessus et en dessous.
+//! Seul le graphe central change avec le type d'objet.
 
+use crate::components::{EntityKind, FavoriteButton};
+use crate::design_system::{options_from_pairs, SearchSelect, SelectOption};
+use crate::entity_help::{EntityHelp, EntityHelpTopic};
 use crate::focus::{
     build_focus_context, focus_context_card, focus_layout, panel, ContextSide, ContextVisual,
     FocusGraph, FocusLink, FocusNode,
@@ -49,6 +52,88 @@ fn capability_coverage_label(coverage: u8) -> &'static str {
         2 => "Partielle",
         _ => "Complète",
     }
+}
+
+/// Rend la capability map dans un périmètre donné.
+///
+/// `current` met en évidence la capacité ouverte ; `controls` accueille le
+/// sélecteur de value stream de la page capacité. La fiche value stream
+/// réutilise le même rendu sans sélecteur, avec un périmètre fixe.
+fn capability_heatmap_section(
+    heatmap: &CapabilityHeatmap,
+    current: Option<ObjectId>,
+    section_id: &str,
+    title: &str,
+    scope_note: Option<String>,
+    controls: Option<AnyView>,
+) -> AnyView {
+    let title_id = format!("{section_id}-title");
+    let heatmap_summary = format!(
+        "{} · {} couvertes · {} écarts · {} partagées",
+        plural(heatmap.total, "capacité", "capacités"),
+        heatmap.covered,
+        heatmap.gaps,
+        heatmap.shared
+    );
+    let heatmap_rows = heatmap
+        .entries
+        .iter()
+        .map(|entry| {
+            let depth = entry.depth.min(6);
+            let coverage_class = format!("coverage-{}", entry.coverage);
+            let maturity = entry
+                .maturity
+                .map(|value| format!("{value:.1}"))
+                .unwrap_or_else(|| "—".into());
+            let is_current = current == Some(entry.id);
+            let gap = entry.gap;
+            let shared = entry.shared;
+            let link = format!("#/capabilities/{}", entry.id);
+            view! {
+                <li
+                    class=format!("capability-heatmap-row {coverage_class}")
+                    class:current=is_current
+                    style=format!("--depth:{depth}")
+                >
+                    <a class="capability-heatmap-name" href=link>{entry.name.clone()}</a>
+                    <span class="capability-heatmap-counts">
+                        {format!(
+                            "{} P · {} A · {} E",
+                            entry.product_count, entry.application_count, entry.stage_count
+                        )}
+                    </span>
+                    <span class="capability-heatmap-maturity">{maturity}</span>
+                    <span class=if gap { "badge warning" } else { "badge ghost" }>
+                        {capability_coverage_label(entry.coverage)}
+                    </span>
+                    {shared.then(|| view! { <span class="badge ghost">"Partagée"</span> })}
+                </li>
+            }
+        })
+        .collect_view();
+
+    view! {
+        <section class="capability-heatmap" aria-labelledby=title_id.clone()>
+            <header class="capability-heatmap-head">
+                <div>
+                    <h2 id=title_id.clone()>{title.to_string()}</h2>
+                    <p class="muted">{heatmap_summary}</p>
+                    {scope_note.map(|note| view! { <p class="muted small">{note}</p> })}
+                </div>
+                <div class="capability-heatmap-tools">
+                    {controls}
+                    <ul class="capability-heatmap-legend" aria-label="Légende de couverture">
+                        <li><span class="swatch coverage-0"></span>"Non couverte"</li>
+                        <li><span class="swatch coverage-1"></span>"Produit seul"</li>
+                        <li><span class="swatch coverage-2"></span>"Partielle"</li>
+                        <li><span class="swatch coverage-3"></span>"Complète"</li>
+                    </ul>
+                </div>
+            </header>
+            <ul class="capability-heatmap-list">{heatmap_rows}</ul>
+        </section>
+    }
+    .into_any()
 }
 
 fn map_href(scope: MapScope, level: MapLevel) -> String {
@@ -574,7 +659,11 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{product.name.clone()}</h1>
+                        <EntityKind label="Produit" icon="#i-product" tone="tone-blue" />
+                        <div class="entity-name-row">
+                            <h1>{product.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::Product />
+                        </div>
                         <p class="muted">
                             {format!(
                                 "Produit {} · {} · {}",
@@ -585,6 +674,7 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                         </p>
                     </div>
                     <div class="actions">
+                        <FavoriteButton app=app id=id />
                         <a class="btn primary" href=product_map_href.clone()>"Voir la carte L2"</a>
                         <a class="btn ghost" href=enterprise_map_href.clone()>"Carte de l'entreprise"</a>
                     </div>
@@ -594,7 +684,14 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
             <div class="entity-focus">
                 <aside class="entity-rail entity-rail-left" aria-label="Responsabilité et complétude">
                     <section class="card">
-                        <header class="card-head"><h2>"Responsabilité et valeur"</h2></header>
+                        <header class="card-head">
+                            <h2 class="card-title">
+                                <span class="card-icon tone-violet" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-sitemap"></use></svg>
+                                </span>
+                                <span>"Responsabilité et valeur"</span>
+                            </h2>
+                        </header>
                         <div class="card-body">
                             <dl class="facts">
                                 {fact("Équipe accountable", team_name.clone())}
@@ -645,7 +742,14 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                     </section>
 
                     <section class="card">
-                        <header class="card-head"><h2>"Complétude"</h2></header>
+                        <header class="card-head">
+                            <h2 class="card-title">
+                                <span class="card-icon tone-teal" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                                </span>
+                                <span>"Complétude"</span>
+                            </h2>
+                        </header>
                         <div class="card-body">
                             <ul class="detail-list">
                                 <li>
@@ -719,7 +823,14 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                     </CreateMenu>
 
                     <section class="card">
-                        <header class="card-head"><h2>"Applications utilisées"</h2></header>
+                        <header class="card-head">
+                            <h2 class="card-title">
+                                <span class="card-icon tone-orange" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg>
+                                </span>
+                                <span>"Applications utilisées"</span>
+                            </h2>
+                        </header>
                         <div class="card-body">
                             {if app_links.is_empty() {
                                 view! {
@@ -754,7 +865,14 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                     </section>
 
                     <section class="card">
-                        <header class="card-head"><h2>"Capacités réalisées"</h2></header>
+                        <header class="card-head">
+                            <h2 class="card-title">
+                                <span class="card-icon tone-blue" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>
+                                </span>
+                                <span>"Capacités réalisées"</span>
+                            </h2>
+                        </header>
                         <div class="card-body">
                             {if capability_rows.is_empty() {
                                 view! {
@@ -779,7 +897,14 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                     </section>
 
                     <section class="card">
-                        <header class="card-head"><h2>"Ports et interfaces"</h2></header>
+                        <header class="card-head">
+                            <h2 class="card-title">
+                                <span class="card-icon tone-orange" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-plug"></use></svg>
+                                </span>
+                                <span>"Ports et interfaces"</span>
+                            </h2>
+                        </header>
                         <div class="card-body">
                             {if interface_rows.is_empty() {
                                 view! { <p class="empty">"Aucune interface exposée."</p> }.into_any()
@@ -805,7 +930,14 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                     </section>
 
                     <section class="card">
-                        <header class="card-head"><h2>{t("map.views.title")}</h2></header>
+                        <header class="card-head">
+                            <h2 class="card-title">
+                                <span class="card-icon tone-violet" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-map"></use></svg>
+                                </span>
+                                <span>{t("map.views.title")}</span>
+                            </h2>
+                        </header>
                         <div class="card-body">
                             {if authored_views.is_empty() {
                                 view! { <p class="empty">{t("map.views.empty")}</p> }.into_any()
@@ -826,7 +958,14 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                     </section>
 
                     <section class="card">
-                        <header class="card-head"><h2>"Signaux du produit"</h2></header>
+                        <header class="card-head">
+                            <h2 class="card-title">
+                                <span class="card-icon tone-red" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+                                </span>
+                                <span>"Signaux du produit"</span>
+                            </h2>
+                        </header>
                         <div class="card-body">
                             {if signals.is_empty() {
                                 view! { <p class="empty">"Aucun signal sur ce produit."</p> }.into_any()
@@ -858,7 +997,7 @@ fn AddApplication(app: App, product: ObjectId, available: Vec<(String, String)>)
             .map(|(id, _)| id.clone())
             .unwrap_or_default(),
     );
-    let choices = available.clone();
+    let choices = options_from_pairs(available);
     view! {
         <form class="inline-form" on:submit=move |ev: web_sys::SubmitEvent| {
             ev.prevent_default();
@@ -868,11 +1007,12 @@ fn AddApplication(app: App, product: ObjectId, available: Vec<(String, String)>)
                 }
             }
         }>
-            <select aria-label="Application à rattacher au produit" on:change=move |ev| value.set(input_value(&ev))>
-                {choices.into_iter().map(|(id, label)| view! {
-                    <option value=id>{label}</option>
-                }).collect_view()}
-            </select>
+            <SearchSelect
+                aria_label="Application à rattacher au produit"
+                options=choices
+                selected=value
+                on_change=Callback::new(move |next| value.set(next))
+            />
             <button class="btn small" type="submit">"Rattacher au produit"</button>
         </form>
     }
@@ -886,7 +1026,11 @@ fn BusinessUnitAttach(
     options: Vec<(String, String)>,
 ) -> impl IntoView {
     let value = RwSignal::new(current.map(|id| id.to_string()).unwrap_or_default());
-    let choices = options;
+    let choices = {
+        let mut entries = vec![SelectOption::new("", "Sans business unit")];
+        entries.extend(options_from_pairs(options));
+        entries
+    };
     view! {
         <form class="inline-form" on:submit=move |ev: web_sys::SubmitEvent| {
             ev.prevent_default();
@@ -899,12 +1043,12 @@ fn BusinessUnitAttach(
                 });
             }
         }>
-            <select prop:value=move || value.get() aria-label="Business unit du produit" on:change=move |ev| value.set(input_value(&ev))>
-                <option value="">"Sans business unit"</option>
-                {choices.into_iter().map(|(id, label)| view! {
-                    <option value=id>{label}</option>
-                }).collect_view()}
-            </select>
+            <SearchSelect
+                aria_label="Business unit du produit"
+                options=choices
+                selected=value
+                on_change=Callback::new(move |next| value.set(next))
+            />
             <button class="btn small" type="submit">"Enregistrer"</button>
         </form>
     }
@@ -918,7 +1062,7 @@ fn ValueStreamAttach(app: App, product: ObjectId, options: Vec<(String, String)>
             .map(|(id, _)| id.clone())
             .unwrap_or_default(),
     );
-    let choices = options;
+    let choices = options_from_pairs(options);
     view! {
         <form class="inline-form" on:submit=move |ev: web_sys::SubmitEvent| {
             ev.prevent_default();
@@ -928,11 +1072,12 @@ fn ValueStreamAttach(app: App, product: ObjectId, options: Vec<(String, String)>
                 }
             }
         }>
-            <select aria-label="Value stream à rattacher au produit" on:change=move |ev| value.set(input_value(&ev))>
-                {choices.into_iter().map(|(id, label)| view! {
-                    <option value=id>{label}</option>
-                }).collect_view()}
-            </select>
+            <SearchSelect
+                aria_label="Value stream à rattacher au produit"
+                options=choices
+                selected=value
+                on_change=Callback::new(move |next| value.set(next))
+            />
             <button class="btn small" type="submit">"Rattacher le value stream"</button>
         </form>
     }
@@ -946,7 +1091,7 @@ fn CapabilityAttach(app: App, product: ObjectId, options: Vec<(String, String)>)
             .map(|(id, _)| id.clone())
             .unwrap_or_default(),
     );
-    let choices = options;
+    let choices = options_from_pairs(options);
     view! {
         <form class="inline-form" on:submit=move |ev: web_sys::SubmitEvent| {
             ev.prevent_default();
@@ -956,11 +1101,12 @@ fn CapabilityAttach(app: App, product: ObjectId, options: Vec<(String, String)>)
                 }
             }
         }>
-            <select aria-label="Capacité à rattacher au produit" on:change=move |ev| value.set(input_value(&ev))>
-                {choices.into_iter().map(|(id, label)| view! {
-                    <option value=id>{label}</option>
-                }).collect_view()}
-            </select>
+            <SearchSelect
+                aria_label="Capacité à rattacher au produit"
+                options=choices
+                selected=value
+                on_change=Callback::new(move |next| value.set(next))
+            />
             <button class="btn small" type="submit">"Rattacher la capacité"</button>
         </form>
     }
@@ -1144,6 +1290,10 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
 
     let right_panels = vec![
         panel(
+            "Membres",
+            team_members_panel(app, id),
+        ),
+        panel(
             "Applications opérées",
             if app_rows.is_empty() {
                 view! { <p class="empty">"Aucune application opérée."</p> }.into_any()
@@ -1235,7 +1385,11 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{team.name.clone()}</h1>
+                        <EntityKind label="Équipe" icon="#i-users" tone="tone-violet" />
+                        <div class="entity-name-row">
+                            <h1>{team.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::Team />
+                        </div>
                         <p class="muted">
                             {format!(
                                 "Équipe {} · {} · {}",
@@ -1245,11 +1399,116 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
                             )}
                         </p>
                     </div>
-                    <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
+                    <div class="actions">
+                        <FavoriteButton app=app id=id />
+                        <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
+                    </div>
                 </div>
             </header>
             {focus_layout(left_panels, context_card, right_panels)}
         </main>
+    }
+    .into_any()
+}
+
+fn team_members_panel(app: App, team_id: ObjectId) -> AnyView {
+    let selected = RwSignal::new(String::new());
+    view! {
+        <div class="team-members">
+            {move || {
+                let _ = app.version.get();
+                let data = repo().map_data();
+                let Some(team) = data.team(team_id) else {
+                    return view! { <p class="empty">"\u{00c9}quipe introuvable."</p> }.into_any();
+                };
+                let users = repo().users();
+                let member_ids = team.member_user_ids.clone();
+                let members: Vec<(String, String)> = member_ids
+                    .iter()
+                    .filter_map(|user_id| {
+                        users
+                            .iter()
+                            .find(|user| &user.id == user_id)
+                            .map(|user| (user.id.clone(), user.display_name.clone()))
+                    })
+                    .collect();
+                let candidates: Vec<(String, String)> = users
+                    .iter()
+                    .filter(|user| !member_ids.contains(&user.id))
+                    .map(|user| (user.id.clone(), user.display_name.clone()))
+                    .collect();
+                let has_members = !members.is_empty();
+                let has_candidates = !candidates.is_empty();
+                view! {
+                    <ul class="detail-list team-member-list">
+                        {members.into_iter().map(|(user_id, name)| {
+                            let mut next = member_ids.clone();
+                            next.retain(|id| id != &user_id);
+                            view! {
+                                <li>
+                                    <span>{name}</span>
+                                    <button
+                                        class="icon-btn"
+                                        type="button"
+                                        title="Retirer de l'\u{00e9}quipe"
+                                        on:click=move |_| {
+                                            let _ = app.run(repo().map_set_team_members(
+                                                team_id,
+                                                next.clone(),
+                                            ));
+                                        }
+                                    >"\u{00d7}"</button>
+                                </li>
+                            }
+                        }).collect_view()}
+                    </ul>
+                    {(!has_members).then(|| view! {
+                        <p class="empty">"Aucun utilisateur membre."</p>
+                    })}
+                    {if has_candidates {
+                        view! {
+                            <div class="team-member-add">
+                                <select
+                                    aria-label="Utilisateur \u{00e0} ajouter"
+                                    on:change=move |ev| selected.set(input_value(&ev))
+                                >
+                                    {candidates.into_iter().map(|(user_id, name)| view! {
+                                        <option value=user_id>{name}</option>
+                                    }).collect_view()}
+                                </select>
+                                <button
+                                    class="btn small"
+                                    type="button"
+                                    on:click=move |_| {
+                                        let mut ids = repo()
+                                            .map_data()
+                                            .team(team_id)
+                                            .map(|team| team.member_user_ids.clone())
+                                            .unwrap_or_default();
+                                        let mut user_id = selected.get();
+                                        if user_id.is_empty() {
+                                            user_id = repo()
+                                                .users()
+                                                .into_iter()
+                                                .map(|user| user.id)
+                                                .find(|id| !ids.contains(id))
+                                                .unwrap_or_default();
+                                        }
+                                        if !user_id.is_empty() && !ids.contains(&user_id) {
+                                            ids.push(user_id);
+                                            let _ = app.run(repo().map_set_team_members(team_id, ids));
+                                        }
+                                    }
+                                >"Ajouter"</button>
+                            </div>
+                        }.into_any()
+                    } else {
+                        view! { <p class="muted small">"Tous les utilisateurs sont membres."</p> }
+                            .into_any()
+                    }}
+                }.into_any()
+            }}
+        </div>
     }
     .into_any()
 }
@@ -1323,6 +1582,52 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
         .iter()
         .flat_map(|stage| stage.capability_ids.iter().copied())
         .collect();
+    // Le schéma montre tous les produits et capacités des étapes. Les panneaux
+    // du dessous reprennent exactement ce périmètre : un objet du schéma ne
+    // doit jamais sembler orphelin faute d'être listé.
+    let mut product_rows: Vec<(ObjectId, String, String)> = product_ids
+        .iter()
+        .filter_map(|product_id| {
+            let product = data.product(*product_id)?;
+            let step_count = stages
+                .iter()
+                .filter(|stage| stage.product_ids.contains(product_id))
+                .count();
+            let role = if product.primary_value_stream_id == Some(id) {
+                "Principal"
+            } else {
+                "Contributeur"
+            };
+            let detail = if step_count == 0 {
+                role.to_string()
+            } else {
+                format!("{role} · {}", plural(step_count, "étape", "étapes"))
+            };
+            Some((product.id, product.name.clone(), detail))
+        })
+        .collect();
+    product_rows.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
+    let mut capability_rows: Vec<(ObjectId, String, String)> = capability_ids
+        .iter()
+        .filter_map(|capability_id| {
+            let capability = data.capability(*capability_id)?;
+            let step_count = stages
+                .iter()
+                .filter(|stage| stage.capability_ids.contains(capability_id))
+                .count();
+            let detail = if step_count == 0 {
+                format!("Niveau {}", capability.level)
+            } else {
+                format!(
+                    "Niveau {} · {}",
+                    capability.level,
+                    plural(step_count, "étape", "étapes")
+                )
+            };
+            Some((capability.id, capability.name.clone(), detail))
+        })
+        .collect();
+    capability_rows.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
     let left: Vec<FocusNode> = product_ids
         .iter()
         .filter_map(|product_id| focus_node(&data, *product_id, "external"))
@@ -1386,6 +1691,29 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
         plural(capability_count, "capacité", "capacités")
     );
     let stream_map_href = map_href(MapScope::value_stream(id), MapLevel::Portfolio);
+    let context_bu = app.context_bu.get();
+    let coverage_heatmap = capability_heatmap(
+        &data,
+        CapabilityHeatmapScope {
+            business_unit: context_bu,
+            value_stream: Some(id),
+        },
+    );
+    let business_unit_note = context_bu
+        .and_then(|unit_id| data.business_unit(unit_id))
+        .map(|unit| format!(" · business unit {}", unit.name))
+        .unwrap_or_default();
+    let coverage_section = capability_heatmap_section(
+        &coverage_heatmap,
+        None,
+        "value-stream-capability-map",
+        "Couverture capacitaire",
+        Some(format!(
+            "Périmètre : {}{} · les capacités habilitantes restent visibles.",
+            stream.name, business_unit_note
+        )),
+        None,
+    );
     let authored_views: Vec<(ObjectId, String, String)> = repo()
         .views_for_subject(id)
         .into_iter()
@@ -1397,39 +1725,59 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
     }
     .to_hash();
 
-    let left_panels = vec![
-        panel(
-            "Proposition de valeur",
-            view! {
-                <p>
-                    {if stream.value_proposition.trim().is_empty() {
-                        "À documenter.".into()
-                    } else {
-                        stream.value_proposition.clone()
-                    }}
-                </p>
-            }
-            .into_any(),
-        ),
+    let left_panels = vec![panel(
+        "Proposition de valeur",
+        view! {
+            <p>
+                {if stream.value_proposition.trim().is_empty() {
+                    "À documenter.".into()
+                } else {
+                    stream.value_proposition.clone()
+                }}
+            </p>
+        }
+        .into_any(),
+    )];
+
+    let right_panels = vec![
         panel(
             "Produits contributeurs",
-            if products.is_empty() {
+            if product_rows.is_empty() {
                 view! { <p class="empty">"Aucun produit rattaché à ce value stream."</p> }
                     .into_any()
             } else {
                 view! {
                     <ul class="detail-list">
-                        {products.into_iter().map(|(product_id, name)| view! {
-                            <li><a href=format!("#/products/{product_id}")>{name}</a></li>
+                        {product_rows.into_iter().map(|(product_id, name, detail)| view! {
+                            <li>
+                                <a href=format!("#/products/{product_id}")>{name}</a>
+                                <span class="muted small">{detail}</span>
+                            </li>
                         }).collect_view()}
                     </ul>
                 }
                 .into_any()
             },
         ),
-    ];
-
-    let right_panels = vec![
+        panel(
+            "Capacités habilitantes",
+            if capability_rows.is_empty() {
+                view! { <p class="empty">"Aucune capacité habilitante sur ce value stream."</p> }
+                    .into_any()
+            } else {
+                view! {
+                    <ul class="detail-list">
+                        {capability_rows.into_iter().map(|(capability_id, name, detail)| view! {
+                            <li>
+                                <a href=format!("#/capabilities/{capability_id}")>{name}</a>
+                                <span class="muted small">{detail}</span>
+                            </li>
+                        }).collect_view()}
+                    </ul>
+                }
+                .into_any()
+            },
+        ),
         panel(
             "Étapes ordonnées",
             if stage_rows.is_empty() {
@@ -1522,7 +1870,11 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{stream.name.clone()}</h1>
+                        <EntityKind label="Value stream" icon="#i-route" tone="tone-teal" />
+                        <div class="entity-name-row">
+                            <h1>{stream.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::ValueStream />
+                        </div>
                         <p class="muted">
                             {format!(
                                 "Value stream · {} · {}",
@@ -1531,10 +1883,14 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
                             )}
                         </p>
                     </div>
-                    <a class="btn primary" href=stream_map_href.clone()>"Voir le quartier L1"</a>
+                    <div class="actions">
+                        <FavoriteButton app=app id=id />
+                        <a class="btn primary" href=stream_map_href.clone()>"Voir le quartier L1"</a>
+                    </div>
                 </div>
             </header>
             {focus_layout(left_panels, context_card, right_panels)}
+            {coverage_section}
         </main>
     }
     .into_any()
@@ -1549,6 +1905,25 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
     };
     let Some(stream) = data.value_stream(value_stream).cloned() else {
         return object_not_found("Value stream");
+    };
+    let stage_total = data
+        .stages
+        .iter()
+        .filter(|item| item.value_stream_id == value_stream)
+        .count();
+    let deliverable = stage.value_item.trim().to_string();
+    let center_meta = if deliverable.is_empty() {
+        "Livrable à définir".to_string()
+    } else {
+        format!("Livrable · {deliverable}")
+    };
+    let header_meta = if deliverable.is_empty() {
+        format!(
+            "Étape {} sur {} · livrable à définir",
+            stage.order, stage_total
+        )
+    } else {
+        format!("Étape {} sur {} · {deliverable}", stage.order, stage_total)
     };
     let products: Vec<(ObjectId, String)> = stage
         .product_ids
@@ -1591,8 +1966,8 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
     let context = build_focus_context(FocusGraph {
         center_id: stage.id,
         center_label: stage.name.clone(),
-        center_meta: format!("Étape {} · {}", stage.order, stage.value_item),
-        center_badge: Some(format!("étape {}", stage.order)),
+        center_meta: center_meta.clone(),
+        center_badge: Some(format!("{} / {}", stage.order, stage_total)),
         empty_label: None,
         inside: Vec::new(),
         left_label: (!left.is_empty()).then_some("PRODUITS CONTRIBUTEURS".into()),
@@ -1600,7 +1975,7 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
         right_label: (!right.is_empty()).then_some("CAPACITÉS HABILITANTES".into()),
         right,
         links,
-        center_legend: "Étape".into(),
+        center_legend: "Étape de value stream".into(),
         inside_legend: None,
         around_legend: Some("Contribution".into()),
     });
@@ -1698,14 +2073,19 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{stage.name.clone()}</h1>
-                        <p class="muted">{format!("Étape {} · {}", stage.order, stage.value_item)}</p>
+                        <EntityKind label="Étape de value stream" icon="#i-step" tone="tone-teal" />
+                        <div class="entity-name-row">
+                            <h1>{stage.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::ValueStreamStage />
+                        </div>
+                        <p class="muted">{header_meta}</p>
                     </div>
                 </div>
             </header>
             {focus_layout(left_panels, context_card, right_panels)}
         </main>
-    }.into_any()
+    }
+    .into_any()
 }
 
 // ---------------------------------------------------------------------------
@@ -1720,50 +2100,100 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
     let Some(capability) = data.capability(id).cloned() else {
         return object_not_found("Capacité");
     };
-    let heatmap = capability_heatmap(&data, context_bu);
-    let heatmap_summary = format!(
-        "{} · {} couvertes · {} écarts · {} partagées",
-        plural(heatmap.total, "capacité", "capacités"),
-        heatmap.covered,
-        heatmap.gaps,
-        heatmap.shared
-    );
-    let heatmap_rows = heatmap
-        .entries
+    let maturity_label = capability
+        .maturity
+        .map(|value| format!("{value}/5"))
+        .unwrap_or_else(|| "non mesurée".into());
+    let parent = capability
+        .parent_id
+        .and_then(|parent_id| data.capability(parent_id))
+        .map(|parent| (parent.id, parent.name.clone()));
+    let mut ancestors: Vec<(ObjectId, String)> = Vec::new();
+    let mut cursor = capability.parent_id;
+    let mut seen = BTreeSet::new();
+    while let Some(parent_id) = cursor {
+        if !seen.insert(parent_id) {
+            break;
+        }
+        let Some(parent) = data.capability(parent_id) else {
+            break;
+        };
+        ancestors.push((parent.id, parent.name.clone()));
+        cursor = parent.parent_id;
+    }
+    ancestors.reverse();
+    let selected_stream = RwSignal::new(None::<ObjectId>);
+    let stream_options = {
+        let mut streams: Vec<(String, String)> = data
+            .value_streams
+            .iter()
+            .map(|stream| (stream.id.to_string(), stream.name.clone()))
+            .collect();
+        streams.sort_by(|left, right| left.1.cmp(&right.1));
+        let mut options = vec![SelectOption::new("", "Tous les value streams")];
+        options.extend(options_from_pairs(streams));
+        options
+    };
+    let stream_names: Vec<(ObjectId, String)> = data
+        .value_streams
         .iter()
-        .map(|entry| {
-            let depth = entry.depth.min(6);
-            let coverage_class = format!("coverage-{}", entry.coverage);
-            let maturity = entry
-                .maturity
-                .map(|value| format!("{value:.1}"))
-                .unwrap_or_else(|| "—".into());
-            let current = entry.id == id;
-            let gap = entry.gap;
-            let shared = entry.shared;
-            let link = format!("#/capabilities/{}", entry.id);
+        .map(|stream| (stream.id, stream.name.clone()))
+        .collect();
+    let context_bu_name = context_bu
+        .and_then(|id| data.business_unit(id))
+        .map(|unit| unit.name.clone());
+    let selected_stream_value = Signal::derive(move || {
+        selected_stream
+            .get()
+            .map(|stream_id| stream_id.to_string())
+            .unwrap_or_default()
+    });
+    let heatmap_data = data.clone();
+    let heatmap = Memo::new(move |_| {
+        capability_heatmap(
+            &heatmap_data,
+            CapabilityHeatmapScope {
+                business_unit: context_bu,
+                value_stream: selected_stream.get(),
+            },
+        )
+    });
+    let heatmap_section = move || {
+        let heatmap = heatmap.get();
+        let scope_note = selected_stream.get().and_then(|stream_id| {
+            stream_names
+                .iter()
+                .find(|(candidate, _)| *candidate == stream_id)
+                .map(|(_, name)| match &context_bu_name {
+                    Some(unit) => format!("Périmètre : {name} · business unit {unit}"),
+                    None => format!("Périmètre : {name}"),
+                })
+        });
+        let controls = Some(
             view! {
-                <li
-                    class=format!("capability-heatmap-row {coverage_class}")
-                    class:current=current
-                    style=format!("--depth:{depth}")
-                >
-                    <a class="capability-heatmap-name" href=link>{entry.name.clone()}</a>
-                    <span class="capability-heatmap-counts">
-                        {format!(
-                            "{} P · {} A · {} E",
-                            entry.product_count, entry.application_count, entry.stage_count
-                        )}
-                    </span>
-                    <span class="capability-heatmap-maturity">{maturity}</span>
-                    <span class=if gap { "badge warning" } else { "badge ghost" }>
-                        {capability_coverage_label(entry.coverage)}
-                    </span>
-                    {shared.then(|| view! { <span class="badge ghost">"Partagée"</span> })}
-                </li>
+                <label class="capability-heatmap-scope">
+                    <span>"Value stream de lecture"</span>
+                    <SearchSelect
+                        aria_label="Value stream de lecture"
+                        options=stream_options.clone()
+                        selected=selected_stream_value
+                        on_change=Callback::new(move |value: String| {
+                            selected_stream.set(parse_object_id(&value));
+                        })
+                    />
+                </label>
             }
-        })
-        .collect_view();
+            .into_any(),
+        );
+        capability_heatmap_section(
+            &heatmap,
+            Some(id),
+            "capability-map",
+            "Capability map",
+            scope_note,
+            controls,
+        )
+    };
     let mut capability_scope = BTreeSet::new();
     capability_scope.insert(id);
     capability_scope.extend(
@@ -1879,6 +2309,43 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
 
     let left_panels = vec![
         panel(
+            "Identité",
+            view! {
+                <dl class="facts">
+                    <div class="fact">
+                        <dt>"Type"</dt>
+                        <dd><span class="badge kind">"Capacité"</span></dd>
+                    </div>
+                    <div class="fact">
+                        <dt>"Niveau"</dt>
+                        <dd>{capability.level.to_string()}</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>"Criticité"</dt>
+                        <dd>{capability.criticality.label().to_string()}</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>"Maturité"</dt>
+                        <dd>{maturity_label.clone()}</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>"Parent"</dt>
+                        <dd>
+                            {match &parent {
+                                Some((parent_id, name)) => view! {
+                                    <a href=format!("#/capabilities/{parent_id}")>{name.clone()}</a>
+                                }.into_any(),
+                                None => view! {
+                                    <span class="muted">"Capacité racine"</span>
+                                }.into_any(),
+                            }}
+                        </dd>
+                    </div>
+                </dl>
+            }
+            .into_any(),
+        ),
+        panel(
             "Réalisée par",
             if product_rows.is_empty() {
                 view! { <p class="empty">"Aucun produit réalisateur."</p> }.into_any()
@@ -1975,11 +2442,20 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
             <header class="page-head">
                 <nav class="map-breadcrumb" aria-label="Fil d'Ariane">
                     <a href="#/map">"Entreprise"</a><span>"›"</span>
+                    <a href="#/library/capabilities">"Capacités"</a><span>"›"</span>
+                    {ancestors.into_iter().map(|(ancestor_id, name)| view! {
+                        <a href=format!("#/capabilities/{ancestor_id}")>{name}</a>
+                        <span>"›"</span>
+                    }).collect_view()}
                     <span aria-current="page">{capability.name.clone()}</span>
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{capability.name.clone()}</h1>
+                        <EntityKind label="Capacité" icon="#i-layers" tone="tone-blue" />
+                        <div class="entity-name-row">
+                            <h1>{capability.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::Capability />
+                        </div>
                         <p class="muted">
                             {format!(
                                 "Capacité de niveau {} · {} · maturité {}",
@@ -1992,25 +2468,14 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
                             )}
                         </p>
                     </div>
-                    <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
+                    <div class="actions">
+                        <FavoriteButton app=app id=id />
+                        <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
+                    </div>
                 </div>
             </header>
             {focus_layout(left_panels, context_card, right_panels)}
-            <section class="capability-heatmap" aria-labelledby="capability-heatmap-title">
-                <header class="capability-heatmap-head">
-                    <div>
-                        <h2 id="capability-heatmap-title">"Capability map"</h2>
-                        <p class="muted">{heatmap_summary}</p>
-                    </div>
-                    <ul class="capability-heatmap-legend" aria-label="Légende de couverture">
-                        <li><span class="swatch coverage-0"></span>"Non couverte"</li>
-                        <li><span class="swatch coverage-1"></span>"Produit seul"</li>
-                        <li><span class="swatch coverage-2"></span>"Partielle"</li>
-                        <li><span class="swatch coverage-3"></span>"Complète"</li>
-                    </ul>
-                </header>
-                <ul class="capability-heatmap-list">{heatmap_rows}</ul>
-            </section>
+            {heatmap_section}
         </main>
     }
     .into_any()
@@ -2415,7 +2880,11 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{application.name.clone()}</h1>
+                        <EntityKind label="Application" icon="#i-grid" tone="tone-orange" />
+                        <div class="entity-name-row">
+                            <h1>{application.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::Application />
+                        </div>
                         <p class="muted">
                             {format!(
                                 "Application {} · {} · {}",
@@ -2426,6 +2895,7 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
                         </p>
                     </div>
                     <div class="actions">
+                        <FavoriteButton app=app id=id />
                         <a class="btn primary" href=application_map_href.clone()>"Voir la carte L3"</a>
                         <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
                     </div>
@@ -2680,7 +3150,11 @@ pub fn ComponentPage(app: App, application: ObjectId, component: ObjectId) -> im
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{component.name.clone()}</h1>
+                        <EntityKind label="Composant" icon="#i-grid" tone="tone-orange" />
+                        <div class="entity-name-row">
+                            <h1>{component.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::ApplicationComponent />
+                        </div>
                         <p class="muted">
                             {format!(
                                 "Composant {} · {}",
@@ -2703,7 +3177,7 @@ pub fn ComponentPage(app: App, application: ObjectId, component: ObjectId) -> im
 #[component]
 fn DeployApp(app: App, application: ObjectId, nodes: Vec<(String, String)>) -> impl IntoView {
     let value = RwSignal::new(nodes.first().map(|(id, _)| id.clone()).unwrap_or_default());
-    let choices = nodes.clone();
+    let choices = options_from_pairs(nodes);
     view! {
         <form class="inline-form" on:submit=move |ev: web_sys::SubmitEvent| {
             ev.prevent_default();
@@ -2713,11 +3187,12 @@ fn DeployApp(app: App, application: ObjectId, nodes: Vec<(String, String)>) -> i
                 }
             }
         }>
-            <select aria-label="Nœud de déploiement" on:change=move |ev| value.set(input_value(&ev))>
-                {choices.into_iter().map(|(id, label)| view! {
-                    <option value=id>{label}</option>
-                }).collect_view()}
-            </select>
+            <SearchSelect
+                aria_label="Nœud de déploiement"
+                options=choices
+                selected=value
+                on_change=Callback::new(move |next| value.set(next))
+            />
             <button class="btn small" type="submit">"Déployer sur ce nœud"</button>
         </form>
     }
@@ -3014,7 +3489,11 @@ pub fn MapInterfacePage(app: App, id: ObjectId) -> impl IntoView {
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{interface.name.clone()}</h1>
+                        <EntityKind label="Interface" icon="#i-plug" tone="tone-orange" />
+                        <div class="entity-name-row">
+                            <h1>{interface.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::Interface />
+                        </div>
                         <p class="muted">
                             {format!(
                                 "Interface {} · {} · {} · {}",
@@ -3024,6 +3503,9 @@ pub fn MapInterfacePage(app: App, id: ObjectId) -> impl IntoView {
                                 interface.criticality.label()
                             )}
                         </p>
+                    </div>
+                    <div class="actions">
+                        <FavoriteButton app=app id=id />
                     </div>
                 </div>
             </header>
@@ -3045,7 +3527,7 @@ fn ConsumptionCreate(
             .map(|(id, _)| id.clone())
             .unwrap_or_default(),
     );
-    let choices = candidates;
+    let choices = options_from_pairs(candidates);
     view! {
         <form class="inline-form" on:submit=move |ev: web_sys::SubmitEvent| {
             ev.prevent_default();
@@ -3059,11 +3541,12 @@ fn ConsumptionCreate(
                 }
             }
         }>
-            <select aria-label="Consommateur à rattacher à cette version" on:change=move |ev| value.set(input_value(&ev))>
-                {choices.into_iter().map(|(id, label)| view! {
-                    <option value=id>{label}</option>
-                }).collect_view()}
-            </select>
+            <SearchSelect
+                aria_label="Consommateur à rattacher à cette version"
+                options=choices
+                selected=value
+                on_change=Callback::new(move |next| value.set(next))
+            />
             <button class="btn small" type="submit">"Ajouter le consommateur"</button>
         </form>
     }
@@ -3218,6 +3701,16 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
         .map(|site| site.name.clone())
         .unwrap_or_else(|| "Non rattaché".into());
     let site_options = data.sites.clone();
+    let site_choices = {
+        let mut options = vec![SelectOption::new("", "Non rattaché")];
+        options.extend(site_options.iter().map(|site| {
+            SelectOption::new(
+                site.id.to_string(),
+                format!("{} · {}", site.name, site.kind.label()),
+            )
+        }));
+        options
+    };
     let current_site = node.site_id;
     let context_summary = format!(
         "{} · {} · {}",
@@ -3266,23 +3759,16 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
             view! {
                 <label class="map-field">
                     <span>"Site"</span>
-                    <select
-                        aria-label="Géographie du nœud"
-                        prop:value=current_site.map(|id| id.to_string()).unwrap_or_default()
-                        on:change=move |ev| {
-                            app.run(repo().map_set_node_site(
-                                id,
-                                parse_object_id(&input_value(&ev)),
-                            ));
-                        }
-                    >
-                        <option value="">"Non rattaché"</option>
-                        {site_options.into_iter().map(|site| view! {
-                            <option value=site.id.to_string() selected=Some(site.id) == current_site>
-                                {format!("{} · {}", site.name, site.kind.label())}
-                            </option>
-                        }).collect_view()}
-                    </select>
+                    <SearchSelect
+                        aria_label="Géographie du nœud"
+                        options=site_choices
+                        selected=Signal::derive(move || {
+                            current_site.map(|id| id.to_string()).unwrap_or_default()
+                        })
+                        on_change=Callback::new(move |value: String| {
+                            app.run(repo().map_set_node_site(id, parse_object_id(&value)));
+                        })
+                    />
                 </label>
             }
             .into_any(),
@@ -3348,7 +3834,11 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
                 </nav>
                 <div class="entity-title">
                     <div>
-                        <h1>{node.name.clone()}</h1>
+                        <EntityKind label="Nœud d'infrastructure" icon="#i-server" tone="tone-slate" />
+                        <div class="entity-name-row">
+                            <h1>{node.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::Infrastructure />
+                        </div>
                         <p class="muted">
                             {format!(
                                 "Nœud {} · {} · {}",
@@ -3360,7 +3850,10 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
                             )}
                         </p>
                     </div>
-                    <a class="btn primary" href=node_map_href.clone()>"Voir la carte L4"</a>
+                    <div class="actions">
+                        <FavoriteButton app=app id=id />
+                        <a class="btn primary" href=node_map_href.clone()>"Voir la carte L4"</a>
+                    </div>
                 </div>
             </header>
             {focus_layout(left_panels, context_card, right_panels)}

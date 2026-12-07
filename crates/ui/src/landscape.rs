@@ -1,13 +1,12 @@
-//! `/` — portail Enterprise Landscape.
+//! `/` — portail Vue d'ensemble.
 //!
 //! La page d'accueil est une lecture synthétique du référentiel, pas un
-//! inventaire : capacités, valeur et business units sont trois
-//! projections du même modèle. Les filtres de contexte (business unit, géographie,
-//! recherche) restent locaux à la page ; ils ne cloisonnent pas les
-//! espaces de modélisation.
+//! inventaire : capacités, valeur et organisation sont trois projections du
+//! même modèle. Le périmètre (business unit, géographie) et la date sont
+//! partagés par la coquille ; la recherche reste locale à la page.
 
 use crate::router::{ControlTab, LibraryTab, Route};
-use crate::state::{fmt_iso_date, input_value, parse_object_id, repo, App};
+use crate::state::{fmt_iso_date, input_value, repo, App};
 use archifier_core::map::*;
 use archifier_core::ObjectId;
 use leptos::prelude::*;
@@ -64,7 +63,7 @@ struct BusinessUnitEntry {
 #[component]
 pub fn LandscapePage(app: App) -> impl IntoView {
     let data = repo().map_data();
-    let mode = RwSignal::new(LandscapeView::Capabilities);
+    let mode = RwSignal::new(LandscapeView::ValueStreams);
     let search = RwSignal::new(String::new());
 
     let empty = data.is_empty();
@@ -75,16 +74,6 @@ pub fn LandscapePage(app: App) -> impl IntoView {
         .iter()
         .filter(|interface| interface_active_on(&data, interface.id, &reference_iso))
         .count();
-    let bu_options: Vec<(String, String)> = data
-        .business_units_in_tree_order()
-        .iter()
-        .map(|(unit, depth)| {
-            (
-                unit.id.to_string(),
-                format!("{}{}", "— ".repeat(*depth), unit.name),
-            )
-        })
-        .collect();
     let bu_names: Vec<(ObjectId, String)> = data
         .business_units
         .iter()
@@ -107,6 +96,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
 
     let reset = move |_: web_sys::MouseEvent| {
         app.context_bu.set(None);
+        app.context_site.set(None);
         search.set(String::new());
     };
     let reset_context = reset;
@@ -121,6 +111,12 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                     .map(|(_, name)| name.clone())
             })
             .unwrap_or_else(|| "Toutes les business units".into())
+    };
+    let selected_site_label = move || {
+        app.context_site
+            .get()
+            .and_then(|id| repo().map_data().site(id).map(|site| site.name.clone()))
+            .unwrap_or_else(|| "Toutes les géographies".into())
     };
 
     let data_objects = data
@@ -154,13 +150,13 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                         .into_any()
                     } else {
                         view! {
-                            <a class="btn" href="#/products">"Ouvrir le portefeuille produits"</a>
+                            <a class="btn" href="#/explore?type=product">"Ouvrir la vue Produits"</a>
                         }
                         .into_any()
                     };
                     landscape_no_result(
                         "Aucune capacité dans ce périmètre.",
-                        "Élargissez le contexte ou structurez les capacités depuis le portefeuille.",
+                        "Élargissez le contexte ou structurez les capacités depuis l'Explorer.",
                         action,
                     )
                 } else {
@@ -180,7 +176,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                         .into_any()
                     } else {
                         view! {
-                            <a class="btn" href="#/products">"Voir les produits"</a>
+                            <a class="btn" href="#/explore?type=product">"Voir les produits"</a>
                         }
                         .into_any()
                     };
@@ -218,19 +214,31 @@ pub fn LandscapePage(app: App) -> impl IntoView {
             <header class="landscape-head">
                 <div class="landscape-head-main">
                     <p class="landscape-eyebrow">"Portail d'architecture"</p>
-                    <h1>"Enterprise Architecture"</h1>
+                    <h1>"Vue d'ensemble"</h1>
                     <p class="landscape-subtitle">
-                        "La lecture commune du groupe : capacités, valeur et business units."
+                        "La lecture commune de l'entreprise : capacités, valeur et organisation. Chaque tuile ouvre la fiche de l'objet, puis la carte poursuit le zoom jusqu'à l'infrastructure."
                     </p>
                     <p class="landscape-scope-line">{status}</p>
+                    <p class="landscape-drilldown">
+                        <span class="landscape-drilldown-label">"Parcours"</span>
+                        <a href="#/map">"Entreprise"</a>
+                        <span aria-hidden="true">"→"</span>
+                        <a href="#/explore">"Explorer"</a>
+                        <span aria-hidden="true">"→"</span>
+                        <span>"Produit"</span>
+                        <span aria-hidden="true">"→"</span>
+                        <span>"Application"</span>
+                        <span aria-hidden="true">"→"</span>
+                        <span>"Infrastructure"</span>
+                    </p>
                 </div>
                 <div class="landscape-head-actions">
-                    <a class="btn landscape-secondary" href="#/map">
+                    <a class="btn primary landscape-secondary" href="#/map">
                         <svg class="icon" aria-hidden="true"><use href="#i-map"></use></svg>
-                        "Ouvrir la carte"
+                        "Explorer la carte"
                     </a>
-                    <a class="btn landscape-secondary" href="#/products">
-                        "Portefeuille produits"
+                    <a class="btn landscape-secondary" href="#/explore?type=product">
+                        "Vue Produits"
                     </a>
                 </div>
             </header>
@@ -239,25 +247,10 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                 landscape_empty(app)
             } else {
                 view! {
-                    <section class="landscape-context" aria-label="Contexte d'architecture">
+                    <section class="landscape-context" aria-label="Périmètre de lecture">
                         <div class="landscape-context-filters">
-                            <label class="landscape-field">
-                                <span>"Business unit"</span>
-                                <select
-                                    aria-label="Business unit"
-                                    prop:value=move || app.context_bu.get().map(|id| id.to_string()).unwrap_or_default()
-                                    on:change=move |event| {
-                                        app.context_bu.set(parse_object_id(&input_value(&event)));
-                                    }
-                                >
-                                    <option value="">"Toutes les business units"</option>
-                                    {bu_options.into_iter().map(|(id, label)| view! {
-                                        <option value=id>{label}</option>
-                                    }).collect_view()}
-                                </select>
-                            </label>
                             <label class="landscape-search">
-                                <span class="sr-only">"Rechercher dans le paysage"</span>
+                                <span class="sr-only">"Rechercher dans la vue d'ensemble"</span>
                                 <svg class="landscape-search-icon" aria-hidden="true"><use href="#i-search"></use></svg>
                                 <input
                                     type="search"
@@ -272,6 +265,7 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                                 on:click=reset_context
                                 class:hidden=move || {
                                     app.context_bu.get().is_none()
+                                        && app.context_site.get().is_none()
                                         && search.get().trim().is_empty()
                                 }
                             >
@@ -280,15 +274,14 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                         </div>
                         <div class="landscape-context-meta">
                             <span class="landscape-context-summary">
-                                <span class="landscape-context-label">"Contexte sélectionné"</span>
+                                <span class="landscape-context-label">"Périmètre"</span>
                                 <span>{selected_bu_label}</span>
                                 <span class="dot" aria-hidden="true">"·"</span>
-                                <span>"État porté par les vues"</span>
+                                <span>{selected_site_label}</span>
+                                <span class="landscape-context-hint">"modifiable dans le bandeau"</span>
                             </span>
                             <span class="landscape-context-facts">
-                                <span><b>"—"</b><small>"Géographie"</small></span>
-                                <span><b>"Vues"</b><small>"État d'architecture"</small></span>
-                                <span><b>{reference.clone()}</b><small>"Référence"</small></span>
+                                <span><b>{reference.clone()}</b><small>"Date de référence"</small></span>
                             </span>
                         </div>
                     </section>
@@ -296,30 +289,39 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                     <section class="landscape-section" aria-labelledby="enterprise-landscape-title">
                         <header class="landscape-section-head">
                             <div>
-                                <h2 id="enterprise-landscape-title">"Enterprise Landscape"</h2>
+                                <h2 id="enterprise-landscape-title">"Lecture de l'entreprise"</h2>
                                 <p class="muted">
-                                    "Vue synthétique du groupe par capacités, valeur et business units."
+                                    "Le value stream est l'entrée métier ; capacités et organisation éclairent sa couverture."
                                 </p>
                             </div>
-                            <div class="landscape-views" role="group" aria-label="Représentation du paysage">
-                                <button
-                                    type="button"
-                                    class:active=move || mode.get() == LandscapeView::Capabilities
-                                    aria-pressed=move || (mode.get() == LandscapeView::Capabilities).to_string()
-                                    on:click=move |_| mode.set(LandscapeView::Capabilities)
-                                >"Capacités"</button>
+                            <div class="landscape-views" role="group" aria-label="Représentation de l'entreprise">
                                 <button
                                     type="button"
                                     class:active=move || mode.get() == LandscapeView::ValueStreams
                                     aria-pressed=move || (mode.get() == LandscapeView::ValueStreams).to_string()
                                     on:click=move |_| mode.set(LandscapeView::ValueStreams)
-                                >"Value streams"</button>
+                                >
+                                    <svg class="icon icon-xs" aria-hidden="true"><use href="#i-route"></use></svg>
+                                    "Value streams"
+                                </button>
+                                <button
+                                    type="button"
+                                    class:active=move || mode.get() == LandscapeView::Capabilities
+                                    aria-pressed=move || (mode.get() == LandscapeView::Capabilities).to_string()
+                                    on:click=move |_| mode.set(LandscapeView::Capabilities)
+                                >
+                                    <svg class="icon icon-xs" aria-hidden="true"><use href="#i-layers"></use></svg>
+                                    "Capacités"
+                                </button>
                                 <button
                                     type="button"
                                     class:active=move || mode.get() == LandscapeView::BusinessUnits
                                     aria-pressed=move || (mode.get() == LandscapeView::BusinessUnits).to_string()
                                     on:click=move |_| mode.set(LandscapeView::BusinessUnits)
-                                >"Business units"</button>
+                                >
+                                    <svg class="icon icon-xs" aria-hidden="true"><use href="#i-sitemap"></use></svg>
+                                    "Organisation"
+                                </button>
                             </div>
                         </header>
 
@@ -455,7 +457,7 @@ fn landscape_empty(app: App) -> AnyView {
                 </span>
                 <h2>"Votre référentiel est vide"</h2>
                 <p class="landscape-empty-lede">
-                    "L'Enterprise Landscape se construit à partir des capacités, des produits et des applications du groupe. Chargez le référentiel d'exemple ou commencez par le portefeuille."
+                    "La vue d'ensemble se construit à partir des capacités, des produits et des applications de l'entreprise. Chargez le référentiel d'exemple ou commencez par l'Explorer."
                 </p>
                 <div class="landscape-empty-actions">
                     <button
@@ -472,7 +474,7 @@ fn landscape_empty(app: App) -> AnyView {
                         <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
                         "Charger le référentiel d'exemple"
                     </button>
-                    <a class="btn btn-large" href="#/products">"Ouvrir le portefeuille"</a>
+                    <a class="btn btn-large" href="#/explore?type=product">"Ouvrir l'Explorer"</a>
                 </div>
                 <a class="landscape-onboarding-link" href="#/map">
                     "Explorer la carte"
@@ -489,11 +491,11 @@ fn landscape_empty(app: App) -> AnyView {
                     <div><i></i><i></i><i></i></div>
                 </div>
                 <div class="landscape-empty-band band-green">
-                    <span>"VALUE CREATION — CORE BUSINESS"</span>
+                    <span>"CRÉATION DE VALEUR — CŒUR DE MÉTIER"</span>
                     <div><i></i><i></i><i></i><i></i><i></i><i></i></div>
                 </div>
                 <div class="landscape-empty-band band-amber">
-                    <span>"ENTERPRISE SUPPORT"</span>
+                    <span>"SUPPORT ENTREPRISE"</span>
                     <div><i></i><i></i><i></i><i></i></div>
                 </div>
             </div>
@@ -510,14 +512,14 @@ fn landscape_empty(app: App) -> AnyView {
             <div class="catalog-start-step">
                 <span class="catalog-step-num">"2"</span>
                 <div>
-                    <strong>"Lire le paysage"</strong>
-                    <span>"Capacités, value streams et business units."</span>
+                    <strong>"Lire la vue d'ensemble"</strong>
+                    <span>"Capacités, value streams et organisation."</span>
                 </div>
             </div>
             <div class="catalog-start-step">
                 <span class="catalog-step-num">"3"</span>
                 <div>
-                    <strong>"Ouvrir le portefeuille"</strong>
+                    <strong>"Ouvrir l'Explorer"</strong>
                     <span>"Créer et rattacher vos propres produits."</span>
                 </div>
             </div>
@@ -535,9 +537,10 @@ fn build_capability_landscape(
     let mut capabilities = Vec::new();
     let mut all_apps = BTreeSet::new();
     let mut all_units = BTreeSet::new();
+    let scope = business_unit_scope(data, business_unit);
 
     for capability in &data.capabilities {
-        let products = filtered_products(data, capability.id, business_unit, site);
+        let products = filtered_products(data, capability.id, scope.as_ref(), site);
         if business_unit.is_some() && products.is_empty() {
             continue;
         }
@@ -582,6 +585,7 @@ fn build_value_streams(
     site: Option<ObjectId>,
     query: &str,
 ) -> Vec<ValueStreamEntry> {
+    let scope = business_unit_scope(data, business_unit);
     data.value_streams
         .iter()
         .filter_map(|stream| {
@@ -589,10 +593,8 @@ fn build_value_streams(
                 .products
                 .iter()
                 .filter(|product| product.primary_value_stream_id == Some(stream.id))
-                .filter(|product| {
-                    business_unit.is_none_or(|id| product.business_unit_id == Some(id))
-                        && site.is_none_or(|id| data.product_has_site(product, id))
-                })
+                .filter(|product| unit_in_scope(scope.as_ref(), product.business_unit_id))
+                .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
                 .collect();
             let text_match =
                 text_matches(&stream.name, query) || text_matches(&stream.value_proposition, query);
@@ -650,9 +652,10 @@ fn build_business_units(
     site: Option<ObjectId>,
     query: &str,
 ) -> Vec<BusinessUnitEntry> {
+    let scope = business_unit_scope(data, business_unit);
     data.business_units
         .iter()
-        .filter(|unit| business_unit.is_none_or(|id| id == unit.id))
+        .filter(|unit| unit_in_scope(scope.as_ref(), Some(unit.id)))
         .filter(|unit| site.is_none_or(|id| data.business_unit_site(unit.id) == Some(id)))
         .filter_map(|unit| {
             let text_match =
@@ -698,18 +701,38 @@ fn build_business_units(
         .collect()
 }
 
-fn filtered_products(
-    data: &MapDataset,
+fn filtered_products<'a>(
+    data: &'a MapDataset,
     capability_id: ObjectId,
-    business_unit: Option<ObjectId>,
+    business_unit_scope: Option<&BTreeSet<ObjectId>>,
     site: Option<ObjectId>,
-) -> Vec<&Product> {
+) -> Vec<&'a Product> {
     data.products
         .iter()
         .filter(|product| product.capability_ids.contains(&capability_id))
-        .filter(|product| business_unit.is_none_or(|id| product.business_unit_id == Some(id)))
+        .filter(|product| unit_in_scope(business_unit_scope, product.business_unit_id))
         .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
         .collect()
+}
+
+/// Sélectionne une business unit et tout son sous-arbre.
+fn business_unit_scope(
+    data: &MapDataset,
+    business_unit: Option<ObjectId>,
+) -> Option<BTreeSet<ObjectId>> {
+    business_unit.map(|id| {
+        let mut scope = data
+            .business_unit_descendants(id)
+            .into_iter()
+            .map(|unit| unit.id)
+            .collect::<BTreeSet<_>>();
+        scope.insert(id);
+        scope
+    })
+}
+
+fn unit_in_scope(scope: Option<&BTreeSet<ObjectId>>, unit: Option<ObjectId>) -> bool {
+    scope.is_none_or(|scope| unit.is_some_and(|id| scope.contains(&id)))
 }
 
 fn capability_matches(
@@ -806,15 +829,21 @@ fn render_capability_tile(capability: CapabilityEntry) -> AnyView {
         .maturity
         .map(|value| format!("{:.0}%", (f32::from(value) / 5.0 * 100.0).clamp(0.0, 100.0)))
         .unwrap_or_else(|| "0%".into());
+    let name = capability.name.clone();
 
     view! {
         <article class="landscape-domain">
             <header class="landscape-domain-head">
-                <h4>
-                    <a class="landscape-capability-link" href=Route::Capability { id: capability.id }.to_hash()>
-                        {capability.name}
-                    </a>
-                </h4>
+                <div class="landscape-domain-title">
+                    <span class="card-icon tone-blue" aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>
+                    </span>
+                    <h4>
+                        <a class="landscape-capability-link" href=Route::Capability { id: capability.id }.to_hash()>
+                            {name.clone()}
+                        </a>
+                    </h4>
+                </div>
                 <span class="landscape-domain-count">
                     {plural(capability.product_count, "produit", "produits")}
                 </span>
@@ -832,6 +861,13 @@ fn render_capability_tile(capability: CapabilityEntry) -> AnyView {
                 </div>
                 <span class="landscape-maturity-label">{maturity_label}</span>
             </div>
+            <footer class="landscape-domain-foot">
+                <a
+                    class="landscape-card-link"
+                    href=Route::Capability { id: capability.id }.to_hash()
+                    aria-label=format!("Ouvrir la capacité {name}")
+                >"Ouvrir la capacité"</a>
+            </footer>
         </article>
     }
     .into_any()
@@ -846,7 +882,12 @@ fn render_value_streams(entries: Vec<ValueStreamEntry>) -> AnyView {
                     href=Route::ValueStream { id: stream.id }.to_hash()
                 >
                     <header>
-                        <h3>{stream.name}</h3>
+                        <div class="landscape-value-title">
+                            <span class="card-icon tone-teal" aria-hidden="true">
+                                <svg class="icon" aria-hidden="true"><use href="#i-route"></use></svg>
+                            </span>
+                            <h3>{stream.name}</h3>
+                        </div>
                         <svg class="icon icon-xs" aria-hidden="true"><use href="#i-arrow"></use></svg>
                     </header>
                     <p class="landscape-value-proposition">{stream.proposition}</p>
@@ -873,9 +914,14 @@ fn render_business_units(entries: Vec<BusinessUnitEntry>) -> AnyView {
             {entries.into_iter().map(|unit| view! {
                 <article class="landscape-org-card">
                     <header>
-                        <div>
-                            <h3>{unit.name}</h3>
-                            <p class="muted">{unit.description}</p>
+                        <div class="landscape-org-title">
+                            <span class="card-icon tone-violet" aria-hidden="true">
+                                <svg class="icon" aria-hidden="true"><use href="#i-sitemap"></use></svg>
+                            </span>
+                            <div>
+                                <h3>{unit.name}</h3>
+                                <p class="muted">{unit.description}</p>
+                            </div>
                         </div>
                         <a
                             class="landscape-card-link"

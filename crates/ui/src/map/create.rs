@@ -1,6 +1,7 @@
 //! Création inline depuis la carte : aucun modal, aucun changement de route
 //! imposé. Les formulaires restent dans le flux de la carte (D-023 §7).
 
+use crate::design_system::{options_from_pairs, SearchSelect, SelectOption};
 use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::map::*;
 use archifier_core::ObjectId;
@@ -196,7 +197,11 @@ fn value_stream_form(app: App, teams: Vec<(String, String)>, open: RwSignal<bool
     let proposition = RwSignal::new(String::new());
     let stages = RwSignal::new(String::new());
     let owner = RwSignal::new(teams.first().map(|(id, _)| id.clone()).unwrap_or_default());
-    let team_choices = teams.clone();
+    let team_choices = {
+        let mut options = vec![SelectOption::new("", "Aucune")];
+        options.extend(options_from_pairs(teams));
+        options
+    };
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = NewValueStream {
@@ -228,12 +233,13 @@ fn value_stream_form(app: App, teams: Vec<(String, String)>, open: RwSignal<bool
             </label>
             <label class="field">
                 <span>"Équipe propriétaire"</span>
-                <select on:change=move |ev| owner.set(input_value(&ev))>
-                    <option value="">"Aucune"</option>
-                    {team_choices.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Équipe propriétaire"
+                    placeholder="Aucune"
+                    options=team_choices
+                    selected=owner
+                    on_change=Callback::new(move |value| owner.set(value))
+                />
             </label>
             <label class="field field-wide">
                 <span>"Proposition de valeur"</span>
@@ -262,6 +268,7 @@ fn product_form(
     kind_signal: RwSignal<CreateKind>,
     preset_business_unit: RwSignal<Option<ObjectId>>,
 ) -> AnyView {
+    let _ = kind_signal;
     let name = RwSignal::new(String::new());
     let kind = RwSignal::new(ProductKind::Customer.as_str().to_string());
     let criticality = RwSignal::new(Criticality::Medium.as_str().to_string());
@@ -278,23 +285,22 @@ fn product_form(
             .unwrap_or_default(),
     );
     let proposition = RwSignal::new(String::new());
-    if teams.is_empty() {
-        return view! {
-            <div class="callout">
-                <strong>"Une équipe accountable est requise."</strong>
-                <p>"Un produit a exactement une équipe responsable (PRD-001). Créez d'abord une équipe."</p>
-                <button
-                    class="btn small primary"
-                    type="button"
-                    on:click=move |_| kind_signal.set(CreateKind::Team)
-                >
-                    "Créer une équipe"
-                </button>
-            </div>
-        }
-        .into_any();
-    }
-    let team = RwSignal::new(teams[0].0.clone());
+    let team = RwSignal::new(teams.first().map(|(id, _)| id.clone()).unwrap_or_default());
+    let team_choices = {
+        let mut options = vec![SelectOption::new("", "Sans équipe (brouillon)")];
+        options.extend(options_from_pairs(teams));
+        options
+    };
+    let business_unit_choices = {
+        let mut options = vec![SelectOption::new("", "Sans business unit")];
+        options.extend(options_from_pairs(business_units));
+        options
+    };
+    let value_stream_choices = {
+        let mut options = vec![SelectOption::new("", "Non rattaché")];
+        options.extend(options_from_pairs(value_streams));
+        options
+    };
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = NewProduct {
@@ -334,29 +340,32 @@ fn product_form(
             </label>
             <label class="field">
                 <span>"Équipe accountable"</span>
-                <select on:change=move |ev| team.set(input_value(&ev))>
-                    {teams.clone().into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Équipe accountable"
+                    options=team_choices
+                    selected=team
+                    on_change=Callback::new(move |value| team.set(value))
+                />
             </label>
             <label class="field">
                 <span>"Business unit"</span>
-                <select prop:value=move || business_unit.get() on:change=move |ev| business_unit.set(input_value(&ev))>
-                    <option value="">"Sans business unit"</option>
-                    {business_units.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Business unit"
+                    placeholder="Sans business unit"
+                    options=business_unit_choices
+                    selected=business_unit
+                    on_change=Callback::new(move |value| business_unit.set(value))
+                />
             </label>
             <label class="field">
                 <span>"Value stream principal"</span>
-                <select prop:value=move || value_stream.get() on:change=move |ev| value_stream.set(input_value(&ev))>
-                    <option value="">"Non rattaché"</option>
-                    {value_streams.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Value stream principal"
+                    placeholder="Non rattaché"
+                    options=value_stream_choices
+                    selected=value_stream
+                    on_change=Callback::new(move |value| value_stream.set(value))
+                />
             </label>
             <label class="field">
                 <span>"Criticité"</span>
@@ -383,6 +392,11 @@ fn business_unit_form(app: App, open: RwSignal<bool>) -> AnyView {
     let description = RwSignal::new(String::new());
     let parent = RwSignal::new(String::new());
     let choices = business_unit_choices();
+    let parent_options = {
+        let mut options = vec![SelectOption::new("", "Aucun (racine)")];
+        options.extend(options_from_pairs(choices));
+        options
+    };
     let known = StoredValue::new(
         repo()
             .map_data()
@@ -430,12 +444,13 @@ fn business_unit_form(app: App, open: RwSignal<bool>) -> AnyView {
             </label>
             <label class="field">
                 <span>"Business unit parente"</span>
-                <select prop:value=move || parent.get() on:change=move |ev| parent.set(input_value(&ev))>
-                    <option value="">"Aucun (racine)"</option>
-                    {choices.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Business unit parente"
+                    placeholder="Aucun (racine)"
+                    options=parent_options
+                    selected=parent
+                    on_change=Callback::new(move |value| parent.set(value))
+                />
             </label>
             <label class="field field-wide">
                 <span>"Description"</span>
@@ -476,6 +491,11 @@ pub fn BusinessUnitCreate(
     let description = RwSignal::new(String::new());
     let parent = RwSignal::new(parent.map(|id| id.to_string()).unwrap_or_default());
     let choices = business_unit_choices();
+    let parent_options = {
+        let mut options = vec![SelectOption::new("", "Aucun (racine)")];
+        options.extend(options_from_pairs(choices));
+        options
+    };
     let known = StoredValue::new(
         repo()
             .map_data()
@@ -538,12 +558,13 @@ pub fn BusinessUnitCreate(
             </label>
             <label class="field">
                 <span>"Business unit parente"</span>
-                <select prop:value=move || parent.get() on:change=move |ev| parent.set(input_value(&ev))>
-                    <option value="">"Aucun (racine)"</option>
-                    {choices.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Business unit parente"
+                    placeholder="Aucun (racine)"
+                    options=parent_options
+                    selected=parent
+                    on_change=Callback::new(move |value| parent.set(value))
+                />
             </label>
             <label class="field field-wide">
                 <span>"Description"</span>
@@ -578,13 +599,17 @@ fn application_form(
     let kind = RwSignal::new(ApplicationKind::Internal.as_str().to_string());
     let criticality = RwSignal::new(Criticality::Medium.as_str().to_string());
     let node = RwSignal::new(String::new());
-    if teams.is_empty() {
-        return view! {
-            <div class="callout">"Une application a exactement une équipe opératrice (PRD-009). Créez d'abord une équipe."</div>
-        }
-        .into_any();
-    }
-    let team = RwSignal::new(teams[0].0.clone());
+    let team = RwSignal::new(teams.first().map(|(id, _)| id.clone()).unwrap_or_default());
+    let team_choices = {
+        let mut options = vec![SelectOption::new("", "Sans équipe (brouillon)")];
+        options.extend(options_from_pairs(teams));
+        options
+    };
+    let node_choices = {
+        let mut options = vec![SelectOption::new("", "Aucun (anomalie PRD-022)")];
+        options.extend(options_from_pairs(nodes));
+        options
+    };
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let node_id = crate::state::parse_object_id(&node.get());
@@ -619,20 +644,22 @@ fn application_form(
             </label>
             <label class="field">
                 <span>"Équipe opératrice"</span>
-                <select on:change=move |ev| team.set(input_value(&ev))>
-                    {teams.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Équipe opératrice"
+                    options=team_choices
+                    selected=team
+                    on_change=Callback::new(move |value| team.set(value))
+                />
             </label>
             <label class="field">
                 <span>"Nœud de déploiement"</span>
-                <select on:change=move |ev| node.set(input_value(&ev))>
-                    <option value="">"Aucun (anomalie PRD-022)"</option>
-                    {nodes.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Nœud de déploiement"
+                    placeholder="Aucun (anomalie PRD-022)"
+                    options=node_choices
+                    selected=node
+                    on_change=Callback::new(move |value| node.set(value))
+                />
             </label>
             <label class="field">
                 <span>"Criticité"</span>
@@ -668,6 +695,7 @@ fn interface_form(app: App, providers: Vec<(String, String)>, open: RwSignal<boo
         }
         .into_any();
     }
+    let provider_choices = options_from_pairs(providers);
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let provider_id = match crate::state::parse_object_id(&provider.get()) {
@@ -718,11 +746,12 @@ fn interface_form(app: App, providers: Vec<(String, String)>, open: RwSignal<boo
             </label>
             <label class="field">
                 <span>"Fournisseur"</span>
-                <select on:change=move |ev| provider.set(input_value(&ev))>
-                    {providers.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Fournisseur"
+                    options=provider_choices
+                    selected=provider
+                    on_change=Callback::new(move |value| provider.set(value))
+                />
             </label>
             <label class="field">
                 <span>"Niveau"</span>
@@ -811,6 +840,11 @@ fn node_form(app: App, teams: Vec<(String, String)>, open: RwSignal<bool>) -> An
     let kind = RwSignal::new(TechnologyNodeKind::Cluster.as_str().to_string());
     let environment = RwSignal::new(Environment::Prod.as_str().to_string());
     let team = RwSignal::new(teams.first().map(|(id, _)| id.clone()).unwrap_or_default());
+    let team_choices = {
+        let mut options = vec![SelectOption::new("", "Aucune")];
+        options.extend(options_from_pairs(teams));
+        options
+    };
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = NewNode {
@@ -851,12 +885,13 @@ fn node_form(app: App, teams: Vec<(String, String)>, open: RwSignal<bool>) -> An
             </label>
             <label class="field">
                 <span>"Équipe fournisseur"</span>
-                <select on:change=move |ev| team.set(input_value(&ev))>
-                    <option value="">"Aucune"</option>
-                    {teams.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Équipe fournisseur"
+                    placeholder="Aucune"
+                    options=team_choices
+                    selected=team
+                    on_change=Callback::new(move |value| team.set(value))
+                />
             </label>
             <div class="actions field-wide">
                 <button class="btn primary" type="submit">"Créer le nœud"</button>
@@ -1062,6 +1097,12 @@ pub fn ProductCreate(
     let criticality = RwSignal::new(Criticality::Medium.as_str().to_string());
     let team_choice = RwSignal::new(default_team);
     let stream_choice = RwSignal::new(default_stream);
+    let team_options = options_from_pairs(teams);
+    let stream_options = {
+        let mut options = vec![SelectOption::new("", "- Hors value stream -")];
+        options.extend(options_from_pairs(streams));
+        options
+    };
     let proposition = RwSignal::new(String::new());
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
@@ -1112,21 +1153,23 @@ pub fn ProductCreate(
             </label>
             <label class="field">
                 <span>"Équipe accountable"</span>
-                <select prop:value=move || team_choice.get() on:change=move |ev| team_choice.set(input_value(&ev))>
-                    {teams.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Équipe accountable"
+                    options=team_options
+                    selected=team_choice
+                    on_change=Callback::new(move |value| team_choice.set(value))
+                />
             </label>
             {value_stream.is_none().then(move || view! {
                 <label class="field">
                     <span>"Value stream principal"</span>
-                    <select prop:value=move || stream_choice.get() on:change=move |ev| stream_choice.set(input_value(&ev))>
-                        <option value="">"- Hors value stream -"</option>
-                        {streams.into_iter().map(|(id, label)| view! {
-                            <option value=id>{label}</option>
-                        }).collect_view()}
-                    </select>
+                    <SearchSelect
+                        aria_label="Value stream principal"
+                        placeholder="- Hors value stream -"
+                        options=stream_options
+                        selected=stream_choice
+                        on_change=Callback::new(move |value| stream_choice.set(value))
+                    />
                 </label>
             })}
             <label class="field">
@@ -1186,6 +1229,12 @@ pub fn ApplicationCreate(
     let criticality = RwSignal::new(Criticality::Medium.as_str().to_string());
     let team_choice = RwSignal::new(default_team);
     let node_choice = RwSignal::new(default_node);
+    let team_options = options_from_pairs(teams);
+    let node_options = {
+        let mut options = vec![SelectOption::new("", "Aucun (anomalie PRD-022)")];
+        options.extend(options_from_pairs(nodes));
+        options
+    };
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = NewApplication {
@@ -1232,21 +1281,23 @@ pub fn ApplicationCreate(
             </label>
             <label class="field">
                 <span>"Équipe opératrice"</span>
-                <select prop:value=move || team_choice.get() on:change=move |ev| team_choice.set(input_value(&ev))>
-                    {teams.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Équipe opératrice"
+                    options=team_options
+                    selected=team_choice
+                    on_change=Callback::new(move |value| team_choice.set(value))
+                />
             </label>
             {node.is_none().then(move || view! {
                 <label class="field">
                     <span>"Nœud de déploiement"</span>
-                    <select prop:value=move || node_choice.get() on:change=move |ev| node_choice.set(input_value(&ev))>
-                        <option value="">"Aucun (anomalie PRD-022)"</option>
-                        {nodes.into_iter().map(|(id, label)| view! {
-                            <option value=id>{label}</option>
-                        }).collect_view()}
-                    </select>
+                    <SearchSelect
+                        aria_label="Nœud de déploiement"
+                        placeholder="Aucun (anomalie PRD-022)"
+                        options=node_options
+                        selected=node_choice
+                        on_change=Callback::new(move |value| node_choice.set(value))
+                    />
                 </label>
             })}
             <label class="field">
@@ -1298,6 +1349,12 @@ pub fn CapabilityCreate(
     let criticality = RwSignal::new(Criticality::Medium.as_str().to_string());
     let parent_choice = RwSignal::new(default_parent);
     let stage_choice = RwSignal::new(default_stage);
+    let parent_options = {
+        let mut options = vec![SelectOption::new("", "Aucune (niveau 1)")];
+        options.extend(options_from_pairs(capabilities.clone()));
+        options
+    };
+    let stage_options = options_from_pairs(stages.clone());
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = NewCapability {
@@ -1336,22 +1393,24 @@ pub fn CapabilityCreate(
             {(parent.is_none() && !capabilities.is_empty()).then(move || view! {
                 <label class="field">
                     <span>"Capacité parente"</span>
-                    <select prop:value=move || parent_choice.get() on:change=move |ev| parent_choice.set(input_value(&ev))>
-                        <option value="">"Aucune (niveau 1)"</option>
-                        {capabilities.into_iter().map(|(id, label)| view! {
-                            <option value=id>{label}</option>
-                        }).collect_view()}
-                    </select>
+                    <SearchSelect
+                        aria_label="Capacité parente"
+                        placeholder="Aucune (niveau 1)"
+                        options=parent_options
+                        selected=parent_choice
+                        on_change=Callback::new(move |value| parent_choice.set(value))
+                    />
                 </label>
             })}
             {(stage.is_none() && !stages.is_empty()).then(move || view! {
                 <label class="field">
                     <span>"Étape du value stream"</span>
-                    <select prop:value=move || stage_choice.get() on:change=move |ev| stage_choice.set(input_value(&ev))>
-                        {stages.into_iter().map(|(id, label)| view! {
-                            <option value=id>{label}</option>
-                        }).collect_view()}
-                    </select>
+                    <SearchSelect
+                        aria_label="Étape du value stream"
+                        options=stage_options
+                        selected=stage_choice
+                        on_change=Callback::new(move |value| stage_choice.set(value))
+                    />
                 </label>
             })}
             <div class="actions field-wide">
@@ -1385,6 +1444,11 @@ pub fn ValueStreamCreate(
     let proposition = RwSignal::new(String::new());
     let stages = RwSignal::new(String::new());
     let owner = RwSignal::new(default_team);
+    let team_options = {
+        let mut options = vec![SelectOption::new("", "Aucune")];
+        options.extend(options_from_pairs(teams));
+        options
+    };
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = NewValueStream {
@@ -1420,12 +1484,13 @@ pub fn ValueStreamCreate(
             {team.is_none().then(move || view! {
                 <label class="field">
                     <span>"Équipe propriétaire"</span>
-                    <select prop:value=move || owner.get() on:change=move |ev| owner.set(input_value(&ev))>
-                        <option value="">"Aucune"</option>
-                        {teams.into_iter().map(|(id, label)| view! {
-                            <option value=id>{label}</option>
-                        }).collect_view()}
-                    </select>
+                    <SearchSelect
+                        aria_label="Équipe propriétaire"
+                        placeholder="Aucune"
+                        options=team_options
+                        selected=owner
+                        on_change=Callback::new(move |value| owner.set(value))
+                    />
                 </label>
             })}
             <label class="field field-wide">
@@ -1596,6 +1661,11 @@ pub fn NodeCreate(
     let kind = RwSignal::new(TechnologyNodeKind::Cluster.as_str().to_string());
     let environment = RwSignal::new(Environment::Prod.as_str().to_string());
     let team_choice = RwSignal::new(default_team);
+    let team_options = {
+        let mut options = vec![SelectOption::new("", "Aucune")];
+        options.extend(options_from_pairs(teams));
+        options
+    };
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = NewNode {
@@ -1642,12 +1712,13 @@ pub fn NodeCreate(
             </label>
             <label class="field">
                 <span>"Équipe fournisseur"</span>
-                <select prop:value=move || team_choice.get() on:change=move |ev| team_choice.set(input_value(&ev))>
-                    <option value="">"Aucune"</option>
-                    {teams.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Équipe fournisseur"
+                    placeholder="Aucune"
+                    options=team_options
+                    selected=team_choice
+                    on_change=Callback::new(move |value| team_choice.set(value))
+                />
             </label>
             <div class="actions field-wide">
                 <button class="btn primary" type="submit">"Créer le nœud lié"</button>
@@ -1689,6 +1760,7 @@ pub fn ComponentCreate(
     let name = RwSignal::new(String::new());
     let kind = RwSignal::new(ComponentKind::Component.as_str().to_string());
     let application_choice = RwSignal::new(default_application);
+    let application_options = options_from_pairs(applications);
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let Some(application_id) = parse_object_id(&application_choice.get()).or(application)
@@ -1732,16 +1804,18 @@ pub fn ComponentCreate(
             {application.is_none().then(move || view! {
                 <label class="field">
                     <span>"Application"</span>
-                    <select prop:value=move || application_choice.get() on:change=move |ev| application_choice.set(input_value(&ev))>
-                        {applications.into_iter().map(|(id, label)| view! {
-                            <option value=id>{label}</option>
-                        }).collect_view()}
-                    </select>
+                    <SearchSelect
+                        aria_label="Application"
+                        options=application_options
+                        selected=application_choice
+                        on_change=Callback::new(move |value| application_choice.set(value))
+                    />
                 </label>
             })}
             <div class="actions field-wide">
                 <button class="btn primary" type="submit">"Créer le composant"</button>
             </div>
         </form>
-    }.into_any()
+    }
+    .into_any()
 }

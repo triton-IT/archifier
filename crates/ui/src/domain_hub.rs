@@ -5,6 +5,8 @@
 //! informations, technologies, initiatives et décisions qui traversent les
 //! produits de la business unit.
 
+use crate::components::{EntityKind, FavoriteButton};
+use crate::entity_help::{EntityHelp, EntityHelpTopic};
 use crate::map::create::{BusinessUnitCreate, CreateMenu, CreateSection, ProductCreate};
 use crate::router::Route;
 use crate::state::{fmt_iso_date, repo, App};
@@ -29,7 +31,9 @@ pub fn BusinessUnitHubPage(app: App, id: ObjectId) -> AnyView {
 
     // La fiche business unit devient le contexte global.
     Effect::new(move |_| {
-        app.context_bu.set(Some(id));
+        if app.context_bu.get_untracked() != Some(id) {
+            app.context_bu.set(Some(id));
+        }
     });
 
     let domain_scope: BTreeSet<ObjectId> = std::iter::once(id)
@@ -321,8 +325,11 @@ pub fn BusinessUnitHubPage(app: App, id: ObjectId) -> AnyView {
                 </nav>
                 <div class="entity-title domain-hub-title">
                     <div>
-                        <p class="domain-hub-eyebrow">"Business unit"</p>
-                        <h1>{domain.name.clone()}</h1>
+                        <EntityKind label="Business unit" icon="#i-sitemap" tone="tone-violet" />
+                        <div class="entity-name-row">
+                            <h1>{domain.name.clone()}</h1>
+                            <EntityHelp topic=EntityHelpTopic::BusinessUnit />
+                        </div>
                         <p class="domain-hub-description">
                             {if domain.description.trim().is_empty() {
                                 "Description de la business unit à documenter.".into()
@@ -347,8 +354,9 @@ pub fn BusinessUnitHubPage(app: App, id: ObjectId) -> AnyView {
                         })}
                     </div>
                     <div class="actions">
+                        <FavoriteButton app=app id=id />
                         <a class="btn" href="#/map">"Carte de l'entreprise"</a>
-                        <a class="btn" href="#/products">"Portefeuille produits"</a>
+                        <a class="btn" href="#/explore?type=product">"Voir les produits"</a>
                     </div>
                 </div>
             </header>
@@ -357,60 +365,80 @@ pub fn BusinessUnitHubPage(app: App, id: ObjectId) -> AnyView {
                 {hub_card(
                     "Capabilités",
                     plural(capability_count, "capacité", "capacités"),
+                    "#i-layers",
+                    "tone-blue",
                     capabilities,
                     Some(("Explorer les capacités", "#/library/capabilities")),
                 )}
                 {hub_card(
                     "Value streams",
                     plural(value_stream_ids.len(), "value stream", "value streams"),
+                    "#i-route",
+                    "tone-teal",
                     value_streams,
                     Some(("Explorer les value streams", "#/library/value-streams")),
                 )}
                 {hub_card(
                     "Organisation",
                     format!("{} · {}", plural(subdomain_count, "sous-unité", "sous-unités"), plural(team_ids.len(), "équipe", "équipes")),
+                    "#i-sitemap",
+                    "tone-violet",
                     organisation_body,
                     Some(("Gérer les business units", "#/business-units")),
                 )}
                 {hub_card(
                     "Applications",
                     plural(application_count, "application", "applications"),
+                    "#i-grid",
+                    "tone-orange",
                     applications,
                     Some(("Voir la carte applicative", "#/map")),
                 )}
                 {hub_card(
                     "Interfaces",
                     plural(interface_count, "interface", "interfaces"),
+                    "#i-plug",
+                    "tone-orange",
                     interfaces,
                     Some(("Explorer les interfaces", "#/library/interfaces")),
                 )}
                 {hub_card(
                     "Information",
                     plural(information_count, "objet de données", "objets de données"),
+                    "#i-database",
+                    "tone-teal",
                     information,
                     Some(("Explorer les objets", "#/library/objects")),
                 )}
                 {hub_card(
                     "Technology",
                     plural(node_ids.len(), "nœud", "nœuds"),
+                    "#i-server",
+                    "tone-slate",
                     nodes,
                     Some(("Voir l'infrastructure", "#/map")),
                 )}
                 {hub_card(
                     "Processus",
                     plural(process_count, "processus", "processus"),
+                    "#i-process",
+                    "tone-blue",
                     processes,
                     Some(("Explorer les processus", "#/library/objects")),
                 )}
                 {hub_card(
                     "Roadmap",
                     plural(initiative_count, "initiative", "initiatives"),
+                    "#i-flag",
+                    "tone-violet",
                     roadmap_body,
                     Some(("Voir les vues & stories", "#/library")),
                 )}
                 {hub_card(
                     "Décisions d'architecture",
                     "0 décision".to_string(),
+                    "#i-check",
+                    "tone-red",
                     decisions_body,
                     Some(("Voir les revues", "#/library/reviews")),
                 )}
@@ -419,7 +447,12 @@ pub fn BusinessUnitHubPage(app: App, id: ObjectId) -> AnyView {
             <div class="domain-hub-bottom">
                 <section class="card domain-hub-products" aria-labelledby="domain-hub-products-title">
                     <header class="card-head domain-hub-card-head">
-                        <h2 id="domain-hub-products-title">"Produits de la business unit"</h2>
+                        <h2 class="card-title" id="domain-hub-products-title">
+                            <span class="card-icon tone-blue" aria-hidden="true">
+                                <svg class="icon" aria-hidden="true"><use href="#i-product"></use></svg>
+                            </span>
+                            <span>"Produits de la business unit"</span>
+                        </h2>
                         <span class="domain-hub-count">
                             {plural(products.len(), "produit", "produits")}
                         </span>
@@ -449,11 +482,23 @@ pub fn BusinessUnitHubPage(app: App, id: ObjectId) -> AnyView {
     .into_any()
 }
 
-fn hub_card(title: &str, meta: String, body: AnyView, footer: Option<(&str, &str)>) -> AnyView {
+fn hub_card(
+    title: &str,
+    meta: String,
+    icon: &'static str,
+    tone: &'static str,
+    body: AnyView,
+    footer: Option<(&str, &str)>,
+) -> AnyView {
     view! {
         <section class="card domain-hub-card">
             <header class="card-head domain-hub-card-head">
-                <h2>{title.to_string()}</h2>
+                <h2 class="card-title">
+                    <span class=format!("card-icon {tone}") aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href=icon></use></svg>
+                    </span>
+                    <span>{title.to_string()}</span>
+                </h2>
                 <span class="domain-hub-count">{meta}</span>
             </header>
             <div class="card-body">

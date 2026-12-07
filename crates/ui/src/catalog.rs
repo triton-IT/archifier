@@ -1,4 +1,4 @@
-//! `/` — Portefeuille de produits (D-025).
+//! `#/explore?type=product` — vue Produits de l'Explorer (D-025, Option B).
 //!
 //! L'accueil est une lecture filtrable du référentiel, pas la carte. Chaque
 //! carte produit résume les relations utiles (équipe, value stream, capacités,
@@ -8,13 +8,17 @@
 //! visibles, les facettes avancées s'ouvrent à la demande. Les filtres actifs
 //! sont toujours lisibles et retirables un par un.
 
+use crate::components::{ExplorerPersonal, ExplorerSavedViews, ExplorerTabs, FavoriteButton};
+use crate::design_system::{options_from_pairs, SearchSelect, SelectOption};
 use crate::map::create::{CreateKind, CreateTray};
+use crate::prefs;
 use crate::router::Route;
-use crate::state::{input_value, parse_object_id, repo, App};
+use crate::state::{business_unit_scope, input_value, parse_object_id, repo, App};
 use archifier_core::catalog::*;
 use archifier_core::map::*;
 use archifier_core::ObjectId;
 use leptos::prelude::*;
+use std::collections::BTreeSet;
 
 /// Teintes stables des business units dans l'en-tête de groupe.
 const GROUP_DOTS: [&str; 6] = [
@@ -22,7 +26,7 @@ const GROUP_DOTS: [&str; 6] = [
 ];
 
 #[component]
-pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
+pub fn ProductCatalogPage(app: App, query: ProductQuery, view: ExplorerView) -> impl IntoView {
     let mut query = query;
     let requested_bu = query.business_unit_ids.first().copied();
     if requested_bu.is_none() {
@@ -57,7 +61,23 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
     let kind = RwSignal::new(CreateKind::Product);
     let create_bu = RwSignal::new(None::<ObjectId>);
     let data = repo().map_data();
-    let catalog = product_catalog(&data, &query);
+    let mut catalog_query = query.clone();
+    catalog_query.business_unit_ids = business_unit_scope(&data, &query.business_unit_ids);
+    let mut catalog = product_catalog(&data, &catalog_query);
+    let personal_ids: Option<BTreeSet<ObjectId>> = match view {
+        ExplorerView::All => None,
+        ExplorerView::Favorites => Some(prefs::favorites()),
+        ExplorerView::Recent => Some(prefs::recents().into_iter().collect()),
+        ExplorerView::Mine => Some(data.responsibility_object_ids(&repo().current_user())),
+    };
+    if let Some(ids) = &personal_ids {
+        catalog.items.retain(|card| ids.contains(&card.id));
+        for group in &mut catalog.groups {
+            group.items.retain(|card| ids.contains(&card.id));
+        }
+        catalog.groups.retain(|group| !group.items.is_empty());
+        catalog.filtered = catalog.items.len();
+    }
 
     let team_lookup: Vec<(ObjectId, String)> = data
         .teams
@@ -134,6 +154,82 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
     let query_gap = query.clone();
     let query_sort = query.clone();
 
+    let business_unit_options = {
+        let mut options = vec![SelectOption::new("", "Toutes les business units")];
+        options.extend(options_from_pairs(business_units));
+        options
+    };
+    let team_options = {
+        let mut options = vec![SelectOption::new("", "Toutes les équipes")];
+        options.extend(options_from_pairs(teams));
+        options
+    };
+    let value_stream_options = {
+        let mut options = vec![SelectOption::new("", "Tous les value streams")];
+        options.extend(options_from_pairs(value_streams));
+        options
+    };
+    let capability_options = {
+        let mut options = vec![SelectOption::new("", "Toutes les capacités")];
+        options.extend(options_from_pairs(capabilities));
+        options
+    };
+    let application_options = {
+        let mut options = vec![SelectOption::new("", "Toutes les applications")];
+        options.extend(options_from_pairs(applications));
+        options
+    };
+    let selected_bu = Signal::derive({
+        let query = query_bu.clone();
+        move || {
+            query
+                .business_unit_ids
+                .first()
+                .map(|id| id.to_string())
+                .unwrap_or_default()
+        }
+    });
+    let selected_team = Signal::derive({
+        let query = query_team.clone();
+        move || {
+            query
+                .team_ids
+                .first()
+                .map(|id| id.to_string())
+                .unwrap_or_default()
+        }
+    });
+    let selected_value_stream = Signal::derive({
+        let query = query_stream.clone();
+        move || {
+            query
+                .value_stream_ids
+                .first()
+                .map(|id| id.to_string())
+                .unwrap_or_default()
+        }
+    });
+    let selected_capability = Signal::derive({
+        let query = query_capability.clone();
+        move || {
+            query
+                .capability_ids
+                .first()
+                .map(|id| id.to_string())
+                .unwrap_or_default()
+        }
+    });
+    let selected_application = Signal::derive({
+        let query = query_application.clone();
+        move || {
+            query
+                .application_ids
+                .first()
+                .map(|id| id.to_string())
+                .unwrap_or_default()
+        }
+    });
+
     let create = move |value: CreateKind| {
         create_bu.set(None);
         kind.set(value);
@@ -156,6 +252,9 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
         &application_lookup,
     );
 
+    let mut explorer_query = ExplorerQuery::products(query.clone());
+    explorer_query.view = view;
+
     let body = if is_empty {
         catalog_onboarding(app, open, kind, create_bu)
     } else if catalog.items.is_empty() {
@@ -164,7 +263,7 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
         view! {
             <div class="catalog-group-hint">
                 <p class="muted">
-                    "Le portefeuille est encore plat. Créez une business unit pour regrouper les produits par entité organisationnelle."
+                    "La vue Produits est encore plate. Créez une business unit pour regrouper les produits par entité organisationnelle."
                 </p>
                 <div class="catalog-group-hint-actions">
                     <button
@@ -182,7 +281,7 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
                 </div>
             </div>
             <section class="catalog-grid" aria-label="Produits">
-                {catalog.items.into_iter().map(product_card).collect_view()}
+                {catalog.items.into_iter().map(|card| product_card(app, card)).collect_view()}
             </section>
         }
         .into_any()
@@ -239,7 +338,7 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
                                 </div>
                             </header>
                             <section class="catalog-grid">
-                                {group.items.into_iter().map(product_card).collect_view()}
+                                {group.items.into_iter().map(|card| product_card(app, card)).collect_view()}
                             </section>
                         </section>
                     }
@@ -251,16 +350,19 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
 
     view! {
         <main class="page catalog-page">
+            <ExplorerTabs app=app active=ExplorerObjectType::Product query=explorer_query.clone() />
+            <ExplorerPersonal app=app query=explorer_query.clone() />
+            <ExplorerSavedViews app=app query=explorer_query.clone() />
             <header class="catalog-head">
                 <div class="catalog-head-main">
-                    <p class="catalog-eyebrow">"Portefeuille de produits"</p>
+                    <p class="catalog-eyebrow">"Explorer"</p>
                     <h1>"Produits"</h1>
                     <p class="catalog-count">
                         <span><strong>{total}</strong>{" "}{if total > 1 { "produits" } else { "produit" }}</span>
                         {if is_empty {
                             view! {
                                 <span class="catalog-count-sep" aria-hidden="true">"·"</span>
-                                <span>"Portefeuille vide"</span>
+                                <span>"Référentiel vide"</span>
                             }.into_any()
                         } else {
                             view! {
@@ -348,42 +450,32 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
 
                         <label class="catalog-facet">
                             <span class="catalog-facet-label">"Business unit"</span>
-                            <select
-                                aria-label="Business unit"
-                                on:change=move |ev| {
-                                    let value = input_value(&ev);
+                            <SearchSelect
+                                aria_label="Business unit"
+                                options=business_unit_options
+                                selected=selected_bu
+                                on_change=Callback::new(move |value: String| {
                                     let bu = parse_object_id(&value);
                                     app.context_bu.set(bu);
                                     let mut next = query_bu.clone();
                                     next.business_unit_ids = bu.into_iter().collect();
                                     app.navigate(Route::Products(next));
-                                }
-                            >
-                                <option value="" selected=query.business_unit_ids.is_empty()>"Toutes les business units"</option>
-                                {business_units.into_iter().map(|(id, label)| {
-                                    let selected = query.business_unit_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
-                                    view! { <option value=id selected=selected>{label}</option> }
-                                }).collect_view()}
-                            </select>
+                                })
+                            />
                         </label>
 
                         <label class="catalog-facet">
                             <span class="catalog-facet-label">"Équipe"</span>
-                            <select
-                                aria-label="Équipe"
-                                on:change=move |ev| {
-                                    let value = input_value(&ev);
+                            <SearchSelect
+                                aria_label="Équipe"
+                                options=team_options
+                                selected=selected_team
+                                on_change=Callback::new(move |value: String| {
                                     let mut next = query_team.clone();
                                     next.team_ids = parse_object_id(&value).into_iter().collect();
                                     app.navigate(Route::Products(next));
-                                }
-                            >
-                                <option value="" selected=query.team_ids.is_empty()>"Toutes"</option>
-                                {teams.into_iter().map(|(id, label)| {
-                                    let selected = query.team_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
-                                    view! { <option value=id selected=selected>{label}</option> }
-                                }).collect_view()}
-                            </select>
+                                })
+                            />
                         </label>
 
                         <label class="catalog-facet">
@@ -486,56 +578,44 @@ pub fn ProductCatalogPage(app: App, query: ProductQuery) -> impl IntoView {
 
                         <label class="catalog-filter">
                             <span>"Value stream"</span>
-                            <select
-                                on:change=move |ev| {
-                                    let value = input_value(&ev);
+                            <SearchSelect
+                                aria_label="Value stream"
+                                options=value_stream_options
+                                selected=selected_value_stream
+                                on_change=Callback::new(move |value: String| {
                                     let mut next = query_stream.clone();
                                     next.value_stream_ids = parse_object_id(&value).into_iter().collect();
                                     app.navigate(Route::Products(next));
-                                }
-                            >
-                                <option value="" selected=query.value_stream_ids.is_empty()>"Tous les value streams"</option>
-                                {value_streams.into_iter().map(|(id, label)| {
-                                    let selected = query.value_stream_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
-                                    view! { <option value=id selected=selected>{label}</option> }
-                                }).collect_view()}
-                            </select>
+                                })
+                            />
                         </label>
 
                         <label class="catalog-filter">
                             <span>"Capacité"</span>
-                            <select
-                                on:change=move |ev| {
-                                    let value = input_value(&ev);
+                            <SearchSelect
+                                aria_label="Capacité"
+                                options=capability_options
+                                selected=selected_capability
+                                on_change=Callback::new(move |value: String| {
                                     let mut next = query_capability.clone();
                                     next.capability_ids = parse_object_id(&value).into_iter().collect();
                                     app.navigate(Route::Products(next));
-                                }
-                            >
-                                <option value="" selected=query.capability_ids.is_empty()>"Toutes les capacités"</option>
-                                {capabilities.into_iter().map(|(id, label)| {
-                                    let selected = query.capability_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
-                                    view! { <option value=id selected=selected>{label}</option> }
-                                }).collect_view()}
-                            </select>
+                                })
+                            />
                         </label>
 
                         <label class="catalog-filter">
                             <span>"Application"</span>
-                            <select
-                                on:change=move |ev| {
-                                    let value = input_value(&ev);
+                            <SearchSelect
+                                aria_label="Application"
+                                options=application_options
+                                selected=selected_application
+                                on_change=Callback::new(move |value: String| {
                                     let mut next = query_application.clone();
                                     next.application_ids = parse_object_id(&value).into_iter().collect();
                                     app.navigate(Route::Products(next));
-                                }
-                            >
-                                <option value="" selected=query.application_ids.is_empty()>"Toutes les applications"</option>
-                                {applications.into_iter().map(|(id, label)| {
-                                    let selected = query.application_ids.first().map(|value| value.to_string()).as_deref() == Some(id.as_str());
-                                    view! { <option value=id selected=selected>{label}</option> }
-                                }).collect_view()}
-                            </select>
+                                })
+                            />
                         </label>
 
                         <label class="catalog-filter">
@@ -844,7 +924,7 @@ fn catalog_onboarding(
                     <span class="dot" aria-hidden="true"></span>
                     "Bien démarrer"
                 </span>
-                <h2>"Votre portefeuille est vide"</h2>
+                <h2>"Votre référentiel produits est vide"</h2>
                 <p class="catalog-onboarding-lede">
                     "Le produit est le point d'entrée de votre carte. Il relie une équipe, des capacités, des applications et des interfaces. Créez le premier, puis rattachez-lui son équipe responsable."
                 </p>
@@ -866,7 +946,7 @@ fn catalog_onboarding(
                         type="button"
                         on:click=move |_| {
                             match app.run(repo().load_demo_map()) {
-                                Some(true) => app.notify("Référentiel d'exemple chargé : explorez le portefeuille, puis remplacez-le par vos produits."),
+                                Some(true) => app.notify("Référentiel d'exemple chargé : explorez la vue Produits, puis remplacez-la par vos produits."),
                                 Some(false) => app.notify("Le référentiel contient déjà des objets : l'exemple n'a pas été chargé."),
                                 None => {}
                             }
@@ -951,7 +1031,7 @@ fn catalog_no_result(app: App) -> AnyView {
                 <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
             </span>
             <h2>"Aucun produit ne correspond à ces filtres."</h2>
-            <p class="muted">"Élargissez un critère ou repartez du portefeuille complet."</p>
+            <p class="muted">"Élargissez un critère ou repartez de la vue Produits complète."</p>
             <a
                 class="btn primary"
                 href="#/products"
@@ -964,7 +1044,8 @@ fn catalog_no_result(app: App) -> AnyView {
     .into_any()
 }
 
-fn product_card(card: ProductCard) -> AnyView {
+fn product_card(app: App, card: ProductCard) -> AnyView {
+    let card_id = card.id;
     let href = Route::Product { id: card.id }.to_hash();
     let map = Route::Map(
         MapQuery::map_default()
@@ -1013,8 +1094,15 @@ fn product_card(card: ProductCard) -> AnyView {
 
     view! {
         <article class="product-card">
-            <a class="product-card-main" href=href.clone()>
+            <a
+                class="product-card-main"
+                href=href.clone()
+                on:click=move |_| prefs::record_recent(card_id)
+            >
                 <header class="product-card-head">
+                    <span class="card-icon tone-blue" aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href="#i-product"></use></svg>
+                    </span>
                     <h2>{card.name.clone()}</h2>
                 </header>
                 <div class="product-card-tags">
@@ -1065,6 +1153,7 @@ fn product_card(card: ProductCard) -> AnyView {
                     <span title=interface_title><strong>{total_interfaces}</strong> " " {interface_word}</span>
                 </div>
                 <div class="product-card-links">
+                    <FavoriteButton app=app id=card_id />
                     <a
                         class="product-card-map"
                         href=map

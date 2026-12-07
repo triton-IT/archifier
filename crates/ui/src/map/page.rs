@@ -8,14 +8,16 @@
 //! Les panneaux (signaux, liste, détail d'une route) sont des tiroirs ouverts à
 //! la demande : aucun panneau vide ne reste affiché.
 
+use crate::design_system::{options_from_pairs, SearchSelect, SelectOption};
 use crate::map::commands;
 use crate::map::create::{CreateKind, CreateTray};
 use crate::map::palette::MapPalette;
 use crate::map::viewport::{
-    MapGesture, MapGroupResize, MapLinkSource, MapNodeDrag, MapPan, MapSelection, MapViewport,
+    pinch_geometry, MapGesture, MapGroupResize, MapLinkSource, MapNodeDrag, MapPan, MapSelection,
+    MapViewport,
 };
 use crate::router::Route;
-use crate::state::{fmt_iso_date, input_value, is_checked, repo, App};
+use crate::state::{business_unit_scope, fmt_iso_date, input_value, is_checked, repo, App};
 use archifier_core::map::*;
 use archifier_core::ObjectId;
 use leptos::html::Input;
@@ -28,6 +30,25 @@ enum MapDrawer {
     List,
     About,
     Ports,
+}
+
+/// Pointeur actif sur le canevas, en coordonnées écran. Deux pointeurs
+/// déclenchent le pincement ; le premier continue de déplacer le canevas.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MapPointer {
+    id: i32,
+    x: f64,
+    y: f64,
+}
+
+/// Pincement en cours : distance de départ et point monde ancré sous le milieu
+/// des doigts. Le point reste sous les doigts pendant le zoom et le déplacement.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MapPinch {
+    start_distance: f64,
+    world_x: f64,
+    world_y: f64,
+    start_viewport: MapViewport,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -56,15 +77,22 @@ impl LassoRect {
 #[component]
 pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
     let mut query = query;
-    if let Some(business_unit) = app.context_bu.get() {
-        query.filters.business_unit_ids = vec![business_unit];
+    if query.filters.business_unit_ids.is_empty() {
+        if let Some(business_unit) = app.context_bu.get() {
+            let data = repo().map_data();
+            query.filters.business_unit_ids = business_unit_scope(&data, &[business_unit]);
+        }
     }
-    if let Some(site) = app.context_site.get() {
-        query.filters.site_ids = vec![site];
+    if query.filters.site_ids.is_empty() {
+        if let Some(site) = app.context_site.get() {
+            query.filters.site_ids = vec![site];
+        }
     }
-    let reference = app.context_date.get();
-    if !reference.trim().is_empty() {
-        query.date = Some(reference);
+    if query.date.is_none() {
+        let reference = app.context_date.get();
+        if !reference.trim().is_empty() {
+            query.date = Some(reference);
+        }
     }
     let open = RwSignal::new(false);
     // L'accueil ouvre la création sur le produit (D-024) ; l'équipe
@@ -174,6 +202,15 @@ fn map_header(
         .first()
         .map(|id| id.to_string())
         .unwrap_or_default();
+    let team_options = {
+        let mut options = vec![SelectOption::new("", "Toutes")];
+        options.extend(options_from_pairs(teams));
+        options
+    };
+    let selected_team_signal = Signal::derive({
+        let selected_team = selected_team.clone();
+        move || selected_team.clone()
+    });
     let show_reading = has_products && (!projection.nodes.is_empty() || has_filters);
     let signal_count = projection
         .anomalies
@@ -462,23 +499,19 @@ fn map_header(
                                         </label>
                                         <label class="map-field">
                                             <span>"Équipe accountable"</span>
-                                            <select
-                                                on:change=move |ev| {
-                                                    let value = input_value(&ev);
+                                            <SearchSelect
+                                                aria_label="Équipe accountable"
+                                                placeholder="Toutes"
+                                                options=team_options
+                                                selected=selected_team_signal
+                                                on_change=Callback::new(move |value: String| {
                                                     selected.set(None);
                                                     let mut next = query_filter_team.clone();
                                                     next.filters.team_ids =
                                                         value.trim().parse::<ObjectId>().ok().into_iter().collect();
                                                     app.navigate(Route::Map(next));
-                                                }
-                                            >
-                                                <option value="" selected=selected_team.is_empty()>"Toutes"</option>
-                                                {teams.iter().map(|(id, label)| view! {
-                                                    <option value=id.clone() selected=id == &selected_team>
-                                                        {label.clone()}
-                                                    </option>
-                                                }).collect_view()}
-                                            </select>
+                                                })
+                                            />
                                         </label>
                                         <label class="map-field">
                                             <span>"Niveau d'interface"</span>
@@ -829,7 +862,7 @@ fn map_stage(
     let crowded = projection
         .anomalies
         .iter()
-        .find(|issue| issue.code == "MAP-003")
+        .find(|issue| issue.code == "MAP-ERR-003")
         .map(|issue| issue.message.clone());
     let canvas = map_canvas(
         app,
@@ -1590,10 +1623,10 @@ fn onboarding(
         )
     } else if has_team {
         format!(
-            "L'équipe « {team_name} » est prête. Ajoutez un produit pour le voir apparaître sur la carte, ou repassez par le portefeuille."
+            "L'équipe « {team_name} » est prête. Ajoutez un produit pour le voir apparaître sur la carte, ou repassez par l'Explorer."
         )
     } else {
-        "Le portefeuille de produits est l'accueil. Créez un produit pour commencer, puis ouvrez sa carte.".to_string()
+        "L'Explorer est l'accueil de lecture. Créez un produit pour commencer, puis ouvrez sa carte.".to_string()
     };
 
     let create = move |value: CreateKind| {
@@ -1679,7 +1712,7 @@ fn onboarding(
                 </ol>
 
                 <div class="map-onboarding-foot">
-                    <a class="btn ghost small" href="#/products">"Ouvrir le portefeuille de produits"</a>
+                    <a class="btn ghost small" href="#/explore?type=product">"Ouvrir la vue Produits"</a>
                 </div>
 
                 {repo_empty.then(|| view! {
@@ -1772,6 +1805,138 @@ fn map_canvas(
     let pending_group = RwSignal::new(None::<Vec<ObjectId>>);
     let group_name = RwSignal::new(String::new());
     let lasso_nodes = nodes.clone();
+    let pointers = RwSignal::new(Vec::<MapPointer>::new());
+    let pinch = RwSignal::new(None::<MapPinch>);
+
+    let on_pointer_down_capture = move |ev: web_sys::PointerEvent| {
+        let mut active = pointers.get_untracked();
+        active.retain(|pointer| pointer.id != ev.pointer_id());
+        active.push(MapPointer {
+            id: ev.pointer_id(),
+            x: ev.client_x() as f64,
+            y: ev.client_y() as f64,
+        });
+        pointers.set(active.clone());
+
+        // Le pincement demande deux doigts, hors mode lasso. Le premier doigt a
+        // déjà pu commencer un déplacement : on l'annule sans écrire d'ancre.
+        if active.len() != 2 || lasso_mode.get_untracked() {
+            return;
+        }
+        let Some(svg) = svg_from_target(ev.target()) else {
+            return;
+        };
+        let rect = svg.get_bounding_client_rect();
+        let current = viewport.get_untracked();
+        let (distance, mid_x, mid_y) =
+            pinch_geometry((active[0].x, active[0].y), (active[1].x, active[1].y));
+        if distance < 1.0 {
+            return;
+        }
+        let (world_x, world_y) = current.world_at(
+            rect.width(),
+            rect.height(),
+            mid_x,
+            mid_y,
+            rect.left(),
+            rect.top(),
+        );
+        for pointer in &active {
+            let _ = svg.set_pointer_capture(pointer.id);
+        }
+        pinch.set(Some(MapPinch {
+            start_distance: distance,
+            world_x,
+            world_y,
+            start_viewport: current,
+        }));
+        gesture.set(None);
+        lasso.set(None);
+        ev.prevent_default();
+        ev.stop_propagation();
+    };
+
+    let on_pointer_move_capture = move |ev: web_sys::PointerEvent| {
+        let mut active = pointers.get_untracked();
+        let Some(pointer) = active
+            .iter_mut()
+            .find(|pointer| pointer.id == ev.pointer_id())
+        else {
+            return;
+        };
+        pointer.x = ev.client_x() as f64;
+        pointer.y = ev.client_y() as f64;
+        pointers.set(active.clone());
+
+        let Some(state) = pinch.get_untracked() else {
+            return;
+        };
+        if active.len() < 2 {
+            return;
+        }
+        let Some(svg) = svg_from_target(ev.target()) else {
+            return;
+        };
+        let rect = svg.get_bounding_client_rect();
+        let (distance, mid_x, mid_y) =
+            pinch_geometry((active[0].x, active[0].y), (active[1].x, active[1].y));
+        let factor = (distance / state.start_distance).clamp(0.2, 5.0);
+        viewport.set(state.start_viewport.zoomed_around(
+            factor,
+            state.world_x,
+            state.world_y,
+            rect.width(),
+            rect.height(),
+            mid_x,
+            mid_y,
+            rect.left(),
+            rect.top(),
+        ));
+        ev.prevent_default();
+        ev.stop_propagation();
+    };
+
+    let on_pointer_up_capture = move |ev: web_sys::PointerEvent| {
+        let mut active = pointers.get_untracked();
+        active.retain(|pointer| pointer.id != ev.pointer_id());
+        pointers.set(active.clone());
+
+        if pinch.get_untracked().is_none() {
+            return;
+        }
+        if active.len() >= 2 {
+            return;
+        }
+
+        // Fin du pincement : si un doigt reste posé, il reprend le déplacement
+        // là où il est, sans saut. Sinon le canevas redevient inerte.
+        pinch.set(None);
+        gesture.set(None);
+        if let Some(pointer) = active.first() {
+            if let Some(svg) = svg_from_target(ev.target()) {
+                let rect = svg.get_bounding_client_rect();
+                let current = viewport.get_untracked();
+                let scale = current.scale_in(rect.width(), rect.height());
+                gesture.set(Some(MapGesture::Pan(MapPan {
+                    start_client_x: pointer.x,
+                    start_client_y: pointer.y,
+                    origin_x: current.x,
+                    origin_y: current.y,
+                    scale,
+                })));
+            }
+        }
+        ev.prevent_default();
+        ev.stop_propagation();
+    };
+
+    let on_pointer_cancel_capture = move |ev: web_sys::PointerEvent| {
+        let mut active = pointers.get_untracked();
+        active.retain(|pointer| pointer.id != ev.pointer_id());
+        pointers.set(active);
+        pinch.set(None);
+        gesture.set(None);
+    };
 
     let on_wheel = move |ev: web_sys::WheelEvent| {
         if ev.ctrl_key() || ev.meta_key() {
@@ -1797,6 +1962,9 @@ fn map_canvas(
 
     let on_background_down = move |ev: web_sys::PointerEvent| {
         if ev.button() != 0 {
+            return;
+        }
+        if pinch.get_untracked().is_some() || pointers.get_untracked().len() > 1 {
             return;
         }
         selected.set(None);
@@ -1868,7 +2036,7 @@ fn map_canvas(
                         y: pan.origin_y,
                         ..*viewport
                     };
-                    *viewport = start.panned(dx, dy);
+                    *viewport = start.dragged(dx, dy);
                 });
             }
             MapGesture::Node(mut drag) => {
@@ -2004,6 +2172,10 @@ fn map_canvas(
                 viewBox=move || viewport.get().view_box()
                 tabindex="0"
                 on:wheel=on_wheel
+                on:pointerdown:capture=on_pointer_down_capture
+                on:pointermove:capture=on_pointer_move_capture
+                on:pointerup:capture=on_pointer_up_capture
+                on:pointercancel:capture=on_pointer_cancel_capture
                 on:pointerdown=on_background_down
                 on:pointermove=on_move
                 on:pointerup=on_up
@@ -2221,11 +2393,24 @@ fn map_canvas(
             })}
 
             <p class="map-gesture-hint" aria-hidden="true">
-                "Maj + flèches pour déplacer · Glisser pour ancrer · Lasso « Grouper » · Molette pour zoomer · Double-clic pour entrer"
+                "Maj + flèches pour déplacer · Glisser pour ancrer · Lasso « Grouper » · Molette ou pincement pour zoomer · Double-clic pour entrer"
             </p>
         </div>
     }
     .into_any()
+}
+
+fn map_node_icon(kind: MapObjectKind) -> &'static str {
+    crate::components::glyph_icon(match kind {
+        MapObjectKind::Product => "product",
+        MapObjectKind::Application => "application",
+        MapObjectKind::Component => "component",
+        MapObjectKind::Node => "node",
+        MapObjectKind::Capability => "capability",
+        MapObjectKind::Team => "team",
+        MapObjectKind::Stage => "stage",
+        MapObjectKind::Interface => "interface",
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2253,9 +2438,10 @@ fn map_node_view(
         .iter()
         .map(|mark| format!("lens-{}", mark.lens.as_str().to_ascii_lowercase()))
         .collect();
-    let visible_label = truncate(&node.label, 22);
-    let visible_sub = truncate(node.sublabel.as_deref().unwrap_or(""), 24);
-    let visible_badge = truncate(&badge, 28);
+    let icon = map_node_icon(node.object_kind);
+    let visible_label = truncate(&node.label, 20);
+    let visible_sub = truncate(node.sublabel.as_deref().unwrap_or(""), 22);
+    let visible_badge = truncate(&badge, 26);
     let visible_overlay = truncate(&overlay_text, 34);
     let visible_secondary = if visible_overlay.is_empty() {
         visible_badge.clone()
@@ -2445,10 +2631,18 @@ fn map_node_view(
             on:keydown=on_key
         >
             <rect x=node.x y=node.y width=node.w height=node.h rx="10"></rect>
-            <text x=node.x + 12.0 y=node.y + 24.0 class="map-node-label">{visible_label}</text>
-            <text x=node.x + 12.0 y=node.y + 42.0 class="map-node-sub">{visible_sub}</text>
+            <use
+                href=icon
+                x=node.x + 9.0
+                y=node.y + 7.0
+                width="16"
+                height="16"
+                class="map-node-icon"
+            ></use>
+            <text x=node.x + 28.0 y=node.y + 24.0 class="map-node-label">{visible_label}</text>
+            <text x=node.x + 28.0 y=node.y + 42.0 class="map-node-sub">{visible_sub}</text>
             {(!visible_secondary.is_empty()).then(|| view! {
-                <text x=node.x + 12.0 y=node.y + 56.0 class="map-node-badge">{visible_secondary}</text>
+                <text x=node.x + 28.0 y=node.y + 56.0 class="map-node-badge">{visible_secondary}</text>
             })}
             {(!aggregated).then(|| view! {
                 <circle

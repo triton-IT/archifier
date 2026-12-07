@@ -4,7 +4,9 @@
 //! forme réelle est `#/<chemin>`. Les alias (`/model/diagrams/:id`,
 //! `/view/domains/:id`) restent résolus sans redirection d'historique.
 
-use archifier_core::catalog::{ProductGap, ProductQuery, ProductSort};
+use archifier_core::catalog::{
+    ExplorerObjectType, ExplorerQuery, ExplorerView, ProductGap, ProductQuery, ProductSort,
+};
 use archifier_core::map::{
     Criticality, InterfaceExposure, InterfaceLevel, LifecycleState, MapQuery, ProductKind,
 };
@@ -92,7 +94,10 @@ impl ViewLink {
     }
 
     fn from_query(query: &BTreeMap<String, String>) -> Self {
-        let zoom = query.get("zoom").and_then(|v| v.parse().ok());
+        let zoom = query
+            .get("zoom")
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|zoom| (0.25..=4.0).contains(zoom));
         let x = query.get("x").and_then(|v| v.parse().ok());
         let y = query.get("y").and_then(|v| v.parse().ok());
         let focus = query
@@ -126,7 +131,9 @@ impl ViewLink {
 pub enum Route {
     /// Portail Enterprise Landscape, accueil `/`.
     Landscape,
-    /// Portefeuille de produits, `#/products` (D-025).
+    /// Explorer multi-objets, `#/explore` (Option B).
+    Explore(ExplorerQuery),
+    /// Vue Produits de l'Explorer, `#/products` (D-025) — alias.
     Products(ProductQuery),
     /// Carte de l'entreprise et navigation par zoom (D-023/025).
     Map(MapQuery),
@@ -250,22 +257,25 @@ pub fn parse_hash(hash: &str) -> Route {
         }
         ["landscape"] => Route::Landscape,
         ["atelier"] => Route::Atelier,
-        ["map"] | ["map", "enterprise"] => Route::Map(MapQuery::from_params(
-            query
-                .get("scope")
-                .map(String::as_str)
-                .unwrap_or("ENTERPRISE"),
-            query
-                .get("level")
-                .map(String::as_str)
-                .unwrap_or("ENTERPRISE"),
-            query.get("lens").map(String::as_str).unwrap_or("PRODUCT"),
-            query.get("date").map(String::as_str),
-            query.get("focus").map(String::as_str).unwrap_or_default(),
-            query.get("filter").map(String::as_str),
-            query.get("mode").map(String::as_str).unwrap_or("read"),
-        )),
+        ["map"] | ["map", "enterprise"] => {
+            let caption = query.get("caption").map(|value| decode(value));
+            let mut map_query = MapQuery::from_params(
+                query
+                    .get("scope")
+                    .map(String::as_str)
+                    .unwrap_or("ENTERPRISE"),
+                query.get("level").map(String::as_str).unwrap_or(""),
+                query.get("lens").map(String::as_str).unwrap_or(""),
+                query.get("date").map(String::as_str),
+                query.get("focus").map(String::as_str).unwrap_or_default(),
+                query.get("filter").map(String::as_str),
+                query.get("mode").map(String::as_str).unwrap_or("read"),
+            );
+            map_query.caption = caption;
+            Route::Map(map_query)
+        }
         ["products"] => Route::Products(product_query_from_params(&query)),
+        ["explore"] => Route::Explore(explorer_query_from_params(&query)),
         ["products", id] => match ObjectId::from_str(id) {
             Ok(id) => Route::Product { id },
             Err(_) => Route::NotFound(hash.to_string()),
@@ -313,7 +323,7 @@ pub fn parse_hash(hash: &str) -> Route {
             Ok(id) => Route::MapInterface { id },
             Err(_) => Route::NotFound(hash.to_string()),
         },
-        ["business-units"] | ["domains"] => Route::BusinessUnits {
+        ["business-units"] | ["domains"] | ["organisation"] => Route::BusinessUnits {
             focus: query
                 .get("focus")
                 .and_then(|value| ObjectId::from_str(value).ok()),
@@ -404,7 +414,12 @@ pub fn parse_hash(hash: &str) -> Route {
         ),
         ["view", "interfaces", id] => parse_object(hash, id).map_or_else(
             || Route::NotFound(hash.to_string()),
-            |id| Route::Interface { id, version: None },
+            |id| Route::Interface {
+                id,
+                version: query
+                    .get("version")
+                    .and_then(|value| ObjectId::from_str(value).ok()),
+            },
         ),
         ["view", "versions", id] => parse_object(hash, id).map_or_else(
             || Route::NotFound(hash.to_string()),
@@ -459,6 +474,34 @@ fn product_query_from_params(query: &BTreeMap<String, String>) -> ProductQuery {
     }
 }
 
+fn explorer_query_from_params(query: &BTreeMap<String, String>) -> ExplorerQuery {
+    let object_type = query
+        .get("type")
+        .and_then(|value| ExplorerObjectType::parse(value))
+        .unwrap_or_default();
+    let view = query
+        .get("view")
+        .and_then(|value| ExplorerView::parse(value))
+        .unwrap_or_default();
+    let saved_view_id = query
+        .get("saved")
+        .cloned()
+        .filter(|value| !value.is_empty());
+    let search = query.get("q").cloned().unwrap_or_default();
+    let product = if object_type == ExplorerObjectType::Product {
+        product_query_from_params(query)
+    } else {
+        ProductQuery::default()
+    };
+    ExplorerQuery {
+        object_type,
+        view,
+        saved_view_id,
+        search,
+        product,
+    }
+}
+
 fn parse_ids(value: Option<&String>) -> Vec<ObjectId> {
     value
         .map(|value| {
@@ -479,6 +522,27 @@ fn parse_values<T>(value: Option<&String>, parse: impl Fn(&str) -> Option<T>) ->
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn explorer_query_params(query: &ExplorerQuery) -> Vec<String> {
+    let mut parts = Vec::new();
+    if query.object_type != ExplorerObjectType::All {
+        parts.push(format!("type={}", query.object_type.as_str()));
+    }
+    if query.view != ExplorerView::All {
+        parts.push(format!("view={}", query.view.as_str()));
+    }
+    if let Some(saved) = &query.saved_view_id {
+        if !saved.is_empty() {
+            parts.push(format!("saved={}", encode(saved)));
+        }
+    }
+    if query.object_type == ExplorerObjectType::Product {
+        parts.extend(product_query_params(&query.product));
+    } else if !query.search.trim().is_empty() {
+        parts.push(format!("q={}", encode(query.search.trim())));
+    }
+    parts
 }
 
 fn product_query_params(query: &ProductQuery) -> Vec<String> {
@@ -633,6 +697,14 @@ impl Route {
     pub fn to_hash(&self) -> String {
         match self {
             Self::Landscape => "#/".into(),
+            Self::Explore(query) => {
+                if query.is_default() {
+                    "#/explore".into()
+                } else {
+                    let parts = explorer_query_params(query);
+                    format!("#/explore?{}", parts.join("&"))
+                }
+            }
             Self::Products(query) => {
                 let parts = product_query_params(query);
                 if parts.is_empty() {
@@ -763,12 +835,28 @@ impl Route {
         matches!(self, Self::Products(_) | Self::Product { .. })
     }
 
+    /// Destination Explorer : annuaire multi-objets et vue Produits.
+    pub fn is_explorer(&self) -> bool {
+        matches!(
+            self,
+            Self::Explore(_) | Self::Products(_) | Self::Product { .. }
+        )
+    }
+
     pub fn is_landscape(&self) -> bool {
         matches!(self, Self::Landscape)
     }
 
     pub fn is_business_units(&self) -> bool {
         matches!(self, Self::BusinessUnits { .. } | Self::BusinessUnit { .. })
+    }
+
+    /// Espace « Organisation » : axe business unit et géographies.
+    pub fn is_organization(&self) -> bool {
+        matches!(
+            self,
+            Self::BusinessUnits { .. } | Self::BusinessUnit { .. } | Self::Sites
+        )
     }
 
     pub fn is_sites(&self) -> bool {
@@ -803,15 +891,49 @@ mod tests {
     }
 
     #[test]
-    fn home_opens_landscape_and_products_catalog() {
+    fn home_opens_overview_portal() {
         assert_eq!(parse_hash(""), Route::Landscape);
         assert_eq!(parse_hash("#/"), Route::Landscape);
         assert_eq!(parse_hash("#/landscape"), Route::Landscape);
+        assert_eq!(parse_hash("#/atelier"), Route::Atelier);
+    }
+
+    #[test]
+    fn products_route_opens_catalog() {
         assert_eq!(
             parse_hash("#/products"),
             Route::Products(ProductQuery::home())
         );
-        assert_eq!(parse_hash("#/atelier"), Route::Atelier);
+    }
+
+    #[test]
+    fn explore_route_opens_explorer() {
+        assert_eq!(
+            parse_hash("#/explore"),
+            Route::Explore(ExplorerQuery::home())
+        );
+        match parse_hash("#/explore?type=product&team=01ARZ3NDEKTSV4RRFFQ69G5FAV&view=FAVORITES") {
+            Route::Explore(query) => {
+                assert_eq!(query.object_type, ExplorerObjectType::Product);
+                assert_eq!(query.view, ExplorerView::Favorites);
+                assert_eq!(query.product.team_ids, vec![oid()]);
+            }
+            other => panic!("route inattendue : {other:?}"),
+        }
+    }
+
+    #[test]
+    fn products_route_is_explore_product_alias() {
+        let route = parse_hash(&format!("#/explore?type=product&q=api&team={ID}"));
+        match route.clone() {
+            Route::Explore(query) => {
+                assert_eq!(query.object_type, ExplorerObjectType::Product);
+                assert_eq!(query.product.search, "api");
+                assert_eq!(query.product.team_ids, vec![oid()]);
+            }
+            other => panic!("route inattendue : {other:?}"),
+        }
+        assert_eq!(parse_hash(&route.to_hash()), route);
     }
 
     #[test]
@@ -824,7 +946,7 @@ mod tests {
                         archifier_core::map::MapScopeKind::Enterprise
                     );
                     assert_eq!(query.level, MapLevel::Enterprise);
-                    assert_eq!(query.primary_lens(), MapLens::Product);
+                    assert_eq!(query.primary_lens(), MapLens::Value);
                 }
                 other => panic!("route inattendue pour {hash:?} : {other:?}"),
             }
@@ -833,9 +955,12 @@ mod tests {
 
     #[test]
     fn home_deep_link_restores_product_filters() {
-        let route = parse_hash(&format!(
-            "#/?team={ID}&kind=PLATFORM&lifecycle=RUN&criticality=HIGH&sort=CRITICALITY"
-        ));
+        let query =
+            format!("team={ID}&kind=PLATFORM&lifecycle=RUN&criticality=HIGH&sort=CRITICALITY");
+        // Forme canonique : `#/products?…`.
+        let route = parse_hash(&format!("#/products?{query}"));
+        // Ancien lien : `#/?…` reste un alias de compatibilité.
+        assert_eq!(parse_hash(&format!("#/?{query}")), route);
         match route {
             Route::Products(query) => {
                 assert_eq!(query.team_ids, vec![oid()]);
@@ -931,6 +1056,17 @@ mod tests {
             parse_hash("#/domains"),
             Route::BusinessUnits { focus: None }
         );
+        assert_eq!(
+            parse_hash("#/organisation"),
+            Route::BusinessUnits { focus: None }
+        );
+    }
+
+    #[test]
+    fn organization_space_covers_sites() {
+        assert!(Route::BusinessUnits { focus: None }.is_organization());
+        assert!(Route::Sites.is_organization());
+        assert!(!Route::Landscape.is_organization());
     }
 
     #[test]
@@ -1095,6 +1231,8 @@ mod tests {
     fn hash_roundtrip_for_each_route() {
         for route in [
             Route::Landscape,
+            Route::Explore(ExplorerQuery::home()),
+            Route::Explore(ExplorerQuery::products(ProductQuery::home())),
             Route::Products(ProductQuery::home()),
             {
                 let mut query = ProductQuery::home();

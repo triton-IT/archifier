@@ -21,7 +21,8 @@ pub mod validation;
 pub mod view_command;
 
 pub use catalog::{
-    product_catalog, ProductCard, ProductCatalog, ProductGap, ProductQuery, ProductSort,
+    product_catalog, ExplorerObjectType, ExplorerQuery, ExplorerView, ProductCard, ProductCatalog,
+    ProductGap, ProductQuery, ProductSort,
 };
 pub use changeset::{ChangeOperation, ChangeOrigin, ChangeSet, ChangeSetStatus, ObjectRef};
 pub use contract_diff::*;

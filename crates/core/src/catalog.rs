@@ -229,6 +229,182 @@ pub struct ProductGroup {
     pub items: Vec<ProductCard>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ExplorerObjectType {
+    #[default]
+    All,
+    Product,
+    ValueStream,
+    Capability,
+    Application,
+    Interface,
+    Team,
+    BusinessUnit,
+    Infrastructure,
+}
+
+impl ExplorerObjectType {
+    pub const ALL: &'static [Self] = &[
+        Self::All,
+        Self::Product,
+        Self::ValueStream,
+        Self::Capability,
+        Self::Application,
+        Self::Interface,
+        Self::Team,
+        Self::BusinessUnit,
+        Self::Infrastructure,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Product => "product",
+            Self::ValueStream => "value-stream",
+            Self::Capability => "capability",
+            Self::Application => "application",
+            Self::Interface => "interface",
+            Self::Team => "team",
+            Self::BusinessUnit => "business-unit",
+            Self::Infrastructure => "infrastructure",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "Tous",
+            Self::Product => "Produits",
+            Self::ValueStream => "Value streams",
+            Self::Capability => "Capacités",
+            Self::Application => "Applications",
+            Self::Interface => "Interfaces",
+            Self::Team => "Équipes",
+            Self::BusinessUnit => "Business units",
+            Self::Infrastructure => "Infrastructure",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "" | "ALL" | "TOUS" => Some(Self::All),
+            "PRODUCT" | "PRODUIT" | "PRODUITS" => Some(Self::Product),
+            "VALUE_STREAM" | "VALUE-STREAM" | "VS" => Some(Self::ValueStream),
+            "CAPABILITY" | "CAPACITE" | "CAPACITÉ" => Some(Self::Capability),
+            "APPLICATION" => Some(Self::Application),
+            "INTERFACE" => Some(Self::Interface),
+            "TEAM" | "EQUIPE" | "ÉQUIPE" => Some(Self::Team),
+            "BUSINESS_UNIT" | "BUSINESS-UNIT" | "BU" => Some(Self::BusinessUnit),
+            "INFRASTRUCTURE" | "NODE" | "NOEUD" | "NŒUD" => Some(Self::Infrastructure),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ExplorerView {
+    #[default]
+    All,
+    Favorites,
+    Mine,
+    Recent,
+}
+
+impl ExplorerView {
+    pub const ALL: &'static [Self] = &[Self::All, Self::Favorites, Self::Mine, Self::Recent];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "ALL",
+            Self::Favorites => "FAVORITES",
+            Self::Mine => "MINE",
+            Self::Recent => "RECENT",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "Tous",
+            Self::Favorites => "Favoris",
+            Self::Mine => "Mes responsabilités",
+            Self::Recent => "Récents",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "" | "ALL" | "TOUS" => Some(Self::All),
+            "FAVORITES" | "FAVORIS" => Some(Self::Favorites),
+            "MINE" | "MES_RESPONSABILITES" | "MES_RESPONSABILITÉS" => Some(Self::Mine),
+            "RECENT" | "RECENTS" | "RÉCENTS" => Some(Self::Recent),
+            _ => None,
+        }
+    }
+}
+
+/// Requête de l'Explorer (C-10 §6.5).
+///
+/// La vue Produits réutilise `ProductQuery` : le type `Product` porte alors les
+/// facettes du catalogue. Les autres types ne portent que la recherche et la
+/// vue personnelle ; leurs facettes sont une cible additive.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExplorerQuery {
+    pub object_type: ExplorerObjectType,
+    pub view: ExplorerView,
+    pub saved_view_id: Option<String>,
+    pub search: String,
+    pub product: ProductQuery,
+}
+
+impl Default for ExplorerQuery {
+    fn default() -> Self {
+        Self {
+            object_type: ExplorerObjectType::All,
+            view: ExplorerView::All,
+            saved_view_id: None,
+            search: String::new(),
+            product: ProductQuery::default(),
+        }
+    }
+}
+
+impl ExplorerQuery {
+    pub fn home() -> Self {
+        Self::default()
+    }
+
+    /// Vue Produits : les filtres produit existants sont conservés.
+    pub fn products(product: ProductQuery) -> Self {
+        Self {
+            object_type: ExplorerObjectType::Product,
+            view: ExplorerView::All,
+            saved_view_id: None,
+            search: product.search.clone(),
+            product,
+        }
+    }
+
+    pub fn is_default(&self) -> bool {
+        self.object_type == ExplorerObjectType::All
+            && self.view == ExplorerView::All
+            && self.saved_view_id.is_none()
+            && self.search.trim().is_empty()
+            && self.product.is_default()
+    }
+
+    pub fn active_filter_count(&self) -> usize {
+        let mut count = self.product.active_filter_count();
+        if !self.search.trim().is_empty() && self.search.trim() != self.product.search.trim() {
+            count += 1;
+        }
+        if self.view != ExplorerView::All {
+            count += 1;
+        }
+        count
+    }
+}
+
 pub fn product_catalog(data: &MapDataset, query: &ProductQuery) -> ProductCatalog {
     let anomalies = dataset_anomalies(data);
     let mut items = Vec::new();

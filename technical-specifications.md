@@ -3,10 +3,11 @@
 | | |
 |---|---|
 | **Document** | Spécifications techniques d'implémentation |
-| **Version** | 1.0 |
-| **Date** | 17 novembre 2026 |
-| **Entrée** | `functional-specifications.md` (v0.1, 757 lignes) |
+| **Version** | 1.1 — 6 décembre 2026 (D-044 : renvois vers C-01/C-02/C-06, statut documentaire) |
+| **Date** | 17 novembre 2026 (révisé le 6 décembre 2026) |
+| **Entrée** | `functional-specifications.md`, contrats `docs/contracts/*` |
 | **Statut** | Prêt pour découpage en lots d'implémentation |
+| **Statut documentaire** | **Normatif** pour l'architecture, l'API, le stockage et les règles `BR-*`/`MM-*` ; **informatif** pour les types, schémas, routes et codes détaillés, qui appartiennent aux contrats (voir `docs/documentation-governance.md`) |
 | **Portée** | MVP1 / v0.1 uniquement. Aucune fonctionnalité « après MVP1 » n'est spécifiée ici. |
 
 ---
@@ -22,10 +23,11 @@ Conventions :
 - Les identifiants entre backticks (`BR-002`, `MM-REL-001`, `WP-05`) sont des références stables et **doivent rester identiques** dans le code, les tests et les messages d'erreur.
 - Les extraits de code sont **normatifs sur la forme**, illustratifs sur les détails sans conséquence.
 
-> **État courant (D-028 / D-029, 4 décembre 2026).** L'accueil `/` est le portail
-> Enterprise Architecture ; le portefeuille de produits est sur `#/products`, la carte sur
-> `#/map`. Le contexte BU / domaine / date est partagé et persisté. Les décisions
-> d'architecture sont consolidées dans `docs/technical-specifications-decisions.md`.
+> **État courant (D-028 / D-029, 4 décembre 2026 ; avenant Option B, 6 décembre 2026).**
+> L'accueil `/` est le portail Enterprise Architecture ; l'**Explorer** est sur `#/explore`,
+> sa vue **Produits** sur `#/products` (alias), la carte sur `#/map`. Le contexte BU / date
+> est partagé et persisté. Les décisions d'architecture sont consolidées dans
+> `docs/technical-specifications-decisions.md`.
 
 ### 0.1 Décisions ouvertes héritées des spécifications fonctionnelles
 
@@ -859,6 +861,10 @@ pub struct ValidationIssue {
 }
 ```
 
+> **Codes.** Les codes `DSG-*`, `REV-409`, `CMD-*`, `DGM-*`, `LINK-*`, `TPL-*` sont
+> définis par **C-08** ; les codes `PRD-*`, `BU-*`, `MAP-ERR-*` par **C-10**. Cette spec
+> ne possède que `BR-*` (§8.1), `MM-*` (§8.2), `OAS-*` (§11) et les codes IA (§13).
+
 ### 8.1 Règles temporelles (BR-001 → BR-012)
 
 ```rust
@@ -967,7 +973,11 @@ MVP1 : comptes locaux, capacités identiques pour tous, pas de RBAC/ABAC (hors p
 - Toute requête non `GET`/`HEAD` exige un en-tête `X-CSRF-Token` égal au cookie `archifier_csrf` (double-submit).
 - Bootstrap : `archifier-server admin create-user --email ... --name ...` en CLI.
 
-### 9.3 Domaines
+### 9.3 Domaines (legacy) et business units
+
+> En cible v0.4, ces routes sont servies par `/api/business-units` et `/api/business-units/{id}`.
+> `/api/domains` et `/api/business-domains` restent des alias legacy ; le domaine est un
+> espace de vues, pas un propriétaire (D-042).
 
 ```text
 GET    /api/domains                          ?q=&lifecycle=&limit=&cursor=
@@ -1588,14 +1598,13 @@ Le front affiche la liste des `source` sous la réponse, sous forme de pastilles
 
 ### 14.2 Contraintes de validation
 
-| Code | Règle |
-|---|---|
-| `DGM-001` | `object_id` d'un nœud inexistant |
-| `DGM-002` | Deux nœuds avec le même `id` dans un diagramme |
-| `DGM-003` | Une arête référence une relation dont la source ou la cible n'est **pas** représentée dans le diagramme (avertissement, non bloquant : une arête peut être « sortante ») |
-| `DGM-004` | `relationship_id` référençant un objet qui n'est pas une `Relationship` |
-| `DGM-005` | Géométrie non finie ou dimensions ≤ 0 |
-| `DGM-006` | Plus de **1 000** nœuds par diagramme (limite dure, protège NFR-007) |
+Les codes `DGM-001..015` sont définis par **C-08 §8** (layout, croquis, validité).
+Cette spec ne les recopie plus ; elle garde seulement les contraintes d'architecture :
+
+- `kind` d'un nœud ∈ `ELEMENT | INTERFACE | DIAGRAM_REF | GROUP` ;
+- un nœud référence un objet existant, jamais une copie ;
+- une arête ne crée jamais de relation ;
+- le plafond de nœuds est une limite dure (NFR-007).
 
 ### 14.3 Rendu côté front
 
@@ -1611,74 +1620,39 @@ L’Atelier est un **éditeur de vue** adossé au référentiel. Techniquement, 
 
 #### 14.4.1 Métadonnées de vue
 
-Le layout existant est étendu de façon **additive** (schéma 2, migration sans perte) :
+Le layout schéma 2, ses champs, ses valeurs par défaut et sa migration depuis le schéma 1
+sont fixés par **C-02**. Cette spec ne recopie plus le JSON ni la table de champs : elle
+garde uniquement les décisions d'architecture qui encadrent le contrat.
 
-```json
-{
-  "schema": 2,
-  "intent": "APPLICATION_LANDSCAPE",
-  "scope": { "kind": "DOMAIN", "domain_id": "01J..." },
-  "notation": "ARCHIMATE",
-  "temporal_cursor": "2027-08-01T00:00:00Z",
-  "layers": [
-    { "id": "business", "label": "Métier", "y": 0, "h": 240, "collapsed": false },
-    { "id": "application", "label": "Applicatif", "y": 240, "h": 280, "collapsed": false }
-  ],
-  "zones": [
-    { "id": "z1", "kind": "DOMAIN", "domain_id": "01J...", "x": 40, "y": 260,
-      "w": 420, "h": 240, "label": "Paiements" }
-  ],
-  "framing": { "zoom": 1.0, "focus": ["n1", "n4"], "dim_others": true },
-  "nodes": [ { "id": "n1", "object_id": "01J...", "kind": "ELEMENT", "x": 80, "y": 300 } ],
-  "edges": [ { "id": "e1", "relationship_id": "01J...", "kind": "RELATIONSHIP" } ],
-  "drafts": [
-    { "id": "d1", "label": "Service de paiement", "shape": "RECT",
-      "x": 200, "y": 340, "w": 160, "h": 72,
-      "suggested_metaclass": "ApplicationService",
-      "suggested_domain_id": "01J...", "status": "SKETCH" }
-  ],
-  "annotations": []
-}
-```
+- Le schéma 2 est **additif** ; un layout schéma 1 reste lisible et se migre sans perte.
+- `intent` est un catalogue fermé (`ViewIntent`, C-03) ; il pilote la palette, les bandes
+  et les invitations, jamais la validation de métamodèle.
+- `temporal_cursor` n'écrit aucune donnée : il ne change que le rendu.
+- `layers` et `zones` sont des repères visuels, pas des objets du référentiel.
+- `framing` est le cadrage réutilisable par une Story ou un lien partagé (FR-051).
+- `drafts` sont locaux, jamais exportés comme objets, jamais publiables (`DSG-003`).
 
-| Champ | Règle |
-|---|---|
-| `intent` | Valeur d’un catalogue fermé (`CONTEXT`, `APPLICATION_LANDSCAPE`, `PROCESS`, `DEPLOYMENT`, `CAPABILITY`, `MIGRATION`, `INTERFACE_REVIEW`). Pilote la palette, les bandes et les invitations, **jamais** une validation de métamodèle. |
-| `temporal_cursor` | Optionnel. S’il est présent, le rendu applique le statut temporel à cette date ; il ne modifie aucune donnée. |
-| `layers` | Bandes visuelles nommées ; une couche est un repère de lecture, pas un objet du référentiel. |
-| `zones` | `DOMAIN` référence un domaine existant ; `GROUP` est un regroupement visuel. Une zone `DOMAIN` ne crée jamais de domaine implicite. |
-| `framing` | Cadrage réutilisable par une Story ou un lien partagé (FR-051). |
-| `drafts` | Croquis **locaux** : jamais exportés vers le référentiel, jamais publiables (`DSG-003`), visibles avec un marquage explicite. |
+Voir **C-02 §2–5** pour les champs exacts et la migration.
 
 #### 14.4.2 Commandes d’édition
 
-Toute mutation passe par un `ViewCommand` sérialisable. L’interface n’écrit jamais directement le layout.
+Toute mutation passe par un `ViewCommand` sérialisable ; l’interface n’écrit jamais
+directement le layout. Le type exact, ses variantes, ses identités (`command_id`,
+`view_id`, `expected_revision`, identités de création) et l’ordre de validation sont fixés
+par **C-01**.
 
-```rust
-pub enum ViewCommand {
-    PlaceDraft     { draft: DraftShape },
-    PlaceExisting  { object_id: ObjectId, at: Point, size: Size },
-    Rename         { target: Target, label: String },
-    Formalize      { draft_id: DraftId, metaclass: String, domain_id: ObjectId, properties: PropertyBag },
-    Connect        { from: EndPoint, to: EndPoint, relation_type: String },
-    Reconnect      { edge_id: EdgeId, to: EndPoint },
-    MoveNode       { node_id: NodeId, delta: Point },
-    ResizeNode     { node_id: NodeId, size: Size },
-    CreateZone     { zone: DraftZone },
-    SetFraming     { framing: Framing },
-    SetTemporalCursor { at: Option<OffsetDateTime> },
-    PublishView    { visibility: Visibility },
-    DeleteRepresentation { target: Target },
-}
-```
+Cette spec retient seulement les invariants d’architecture :
 
-Règles :
+1. **Commande = intention**, pas un diff de pixels ; le layout est recalculé après validation.
+2. `Connect` interroge le métamodèle **avant** de créer la relation ; un refus renvoie
+   `DSG-002` et laisse la vue intacte.
+3. `Formalize` est la seule commande qui crée un objet depuis un croquis.
+4. `DeleteRepresentation` ne supprime que la représentation ; la suppression d’objet est
+   une commande distincte et confirmée.
+5. Toute commande est **idempotente** par `command_id`, ce qui prépare la collaboration
+   (D-014) sans l’activer.
 
-1. **Commande = intention**, pas un diff de pixels. Le layout est recalculé après validation.
-2. `Connect` interroge `metamodel.is_relation_allowed` **avant** de créer la relation ; un refus renvoie `DSG-002` et laisse la vue intacte.
-3. `Formalize` est la seule commande qui crée un `ModelElement` depuis un croquis ; elle exige `metaclass` et `domain_id`.
-4. `DeleteRepresentation` ne supprime que la représentation ; la suppression d’objet est une commande distincte et confirmée.
-5. Toute commande est **idempotente** par `command_id`, ce qui prépare la collaboration (D-014) sans l’activer.
+Voir **C-01 §2–6** pour les types et les règles exactes.
 
 #### 14.4.3 Pile d’annulation et enregistrement
 
@@ -1716,10 +1690,15 @@ L’outil actif est visible, le curseur change, et `Échap` revient toujours à 
 
 ### 15.0 Principe directeur (MVP3, historique) : l’Atelier était le point d’entrée
 
-> Le §15.0 décrit la coque MVP3. Depuis D-023/024, `/` est la **Carte de l’entreprise**,
-> en lecture Produits, et l’Atelier est une surface d’édition secondaire (`/atelier`).
+> **État courant (D-028/D-043, avenant Option B).** Le MVP3 ouvrait sur l'Atelier. Depuis
+> D-028/D-043, `/` ouvre le **portail Vue d'ensemble** ; l'**Explorer** est sur `#/explore`
+> (vue Produits `#/products` en alias) et `#/map` la carte. L'Atelier reste une surface
+> d'édition secondaire (`/atelier`).
 
-L’application s’ouvre sur l’**Atelier de vues**, pas sur un inventaire, un tableau de bord de domaines ou une liste d’objets. Trois espaces structurent la coque :
+Le paragraphe et le tableau ci-dessous décrivent la **coque historique** du MVP3 ; ils ne
+fixent plus le point d'entrée. Les routes courantes sont dans **C-06**.
+
+Dans la coque historique du MVP3, l’application s’ouvrait sur l’**Atelier de vues**, pas sur un inventaire, un tableau de bord de domaines ou une liste d’objets. Trois espaces structuraient cette coque :
 
 | Espace | Rôle | Route d’entrée |
 |---|---|---|
@@ -1729,60 +1708,31 @@ L’application s’ouvre sur l’**Atelier de vues**, pas sur un inventaire, un
 
 Un objet reste consultable et éditable dans une **fiche** (`/view/elements/:id`, …), mais cette fiche est atteinte depuis une vue, la Bibliothèque, la recherche ou un lien `arch://`. Elle n’est jamais le point de départ imposé.
 
-**Règle d’implémentation bloquante.** Aucun composant de création ne DOIT exiger une navigation hors de `/` ou de `/view/diagrams/:id` pour produire un objet. Les formulaires de fiche sont des vues secondaires du même contrat de commande.
+**Règle d’implémentation bloquante.** Aucun composant de création ne DOIT exiger une navigation hors de la carte (`/map`), de l'Explorer (`#/explore`, vue Produits `#/products`) ou de l'Atelier (`/atelier`, `/design/:id`, `/view/diagrams/:id`) pour produire un objet. Les formulaires de fiche sont des vues secondaires du même contrat de commande.
 
-> **Avenant D-023/024/025 (21/11/2026) — l’accueil est le portefeuille, la carte est `/map`.** Le §15.0 ci-dessus décrit la coque du MVP3. La cible v0.4 ajoute un **portefeuille de produits** à `/` (`ProductQuery::home()`, D-025) : cartes produit et filtres relationnels sérialisés dans l’URL. La **Carte** reste une surface de navigation sur `/map` (`MapQuery::map_default()`) : projection générée du référentiel, cinq niveaux (entreprise, portefeuille, produit, application, infrastructure), lentilles et liens profonds ; à L0, les seuls nœuds sont des produits. L’Atelier reste la surface d’édition des vues authored (`/atelier`, `/design/:id`, `/view/diagrams/:id`). Les routes, objets, cardinalités, règles d’agrégation et paramètres de lien sont fixés par `docs/contracts/C-10-produit-carte-navigation.md`. Le moteur de projection ne se confond pas avec le layout d’un `DiagramLayout` (C-02), qui reste la géométrie d’une vue authored. Aucun champ de C-01..C-09 n’est retiré.
+> **Avenant D-023/024/025/028/043/045 et Option B (6/12/2026) — l’accueil est le portail, la carte est `/map`, l’Explorer remplace Portefeuille.** Le §15.0 ci-dessus décrit la coque du MVP3. La cible ouvre `/` sur le **portail Vue d'ensemble** (D-028, D-043), projection **Value streams** par défaut (D-045) ; l’**Explorer** est sur `#/explore` : annuaire multi-objets, vue **Produits** sur `#/products` (alias) avec filtres relationnels sérialisés dans l’URL, et espace personnel (favoris, responsabilités, récents, vues sauvegardées). La **Carte** est la surface de drill-down sur `/map` (`MapQuery::map_default()`) : projection générée du référentiel, cinq niveaux (entreprise, portefeuille, produit, application, infrastructure), lentilles et liens profonds ; lentille primaire `VALUE` à L0/L1 (D-045) et, à L0, les seuls nœuds sont des produits. La navigation principale se limite à **Vue d'ensemble**, **Explorer**, **Carte** ; l’Atelier est une surface d’édition secondaire (`/atelier`, `/design/:id`, `/view/diagrams/:id`), et l’**Organisation** (business units, géographies) est gérée hors navigation de lecture. Le **Périmètre** et la **Date de référence** sont deux contrôles distincts. Les routes et paramètres de lien sont fixés par `docs/contracts/C-06-routes.md` ; les objets, requêtes et règles d'agrégation par `docs/contracts/C-10-produit-carte-navigation.md`. Le moteur de projection ne se confond pas avec le layout d’un `DiagramLayout` (C-02), qui reste la géométrie d’une vue authored. Aucun champ de C-01..C-09 n’est retiré.
 
 ### 15.1 Mode de rendu
 
 **CSR pur**, bundlé par `trunk`. Aucun SSR, aucune hydratation : cela supprime une classe entière de bugs (diff mismatch), simplifie le déploiement (fichiers statiques servis par `axum` via `tower-http::ServeDir`) et suffit largement au profil d'usage. `index.html` contient un écran de chargement remplacé au montage.
 
-Décision de routage : `leptos_router` en mode `history`, avec repli SPA côté serveur (`ServeDir` + `fallback` vers `index.html` pour toute route non `/api`).
+Décision de routage : **routage par fragment** (`#/…`), conformément à D-012 et C-06 §1. Aucun serveur n'a besoin de réécrire les URL ; un serveur statique suffit, et un lien `arch://` se résout en ancre. `leptos_router` n'est pas utilisé en mode `history`.
 
 ### 15.2 Plan de routes
 
-```text
-/login
+Les routes, alias, paramètres de lien et paramètres de carte sont fixés par **C-06 §2,
+§4 et §4.1**. Cette spec ne tient plus de table de routes parallèle : elle décrit seulement
+le mode de rendu et les contraintes de coque.
 
-/                                   Portail Enterprise Architecture
-/products                           Portefeuille de produits, filtrable (ProductQuery::home)
-/map                                Carte de l'entreprise (MapQuery::map_default)
-/atelier                            Atelier : dernière vue ouverte, sinon écran « Nouvelle vue »
-/design/new?intent=...              création d'une vue depuis une intention
-/design/:id                         Atelier, posture conception
-/view/diagrams/:id                  Atelier, posture lecture (lien partagé, cadrage restauré)
-
-/library                            Bibliothèque : vues, domaines, objets, interfaces, Stories, Revues
-/library/domains/:id                synthèse d'un domaine (exposition, consommation, dépendances)
-/library/views?owner=&intent=       liste filtrée des vues
-/search?q=
-
-/control                            Contrôle : anomalies, échéances, liens cassés
-/control/inventory                  inventaire assumé, secondaire
-/control/coverage                   couverture des métamodèles
-/control/exports                    exports et imports
-
-/view/elements/:id                  fiche objet (conséquence d'un clic, pas une entrée)
-/view/interfaces/:id                versions, frise, consommateurs, impact
-/view/reviews/:id
-/view/stories/:id
-/view/at/:timestamp                 lecture à la date T
-/settings                           profil, fuseau, à propos (cible ArchiMate 4)
-```
-
-Compatibilité : `/model/diagrams/:id` reste un **alias** de `/design/:id`, et `/view/domains/:id` un alias de `/library/domains/:id`, pendant au moins une version. Aucun lien `arch://` existant ne doit casser.
-
-> **Avenant D-028 / D-029 (4/12/2026) — le portail est l'accueil.** `/` ouvre le portail
-> **Enterprise Architecture** (`#/`) ; le **portefeuille de produits** est sur `#/products`
-> (`ProductQuery::home()`) ; la **Carte** reste sur `#/map` (`MapQuery::map_default()`) et
-> applique le contexte. Le contexte d'architecture (business unit, domaine métier, date de
-> référence) est partagé et persisté ; il s'applique au portail, au portefeuille, aux listes
-> de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches domaine. Les fiches
-> domaine (`#/business-domains/:id`) sont des portails de lecture. Les routes `/products`,
-> `/products/:id` et `/business-domains/:id` sont les routes de référence ; `/` n'est plus le
-> catalogue. Les paramètres de carte restent fixés par C-10 §9.
-
-> **Avenant D-023/024/025.** Le plan de routes ci-dessus reste valide pour l’Atelier et les espaces secondaires. La cible v0.4 ajoute `/map`, `/products`, `/products/:id`, `/teams/:id`, `/value-streams/:id`, `/capabilities/:id`, `/applications/:id`, `/infrastructure/:id`, `/business-domains/:id`, `/portfolios/:id`. `/` est le **portefeuille de produits** (`ProductQuery::home()`) ; `/map` est la carte (`MapQuery::map_default()`). Les paramètres `scope`, `level`, `lens`, `date`, `focus`, `filter`, `mode` sont spécifiés dans C-10 §9. Les alias de domaine restent résolvables. L’Atelier n’est plus l’accueil : il conserve `/atelier`, `/design/:id` et `/view/diagrams/:id`.
+- `/` ouvre le portail **Vue d'ensemble** ; `#/explore` l'Explorer ; `#/products` sa vue
+  Produits (alias) ; `#/map` la carte.
+- L'Atelier est secondaire : `/atelier`, `/design/new`, `/design/:id`,
+  `/view/diagrams/:id`.
+- Les alias historiques (`/model/diagrams/:id`, `/view/domains/:id`) restent résolus sans
+  redirection d'historique ; aucun lien `arch://` existant ne doit casser.
+- Le contexte d'architecture (business unit, géographie, date de référence) est partagé et
+  persisté ; il s'applique au portail, à l'Explorer, aux listes de la Bibliothèque, à la
+  carte, au Contrôle et aux fiches business unit.
 
 Le passage conception ↔ lecture est un **geste de la barre d’outils**, pas un changement d’application : il conserve la vue, le cadrage, le curseur temporel et la sélection (FR-040, FR-048).
 
@@ -1823,17 +1773,24 @@ Contraintes DOIVENT :
 
 ### 15.4 Écrans clés, comportement attendu
 
-**Portefeuille — accueil (`/`)**
-- Applique `ProductQuery::home()` : catalogue de cartes produit, sans carte ni inventaire (D-025). Le catalogue **groupe par business unit** lorsqu’il en existe ; sinon il reste une grille plate avec une invitation à en créer une (D-027).
-- Filtres : recherche, équipe, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude. OU dans une facette, ET entre facettes ; état dans l’URL (`#/?team=…&lifecycle=…`).
-- Chaque carte montre équipe accountable, value stream, compteurs de capacités/applications/interfaces, signaux et manques ; actions « Ouvrir la fiche » et « Voir sur la carte ».
-- Le premier lancement propose d’abord un **produit**, puis son **équipe responsable**, puis un value stream facultatif. Aucune intention, aucun domaine, aucun formulaire modal.
+**Portail — accueil (`/`)**
+- Ouvre le portail **Vue d'ensemble** : trois projections (Capacités, Value streams, Organisation), sans carte ni inventaire comme contenu principal (D-028, D-043).
+- Le **Périmètre** (business unit, géographie) et la **Date de référence** sont deux contrôles distincts, persistés et partagés.
+- Chaque tuile ouvre la fiche de l'objet ; le bandeau principal expose exactement **Vue d'ensemble · Explorer · Carte**.
+
+**Explorer (`#/explore`) et vue Produits (`#/products`)**
+- Applique `ExplorerQuery` : annuaire multi-objets (produits, value streams, capacités, applications, interfaces, équipes, business units, infrastructure), avec recherche, facettes propres au type et vues personnelles (favoris, responsabilités, récents, vues sauvegardées). L'Explorer n'est ni une carte ni un inventaire de contrôle.
+- La vue Produits (`#/explore?type=product`, alias `#/products`) applique `ProductQuery` : catalogue de cartes produit, sans carte ni inventaire. Elle **groupe par business unit** lorsqu’il en existe ; sinon elle reste une grille plate avec une invitation à en créer une (D-027).
+- Filtres de la vue Produits : recherche, équipe, business unit, géographie, type, cycle de vie, criticité, value stream, capacité, application, niveau/exposition d’interface, complétude. OU dans une facette, ET entre facettes ; état dans l’URL (`#/explore?type=product&team=…&lifecycle=…`).
+- Chaque carte montre équipe accountable, business unit, value stream, compteurs de capacités/applications/interfaces, signaux et manques ; actions « Ouvrir la fiche », « Voir sur la carte » et « Épingler ».
+- Le premier lancement propose d’abord un **produit en brouillon**, puis son **équipe responsable**, puis un value stream facultatif. La publication attend l’équipe (PRD-001). Aucune intention, aucun domaine, aucun formulaire modal.
+- **Espace personnel** : favoris, responsabilités dérivées de `Team.memberUserIds`, récents et vues sauvegardées sont des préférences locales par utilisateur, hors `Dataset` et hors export.
 
 **Carte (`/map`)**
-- Applique `MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire `PRODUCT`. À L0, les seuls nœuds sont des produits ; les quartiers (value streams, portefeuille en cible, plateformes, non rattaché) sont le contexte (D-024).
+- Applique `MapQuery::map_default()` : scope et niveau Entreprise, lentille primaire `VALUE` (D-045). À L0, les seuls nœuds sont des produits ; les quartiers (value streams, portefeuille en cible, plateformes, non rattaché) sont le contexte (D-024).
 - Un lien profond `#/map?scope=…&level=…&lens=…&date=…&focus=…` restaure son contexte ; la carte ne reprend pas un cadrage de session.
 
-**Atelier — accueil (`/atelier`)**
+**Atelier (`/atelier`)**
 - Ouvre la dernière vue éditée, sinon un écran « Nouvelle vue » qui n’est pas une page blanche : sept intentions de vue (contexte, applicatif, processus, déploiement, capacité, migration, revue d’interface), chacune avec une vignette et un exemple.
 - Propose aussi « Reprendre une vue », « Importer (OpenAPI, snapshot) » et « Explorer la démonstration ». Aucune carte de domaine n’est l’action principale.
 - La création ne demande **aucun périmètre** : un sélecteur de **sujet facultatif** (produit, capacité ou value stream) et l’option « Aucun — vue libre » suffisent (D-026). L’espace interne `vues-libres` est créé à la demande et filtré de la Bibliothèque.
@@ -2214,7 +2171,7 @@ DOIVENT être respectées par tout agent travaillant sur un lot :
 | FR-013 | `reviews` + 9 vues + anomalies | WP-10, WP-22 | tests par vue |
 | FR-014 | `comments` | WP-10 | CRUD commentaires |
 | FR-015 | Bascule persistante conception/lecture dans la même vue | WP-18, WP-19 | E2E de navigation, cadrage conservé |
-| FR-040 (remplacé par D-023/024/025 puis D-028) | Route `/` = portail Enterprise Architecture ; `#/products` = portefeuille de produits (`ProductQuery::home()`) ; `/map` = carte (`MapQuery::map_default()`) ; Atelier (`/atelier`), Bibliothèque et Contrôle séparés | WP-18, WP-26 | E2E : aucun inventaire au lancement |
+| FR-040 (remplacé par D-023/024/025, D-028, D-043 puis Option B) | Route `/` = portail Vue d'ensemble ; `#/explore` = Explorer (vue Produits `#/products` en alias, `ProductQuery`) ; `/map` = carte (`MapQuery::map_default()`) ; Atelier (`/atelier`) secondaire, Bibliothèque, Contrôle et Organisation séparés | WP-18, WP-26 | E2E : aucun inventaire au lancement |
 | FR-041 | `ViewCommand` de création depuis la vue (élément, relation, interface, zone) | WP-19 | test de commande par type d’objet |
 | FR-042 | Édition sur place + inspecteur non bloquant | WP-19 | E2E : aucun changement de route |
 | FR-043 | `Connect` filtré par `is_relation_allowed` | WP-19 | `DSG-002` |
@@ -2297,13 +2254,14 @@ DOIVENT être respectées par tout agent travaillant sur un lot :
 | D-020 | Virtualisation du canvas | Culling par viewport, 500 nœuds, sans dépendance (W7) |
 | D-021 | Migration ArchiMate 3.2 → 4.x | Mapping explicite, aucune classe 4 déclarée, préservation des IDs (W2) |
 | D-022 | Nature de l’UI et surface d’édition | L’Atelier est la surface de création ; le référentiel reste la vérité ; l’inventaire est un espace de Contrôle secondaire. **Point d’entrée remplacé par D-023** |
-| D-023 | Produit, carte et zoom | La Carte de l’entreprise est une surface de navigation (`/map`) ; depuis D-028, `/` est le portail Enterprise Architecture et le portefeuille est `#/products`. Produit/équipe/value stream/capacité sont des objets de premier rang ; cinq niveaux de zoom et lentilles ; ArchiMate socle, BPMN/UML contextuels |
+| D-023 | Produit, carte et zoom | La Carte de l’entreprise est une surface de navigation (`/map`) ; depuis D-028/D-043 et l’avenant Option B, `/` est le portail Vue d'ensemble et l’Explorer est `#/explore` (vue Produits `#/products`). Produit/équipe/value stream/capacité sont des objets de premier rang ; cinq niveaux de zoom et lentilles ; ArchiMate socle, BPMN/UML contextuels |
 | D-024 | Produit pivot, pas centre | Le produit est le pivot de navigation et de responsabilité, pas la clé primaire du référentiel ; capacités, applications, interfaces et données gardent une lecture autonome ; la société/groupe reste une dimension à modéliser |
-| D-025 | Portefeuille | Le portefeuille de produits est la lecture métier de référence, servie sur `#/products` (`ProductQuery::home()`) ; la carte reste `#/map` (`MapQuery::map_default()`) |
+| D-025 | Portefeuille | Le catalogue produits est une lecture métier de référence ; depuis l’avenant Option B, il est la **vue Produits** de l’Explorer (`#/explore?type=product`, alias `#/products`) et non une destination ; la carte reste `#/map` (`MapQuery::map_default()`) |
 | D-026 | Sujet de vue | La vue porte un sujet facultatif, jamais un périmètre obligatoire ; « Vue libre » est un état normal |
-| D-027 | Business unit | Axe d’organisation facultatif du portefeuille : `BusinessUnit`, `Product.businessUnitId` (0..1), filtre `bu` et regroupement du catalogue. La carte L0 conserve les value streams comme quartiers. |
-| D-028 | Portail Enterprise Landscape | `/` est le portail Enterprise Architecture ; le portefeuille est sur `#/products` ; la carte sur `#/map` ; les fiches domaine sont des portails de domaine ; le contexte BU / domaine / date est transversal |
-| D-029 | Contexte d'architecture | BU, domaine, date persistés et appliqués au portail, portefeuille, Bibliothèque, Carte, inventaire Contrôle et fiches domaine ; date appliquée aux interfaces ; géographie et état As-Is/To-Be non modélisés |
+| D-027 | Business unit | Axe d’organisation facultatif du portefeuille : `BusinessUnit`, `Product.businessUnitId` (0..1), filtre `bu` et regroupement de la vue Produits. La carte L0 conserve les value streams comme quartiers. |
+| D-028 | Portail Vue d'ensemble (ex-Enterprise Landscape) | `/` est le portail d'architecture ; la vue Produits est dans l’Explorer (`#/products` en alias) ; la carte sur `#/map` ; les fiches business unit sont des portails ; le périmètre BU/géographie et la date sont transversaux, séparés par D-043 |
+| D-029 | Contexte d'architecture | BU, date persistées et appliquées au portail, à l’Explorer, à la Bibliothèque, à la Carte, à l'inventaire Contrôle et aux fiches domaine ; date appliquée aux interfaces ; géographie et état As-Is/To-Be non modélisés |
+| D-043 | Navigation simplifiée | Trois destinations de lecture : Vue d'ensemble (`#/`), **Explorer** (`#/explore`), Carte (`#/map`) ; l’avenant Option B remplace Portefeuille par l’Explorer ; Atelier secondaire ; Périmètre et Date distincts ; Organisation (business units, géographies) hors navigation de lecture |
 
 ---
 

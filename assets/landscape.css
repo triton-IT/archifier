@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------ */
-/* Accueil — portail Enterprise Landscape                              */
+/* Accueil — portail Vue d'ensemble                                    */
 /* ------------------------------------------------------------------ */
 
 .landscape-page {
@@ -48,6 +48,28 @@
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 12.5px;
+}
+
+.landscape-drilldown {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.landscape-drilldown-label {
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.landscape-drilldown a {
+  color: #1d4ed8;
+  font-weight: 600;
 }
 
 .landscape-head-actions {
@@ -179,6 +201,12 @@
   color: var(--muted);
 }
 
+.landscape-context-hint {
+  color: var(--muted);
+  font-size: 10px;
+  font-style: italic;
+}
+
 .landscape-context-summary .dot,
 .landscape-domain-meta .dot,
 .landscape-value-meta .dot {
@@ -251,6 +279,9 @@
 .landscape-views button {
   height: 28px;
   padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -340,6 +371,15 @@
   gap: 10px;
 }
 
+.landscape-domain-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.landscape-domain-title h4 { min-width: 0; }
+
 .landscape-domain-head h4 {
   margin: 0;
   font-size: 14px;
@@ -390,6 +430,15 @@
   color: var(--muted);
   font-size: 10px;
   white-space: nowrap;
+}
+
+.landscape-domain-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 9px;
+  border-top: 1px solid #eef1f5;
 }
 
 .landscape-capability-list {
@@ -480,6 +529,15 @@
   gap: 8px;
 }
 
+.landscape-value-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.landscape-value-title h3 { min-width: 0; }
+
 .landscape-value-stream h3 {
   margin: 0;
   font-size: 14.5px;
@@ -548,6 +606,15 @@
   justify-content: space-between;
   gap: 10px;
 }
+
+.landscape-org-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+
+.landscape-org-title > div { min-width: 0; }
 
 .landscape-org-card h3 {
   margin: 0;

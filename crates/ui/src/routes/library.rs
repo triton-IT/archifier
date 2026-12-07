@@ -5,7 +5,7 @@ use crate::focus::{
 };
 use crate::i18n::t;
 use crate::router::{LibraryTab, Route};
-use crate::state::{input_value, repo, App};
+use crate::state::{business_unit_scope, input_value, repo, App};
 use archifier_repo::ViewFilter;
 use leptos::prelude::*;
 use std::collections::BTreeSet;
@@ -16,6 +16,30 @@ enum InventoryKind {
     Teams,
     ValueStreams,
     Capabilities,
+}
+
+/// Icône et tonalité associées au type d'objet affiché par une carte.
+fn inventory_icon(kind: InventoryKind) -> (&'static str, &'static str) {
+    match kind {
+        InventoryKind::Products => ("#i-product", "tone-blue"),
+        InventoryKind::Teams => ("#i-users", "tone-violet"),
+        InventoryKind::ValueStreams => ("#i-route", "tone-teal"),
+        InventoryKind::Capabilities => ("#i-layers", "tone-blue"),
+    }
+}
+
+/// Icône et tonalité associées à un objet natif de la carte.
+fn object_icon(kind: archifier_core::map::MapObjectKind) -> (&'static str, &'static str) {
+    use archifier_core::map::MapObjectKind;
+    match kind {
+        MapObjectKind::Product => ("#i-product", "tone-blue"),
+        MapObjectKind::Application | MapObjectKind::Component => ("#i-grid", "tone-orange"),
+        MapObjectKind::Node => ("#i-server", "tone-slate"),
+        MapObjectKind::Capability => ("#i-layers", "tone-blue"),
+        MapObjectKind::Team => ("#i-users", "tone-violet"),
+        MapObjectKind::Stage => ("#i-step", "tone-teal"),
+        MapObjectKind::Interface => ("#i-plug", "tone-orange"),
+    }
 }
 
 #[component]
@@ -197,7 +221,12 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                                     {data.business_units_in_tree_order().into_iter().map(|(unit, depth)| {
                                         view! {
                                             <a class="card domain-row" href=Route::BusinessUnit { id: unit.id }.to_hash()>
-                                                <strong>{format!("{}{}", "› ".repeat(depth), unit.name)}</strong>
+                                                <strong class="card-title">
+                                                    <span class="card-icon tone-violet" aria-hidden="true">
+                                                        <svg class="icon" aria-hidden="true"><use href="#i-sitemap"></use></svg>
+                                                    </span>
+                                                    <span>{format!("{}{}", "› ".repeat(depth), unit.name)}</span>
+                                                </strong>
                                                 <span class="muted small">{unit.description.clone()}</span>
                                                 <span class="counts">"Business unit · unité d'organisation"</span>
                                             </a>
@@ -210,7 +239,12 @@ pub fn Library(app: App, tab: LibraryTab) -> impl IntoView {
                                         let href = Route::DomainSummary { id: domain.id }.to_hash();
                                         view! {
                                             <a class="card domain-row" href=href>
-                                                <strong>{domain.name.clone()}</strong>
+                                                <strong class="card-title">
+                                                    <span class="card-icon tone-blue" aria-hidden="true">
+                                                        <svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>
+                                                    </span>
+                                                    <span>{domain.name.clone()}</span>
+                                                </strong>
                                                 <span class="muted small">{domain.description.clone()}</span>
                                                 <span class="counts">
                                                     {format!("Espace de vues · {} vues · {} interfaces · {} éléments", domain.counts.diagrams, domain.counts.interfaces, domain.counts.elements)}
@@ -251,11 +285,17 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
             let business_unit = app.context_bu.get();
             let site = app.context_site.get();
             let data = repo().map_data();
+            let scope: Option<BTreeSet<archifier_core::ObjectId>> = business_unit
+                .map(|id| business_unit_scope(&data, &[id]).into_iter().collect());
             let products: Vec<&archifier_core::map::Product> = data
                 .products
                 .iter()
                 .filter(|product| {
-                    business_unit.is_none_or(|id| product.business_unit_id == Some(id))
+                    scope.as_ref().is_none_or(|scope| {
+                        product
+                            .business_unit_id
+                            .is_some_and(|id| scope.contains(&id))
+                    })
                 })
                 .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
                 .collect();
@@ -375,6 +415,7 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
                 }
             }
             rows.sort_by(|a, b| a.1.cmp(&b.1));
+            let (icon, tone) = inventory_icon(kind);
 
             let context = [
                 business_unit
@@ -402,7 +443,12 @@ fn ContextInventory(app: App, kind: InventoryKind) -> impl IntoView {
                             <section class="domain-list">
                                 {rows.into_iter().map(|(href, label, detail)| view! {
                                     <a class="card domain-row" href=href>
-                                        <strong>{label}</strong>
+                                        <strong class="card-title">
+                                            <span class=format!("card-icon {tone}") aria-hidden="true">
+                                                <svg class="icon" aria-hidden="true"><use href=icon></use></svg>
+                                            </span>
+                                            <span>{label}</span>
+                                        </strong>
                                         <span class="muted small">{detail}</span>
                                     </a>
                                 }).collect_view()}
@@ -432,11 +478,17 @@ fn MapInventory(kind: archifier_core::map::MapObjectKind) -> impl IntoView {
         }
         .into_any();
     }
+    let (icon, tone) = object_icon(kind);
     view! {
         <section class="domain-list">
             {items.into_iter().map(|item| view! {
                 <a class="card domain-row" href=item.route.clone()>
-                    <strong>{item.label.clone()}</strong>
+                    <strong class="card-title">
+                        <span class=format!("card-icon {tone}") aria-hidden="true">
+                            <svg class="icon" aria-hidden="true"><use href=icon></use></svg>
+                        </span>
+                        <span>{item.label.clone()}</span>
+                    </strong>
                     <span class="muted small">{item.detail.clone()}</span>
                 </a>
             }).collect_view()}
@@ -459,11 +511,19 @@ fn MapInventoryAll() -> impl IntoView {
     }
     view! {
         <section class="domain-list">
-            {items.into_iter().map(|item| view! {
-                <a class="card domain-row" href=item.route.clone()>
-                    <strong>{item.label.clone()}</strong>
-                    <span class="muted small">{item.detail.clone()}</span>
-                </a>
+            {items.into_iter().map(|item| {
+                let (icon, tone) = object_icon(item.kind);
+                view! {
+                    <a class="card domain-row" href=item.route.clone()>
+                        <strong class="card-title">
+                            <span class=format!("card-icon {tone}") aria-hidden="true">
+                                <svg class="icon" aria-hidden="true"><use href=icon></use></svg>
+                            </span>
+                            <span>{item.label.clone()}</span>
+                        </strong>
+                        <span class="muted small">{item.detail.clone()}</span>
+                    </a>
+                }
             }).collect_view()}
         </section>
     }

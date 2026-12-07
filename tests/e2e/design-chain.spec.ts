@@ -15,15 +15,15 @@ test.beforeEach(async ({ page }) => {
   await page.goto(BASE + "/#/atelier");
 });
 
-test("l'accueil ouvre le portail Enterprise Architecture, jamais un inventaire", async ({
+test("l'accueil ouvre le portail Vue d'ensemble, jamais un inventaire", async ({
   page,
 }) => {
   await page.goto(BASE + "/#/");
   await expect(
-    page.getByRole("heading", { name: "Enterprise Architecture" }),
+    page.getByRole("heading", { name: "Vue d'ensemble" }),
   ).toBeVisible({ timeout: 15_000 });
   await expect(
-    page.getByRole("link", { name: "Portefeuille produits" }),
+    page.getByRole("link", { name: "Vue Produits" }),
   ).toBeVisible();
   await expect(page.getByText("Nouveau domaine")).toHaveCount(0);
 });
@@ -93,6 +93,17 @@ test.fixme(
   await page.getByRole("link", { name: "Contrôle" }).click();
   await expect(page.getByRole("link", { name: "Inventaire" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Créer/ })).toHaveCount(0);
+});
+
+test("la palette et les croquis affichent les icônes de type", async ({ page }) => {
+  await page.getByRole("button", { name: /Paysage applicatif/ }).click();
+  await page.getByRole("button", { name: "Créer cette vue" }).click();
+  await expect(page.locator(".palette-entry-icon").first()).toBeVisible();
+  await page
+    .locator(".palette-entry", { hasText: "Composant applicatif" })
+    .first()
+    .click();
+  await expect(page.locator(".draft-icon").first()).toBeVisible();
 });
 
 test("DSG-001 : formaliser sans type est refusé et laisse le croquis", async ({ page }) => {

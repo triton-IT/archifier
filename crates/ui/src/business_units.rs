@@ -5,6 +5,7 @@
 //! expose les gestes du cycle de vie : créer, renommer, déplacer dans la
 //! hiérarchie, fusionner, supprimer et rattacher les produits orphelins.
 
+use crate::design_system::{options_from_pairs, SearchSelect, SelectOption};
 use crate::router::Route;
 use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::map::*;
@@ -118,14 +119,15 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
         <main class="page bu-page">
             <header class="page-head bu-head">
                 <div>
-                    <p class="catalog-eyebrow">"Organisation du portefeuille"</p>
-                    <h1>"Business units"</h1>
+                    <p class="catalog-eyebrow">"Axe organisationnel"</p>
+                    <h1>"Organisation"</h1>
                     <p class="muted">
-                        "L'axe organisationnel du portefeuille : il dit qui porte les produits, sans remplacer l'équipe accountable ni le value stream."
+                        "Business units et géographies : l'organisation qui porte le portefeuille. Une business unit regroupe les produits ; elle ne les possède pas, la responsabilité reste portée par l'équipe accountable."
                     </p>
                 </div>
                 <div class="actions">
-                    <a class="btn ghost" href="#/products">"Portefeuille"</a>
+                    <a class="btn ghost" href="#/sites">"Géographies"</a>
+                    <a class="btn ghost" href="#/explore">"Explorer"</a>
                     <a class="btn ghost" href="#/map">"Carte de l'entreprise"</a>
                 </div>
             </header>
@@ -179,6 +181,9 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
                                         >
                                             <header class="bu-row-head">
                                                 <div class="bu-row-title">
+                                                    <span class="card-icon tone-violet" aria-hidden="true">
+                                                        <svg class="icon" aria-hidden="true"><use href="#i-sitemap"></use></svg>
+                                                    </span>
                                                     <h2>{row.name.clone()}</h2>
                                                     <span class="badge">
                                                         {format!("{product_count} produit(s)")}
@@ -286,7 +291,12 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
                 <aside class="bu-aside">
                     <section class="card">
                         <header class="card-head">
-                            <h2>"Nouvelle business unit"</h2>
+                            <h2 class="card-title">
+                                <span class="card-icon tone-blue" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                                </span>
+                                <span>"Nouvelle business unit"</span>
+                            </h2>
                         </header>
                         <div class="card-body">
                             <CreateUnitForm
@@ -301,7 +311,12 @@ pub fn BusinessUnitsPage(app: App, focus: Option<ObjectId>) -> impl IntoView {
 
                     <section class="card">
                         <header class="card-head">
-                            <h2>"Produits à rattacher"</h2>
+                            <h2 class="card-title">
+                                <span class="card-icon tone-blue" aria-hidden="true">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-product"></use></svg>
+                                </span>
+                                <span>"Produits à rattacher"</span>
+                            </h2>
                         </header>
                         <div class="card-body">
                             {if all_choices.is_empty() {
@@ -366,6 +381,8 @@ fn CreateUnitForm(
     let empty = move || name.get().trim().is_empty();
     let touched = RwSignal::new(false);
     let invalid = move || empty() || duplicate();
+    let mut parent_options = vec![SelectOption::new("", "Aucune (racine)")];
+    parent_options.extend(options_from_pairs(parent_choices));
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = NewBusinessUnit {
@@ -396,12 +413,13 @@ fn CreateUnitForm(
             </label>
             <label class="field">
                 <span>"Business unit parente"</span>
-                <select prop:value=move || parent.get() on:change=move |ev| parent.set(input_value(&ev))>
-                    <option value="">"Aucune (racine)"</option>
-                    {parent_choices.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Business unit parente"
+                    placeholder="Aucune (racine)"
+                    options=parent_options
+                    selected=parent
+                    on_change=Callback::new(move |value| parent.set(value))
+                />
             </label>
             <label class="field field-wide">
                 <span>"Description"</span>
@@ -456,6 +474,8 @@ fn EditUnitForm(
     let empty = move || name.get().trim().is_empty();
     let touched = RwSignal::new(false);
     let invalid = move || empty() || duplicate();
+    let mut parent_options = vec![SelectOption::new("", "Aucune (racine)")];
+    parent_options.extend(options_from_pairs(parent_choices));
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let input = UpdateBusinessUnit {
@@ -485,12 +505,13 @@ fn EditUnitForm(
             </label>
             <label class="field">
                 <span>"Business unit parente"</span>
-                <select prop:value=move || parent.get() on:change=move |ev| parent.set(input_value(&ev))>
-                    <option value="">"Aucune (racine)"</option>
-                    {parent_choices.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Business unit parente"
+                    placeholder="Aucune (racine)"
+                    options=parent_options
+                    selected=parent
+                    on_change=Callback::new(move |value| parent.set(value))
+                />
             </label>
             <label class="field field-wide">
                 <span>"Description"</span>
@@ -528,6 +549,7 @@ fn MergeUnitForm(
             .map(|(id, _)| id.clone())
             .unwrap_or_default(),
     );
+    let target_options = options_from_pairs(targets);
     let submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let Some(target_id) = parse_object_id(&target.get()) else {
@@ -552,11 +574,12 @@ fn MergeUnitForm(
             </p>
             <label class="field field-wide">
                 <span>"Fusionner dans"</span>
-                <select on:change=move |ev| target.set(input_value(&ev))>
-                    {targets.into_iter().map(|(id, label)| view! {
-                        <option value=id>{label}</option>
-                    }).collect_view()}
-                </select>
+                <SearchSelect
+                    aria_label="Fusionner dans"
+                    options=target_options
+                    selected=target
+                    on_change=Callback::new(move |value| target.set(value))
+                />
             </label>
             <div class="actions field-wide">
                 <button class="btn" type="submit">"Fusionner"</button>
@@ -622,7 +645,7 @@ fn AttachProductForm(
     units: Vec<(String, String)>,
 ) -> impl IntoView {
     let value = RwSignal::new(units.first().map(|(id, _)| id.clone()).unwrap_or_default());
-    let choices = units;
+    let choices = options_from_pairs(units);
     view! {
         <form class="inline-form bu-attach-form" on:submit=move |ev: web_sys::SubmitEvent| {
             ev.prevent_default();
@@ -632,11 +655,12 @@ fn AttachProductForm(
                 }
             }
         }>
-            <select aria-label=format!("Business unit de {product_name}") on:change=move |ev| value.set(input_value(&ev))>
-                {choices.into_iter().map(|(id, label)| view! {
-                    <option value=id>{label}</option>
-                }).collect_view()}
-            </select>
+            <SearchSelect
+                aria_label=format!("Business unit de {product_name}")
+                options=choices
+                selected=value
+                on_change=Callback::new(move |next| value.set(next))
+            />
             <button class="btn small" type="submit">"Rattacher"</button>
         </form>
     }

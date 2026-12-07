@@ -13,7 +13,23 @@ use crate::focus::{
 use crate::i18n::t;
 use crate::router::{Route, ViewLink};
 use crate::state::{repo, App};
+use archifier_core::catalog::{ExplorerObjectType, ExplorerQuery, ExplorerView};
 use leptos::prelude::*;
+
+fn resolve_explorer_query(query: ExplorerQuery) -> ExplorerQuery {
+    let Some(id) = query.saved_view_id.clone() else {
+        return query;
+    };
+    let Some(view) = crate::prefs::saved_views()
+        .into_iter()
+        .find(|view| view.id == id)
+    else {
+        return query;
+    };
+    let mut next = view.query;
+    next.saved_view_id = Some(id);
+    next
+}
 
 pub fn render(app: App, route: Route) -> AnyView {
     match route {
@@ -31,10 +47,37 @@ pub fn render(app: App, route: Route) -> AnyView {
                 {move || {
                     let _ = app.version.get();
                     let _ = app.context_bu.get();
-                    view! { <crate::catalog::ProductCatalogPage app=app query=query.clone() /> }
+                    let _ = app.prefs_version.get();
+                    view! { <crate::catalog::ProductCatalogPage app=app query=query.clone() view=ExplorerView::All /> }
                 }}
             }
             .into_any()
+        }
+        Route::Explore(query) => {
+            let query = resolve_explorer_query(query);
+            if query.object_type == ExplorerObjectType::Product {
+                let product_query = query.product.clone();
+                let view = query.view;
+                view! {
+                    {move || {
+                        let _ = app.version.get();
+                        let _ = app.context_bu.get();
+                        let _ = app.prefs_version.get();
+                        view! { <crate::catalog::ProductCatalogPage app=app query=product_query.clone() view=view /> }
+                    }}
+                }
+                .into_any()
+            } else {
+                view! {
+                    {move || {
+                        let _ = app.version.get();
+                        let _ = app.context_bu.get();
+                        let _ = app.prefs_version.get();
+                        view! { <crate::explorer::ExplorerPage app=app query=query.clone() /> }
+                    }}
+                }
+                .into_any()
+            }
         }
         Route::Map(query) => view! {
             {move || {
@@ -171,12 +214,13 @@ pub fn render(app: App, route: Route) -> AnyView {
             view! { <crate::views::element::ElementView app=app id=id /> }.into_any()
         }
         Route::Relationship { id } => relationship_fiche(id),
-        Route::Interface { id, version: _ } => {
-            view! { <crate::views::interface::InterfaceView app=app id=id /> }.into_any()
+        Route::Interface { id, version } => {
+            view! { <crate::views::interface::InterfaceView app=app id=id selected_version=version /> }
+                .into_any()
         }
         Route::Version { id } => match repo().interface_of_version(id) {
             Some(interface) => view! {
-                <crate::views::interface::InterfaceView app=app id=interface />
+                <crate::views::interface::InterfaceView app=app id=interface selected_version=Some(id) />
             }
             .into_any(),
             None => not_found("version".into()),

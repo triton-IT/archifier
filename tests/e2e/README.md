@@ -1,10 +1,10 @@
 # E2E — chaîne de conception
 
-Ces tests dérivent de `functional-specifications.md` (FR-040..054, Gherkin), de
-`docs/ui-spec.md` et de `docs/technical-specifications-decisions.md` (D-023/024/025/028)
-pour l'accueil (portail Enterprise Architecture, portefeuille de produits sur `#/products`,
-carte sur `#/map`, Atelier sur `#/atelier`). Ils ne corrigent jamais le produit : un échec
-est un signalement.
+Ces tests dérivent de `functional-specifications.md` (FR-040..086, Gherkin), de
+`docs/ui-spec.md` et de `docs/technical-specifications-decisions.md` (D-023/024/025/028/043)
+pour l'accueil (portail Vue d'ensemble, Explorer sur `#/explore`, vue Produits sur `#/products`,
+carte sur `#/map`, Atelier secondaire sur `#/atelier`, Organisation sur `#/business-units`). Ils
+ne corrigent jamais le produit : un échec est un signalement.
 
 ## Prérequis
 
@@ -22,9 +22,12 @@ Le serveur statique est démarré automatiquement par `playwright.config.ts`
 
 | Scénario | Fichier | Points |
 |---|---|---|
-| `/` ouvre le portail Enterprise Architecture, `#/products` le portefeuille | `design-chain.spec.ts`, `landscape.spec.ts` | D-028 |
-| Charger l'exemple, lire le paysage, ouvrir le portefeuille | `landscape.spec.ts` | D-028 |
-| Contexte Domaine / date persisté après rechargement | `landscape.spec.ts` | D-029 / D-042 |
+| `/` ouvre le portail Vue d'ensemble, `#/explore` l'Explorer, `#/products` la vue Produits | `design-chain.spec.ts`, `landscape.spec.ts`, `navigation.spec.ts` | D-028 / D-043 / Option B |
+| L'Explorer liste les types, favoris par utilisateur, responsabilités et vues sauvegardées | `explorer.spec.ts` | Option B |
+| La fiche équipe rattache un membre et alimente « Mes responsabilités » | `explorer.spec.ts` | `Team.memberUserIds` |
+| La navigation expose trois destinations et un menu secondaire | `landscape.spec.ts` | D-043 |
+| Charger l'exemple, lire le paysage, ouvrir la vue Produits | `landscape.spec.ts` | D-028 / Option B |
+| Périmètre / date persistés après rechargement, contrôles distincts | `landscape.spec.ts` | D-029 / D-043 |
 | Géographie créée et proposée dans le contexte | `landscape.spec.ts` | D-029 |
 | État d'architecture porté par une vue authored | `landscape.spec.ts` | D-029 |
 | Filtres de carte et superposition de lentilles | `landscape.spec.ts` | C-10, `MAP-016` |
@@ -36,8 +39,8 @@ Le serveur statique est démarré automatiquement par `playwright.config.ts`
 
 ## Exécution manuelle équivalente (vérifiée le 18/11/2026)
 
-1. Ouvrir `http://127.0.0.1:4173/` : l'Atelier s'affiche.
-2. Choisir « Paysage applicatif », un sujet facultatif (ou « Vue libre »), « Créer cette vue ».
+1. Ouvrir `http://127.0.0.1:4173/` : le portail Vue d'ensemble s'affiche.
+2. Ouvrir l'Atelier par « ⋯ », choisir « Paysage applicatif », un sujet facultatif (ou « Vue libre »), « Créer cette vue ».
 3. Cliquer un composant dans la palette : le croquis est sélectionné, l'inspecteur
    propose type et domaine.
 4. `F2` / double-clic : renommer sur place.

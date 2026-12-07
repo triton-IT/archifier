@@ -2,6 +2,7 @@
 // Le clic reste le comportement natif du <summary> pour le clavier et le tactile.
 
 const HOVER_MENU = "details[data-hover-menu]";
+const POPOVER = "details[data-popover]";
 
 let lastPointerType = null;
 
@@ -41,10 +42,12 @@ document.addEventListener("pointerout", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
-  document.querySelectorAll(`${HOVER_MENU}[open]`).forEach((menu) => {
-    menu.open = false;
-    menu.querySelector("summary")?.focus();
-  });
+  document
+    .querySelectorAll(`${HOVER_MENU}[open], ${POPOVER}[open]`)
+    .forEach((menu) => {
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    });
 });
 
 document.addEventListener("click", (event) => {
@@ -76,5 +79,10 @@ document.addEventListener("click", (event) => {
 
   document.querySelectorAll(`${HOVER_MENU}[open]`).forEach((menu) => {
     if (!menu.contains(target)) menu.open = false;
+  });
+  // Les popovers de filtres s'ouvrent au clic et restent ouverts tant que
+  // l'utilisateur interagit avec eux ; seul un clic extérieur les referme.
+  document.querySelectorAll(`${POPOVER}[open]`).forEach((popover) => {
+    if (!popover.contains(target)) popover.open = false;
   });
 });

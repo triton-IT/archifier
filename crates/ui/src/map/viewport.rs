@@ -146,6 +146,46 @@ impl MapViewport {
         }
     }
 
+    /// Déplacement du canevas au doigt : le contenu suit le geste. Un geste
+    /// vers la droite fait donc glisser la carte vers la droite, ce qui revient
+    /// à déplacer la fenêtre visible dans le sens opposé.
+    pub fn dragged(self, dx: f64, dy: f64) -> Self {
+        self.panned(-dx, -dy)
+    }
+
+    /// Zoome autour d'un point monde qui doit rester sous `(client_x, client_y)`.
+    /// Sert au pincement à deux doigts : le milieu des doigts peut aussi se
+    /// déplacer, ce qui combine zoom et déplacement du canevas.
+    #[allow(clippy::too_many_arguments)]
+    pub fn zoomed_around(
+        self,
+        factor: f64,
+        world_x: f64,
+        world_y: f64,
+        rect_w: f64,
+        rect_h: f64,
+        client_x: f64,
+        client_y: f64,
+        left: f64,
+        top: f64,
+    ) -> Self {
+        let factor = factor.clamp(0.2, 5.0);
+        let w = (self.w / factor).clamp(Self::MIN_W, Self::MAX_W);
+        let h = self.h * (w / self.w);
+        let mut next = Self {
+            x: 0.0,
+            y: 0.0,
+            w,
+            h,
+        };
+        let scale = next.scale_in(rect_w, rect_h);
+        let offset_x = (rect_w - (w * scale)).max(0.0) / 2.0;
+        let offset_y = (rect_h - (h * scale)).max(0.0) / 2.0;
+        next.x = world_x - (client_x - left - offset_x) / scale;
+        next.y = world_y - (client_y - top - offset_y) / scale;
+        next
+    }
+
     pub fn centered_on(self, x: f64, y: f64) -> Self {
         Self {
             x: x - self.w / 2.0,
@@ -162,6 +202,16 @@ impl MapViewport {
             (content.w / self.w * 100.0).clamp(1.0, 999.0)
         }
     }
+}
+
+/// Distance et milieu de deux pointeurs écran : géométrie du pincement.
+pub fn pinch_geometry(first: (f64, f64), second: (f64, f64)) -> (f64, f64, f64) {
+    let dx = second.0 - first.0;
+    let dy = second.1 - first.1;
+    let distance = (dx * dx + dy * dy).sqrt();
+    let mid_x = (first.0 + second.0) / 2.0;
+    let mid_y = (first.1 + second.1) / 2.0;
+    (distance, mid_x, mid_y)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -232,7 +282,7 @@ pub enum MapGesture {
 
 #[cfg(test)]
 mod tests {
-    use super::MapViewport;
+    use super::{pinch_geometry, MapViewport};
 
     fn viewport() -> MapViewport {
         MapViewport {
@@ -275,6 +325,41 @@ mod tests {
         assert_eq!(moved.h, start.h);
         assert_eq!(moved.x, 75.0);
         assert_eq!(moved.y, 90.0);
+    }
+
+    #[test]
+    fn dragging_moves_the_content_in_the_pointer_direction() {
+        let start = viewport();
+        let dragged = start.dragged(25.0, -40.0);
+        // Le doigt va à droite et vers le haut : la fenêtre visible doit aller
+        // à gauche et vers le bas pour que le contenu suive le doigt.
+        assert_eq!(dragged.x, 75.0);
+        assert_eq!(dragged.y, 90.0);
+        assert_eq!(dragged.w, start.w);
+        assert_eq!(dragged.h, start.h);
+    }
+
+    #[test]
+    fn pinch_keeps_the_world_point_under_the_fingers() {
+        let start = viewport();
+        let (distance, mid_x, mid_y) = pinch_geometry((200.0, 50.0), (400.0, 150.0));
+        assert!((distance - 100.0 * 5.0_f64.sqrt()).abs() < 1e-9);
+        assert_eq!((mid_x, mid_y), (300.0, 100.0));
+
+        let zoomed = start.zoomed_around(2.0, 300.0, 100.0, 800.0, 400.0, mid_x, mid_y, 0.0, 0.0);
+        assert_eq!(zoomed.w, 400.0);
+        assert!((zoomed.x - 150.0).abs() < 1e-9);
+        assert!((zoomed.y - 50.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pinch_pans_when_the_midpoint_moves() {
+        let start = viewport();
+        let moved = start.zoomed_around(1.0, 300.0, 100.0, 800.0, 400.0, 350.0, 120.0, 0.0, 0.0);
+        assert_eq!(moved.w, start.w);
+        assert_eq!(moved.h, start.h);
+        assert_eq!(moved.x, -50.0);
+        assert_eq!(moved.y, -20.0);
     }
 
     #[test]

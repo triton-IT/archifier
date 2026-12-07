@@ -3,23 +3,25 @@
 | | |
 |---|---|
 | **Réf.** | C-06 |
-| **Version** | 1.6 — 4/12/2026 (D-042 : business unit = unité d'organisation) |
+| **Version** | 1.12 — 6/12/2026 (Option B livrée : `/explore` remplace Portefeuille comme destination ; `/products` est l'alias vue Produits) |
 | **Propriétaire** | Dev « Navigation & espaces » — `crates/ui/src/router.rs` |
 | **Sources** | §15.2, §15.4 ; FR-040, FR-048, FR-051 ; VD-01, VD-13, VD-18, VD-19 ; D-012, D-026, D-027 |
 | **Dépend de** | C-03 (`ViewIntent`), C-02 (`ViewFraming`) |
 
-> **Avenant D-023 (18/11/2026), D-024, D-025, D-027 (23/11/2026) et D-042 (4/12/2026).** Le chemin `/` décrit ci-dessous comme « Atelier » devient le **portefeuille de produits** (`ProductQuery::home()`, D-025). La carte est servie par `/map` avec `MapQuery::map_default()` (scope et niveau Entreprise, lentille primaire `PRODUCT`). L'Atelier reste accessible par `/atelier`, `/design/:id` et `/view/diagrams/:id`. Les routes de la carte (`/map`, `/products/:id`, `/teams/:id`, `/value-streams/:id`, `/capabilities/:id`, `/applications/:id`, `/infrastructure/:id`, `/business-units/:id`, `/portfolios/:id`) et leurs paramètres sont fixés par **C-10**. La page `/business-units` gère l'axe organisationnel du portefeuille et accepte `?focus=<id>`. L'ancienne route `/domains` reste un alias. Aucune route existante n'est supprimée.
+> **Avenant D-023, D-024, D-025, D-027, D-028, D-042, D-043, D-044 et D-045.** Le chemin `/` est le **portail Vue d'ensemble** (D-028/D-043) ; la carte est sur `/map` avec `MapQuery::map_default()`. L'Atelier est une surface secondaire (`/atelier`, `/design/:id`, `/view/diagrams/:id`). **C-06 est l'unique registre des routes, alias et paramètres d'URL** ; C-10 définit les requêtes et la projection de carte, et renvoie ici. La page `/business-units` est l'espace **Organisation** (`?focus=<id>`, alias `#/organisation`) ; `/sites` gère les géographies. L'ancienne route `/domains` reste un alias. Aucune route existante n'est supprimée.
+>
+> **Avenant Option B (6/12/2026) — Explorer remplace Portefeuille comme destination.** La cible expose trois destinations de lecture : **Vue d'ensemble** (`/`), **Explorer** (`/explore`) et **Carte** (`/map`). L'Explorer est un **annuaire multi-objets** : le catalogue produit devient sa **vue Produits** (`type=product`), pas une destination. `#/explore` est la route canonique **implémentée** ; `#/products` reste valide et devient l'**alias** de `#/explore?type=product&…`, en conservant `ProductQuery`, ses filtres et ses liens profonds. `Route::Explore` et `Route::Products` coexistent : le second est conservé pour les liens existants et les tests D-025.
 
 ## 1. Décision de transport : routage par fragment (inchangé)
 
 Le produit reste en **routage par fragment** (`#/…`), conformément à D-012 : aucun
 serveur n'a besoin de réécrire les URL, et un lien `arch://` se résout en ancre. Les
-chemins de §15.2 sont donc des **chemins logiques** ; la forme réelle est `#/<chemin>`.
+chemins de ce contrat sont des **chemins logiques** ; la forme réelle est `#/<chemin>`.
 
-> **Écart consigné.** §15.1 et §15.2 décrivent un routage `history` avec repli SPA.
-> D-012, non remplacé, impose le fragment. Le MVP3 conserve D-012 : changer de
-> transport serait une migration d'URL cassant les liens partagés, sans bénéfice produit.
-> Voir `technical-specifications-lot3.md` §2 (registre des écarts).
+> **Écart historique corrigé le 6/12/2026.** Les anciennes §15.1/§15.2 décrivaient un
+> routage `history` avec repli SPA. D-012 impose le fragment ; la spec technique renvoie
+> désormais ici et ne décrit plus un transport concurrent. Voir
+> `technical-specifications-lot3.md` §2 pour l'historique.
 
 Conséquences :
 
@@ -30,21 +32,44 @@ Conséquences :
 
 ## 2. Table exacte
 
+Les routes ci-dessous sont **implémentées** dans `crates/ui/src/router.rs`. Les routes
+cibles non encore parsées sont listées séparément en §2.1.
+
 | Chemin logique | Fragment | Écran | Posture | Source de vérité |
 |---|---|---|---|---|
-| `/` | `#/` | **Portefeuille de produits**, filtrable (`ProductQuery::home()`) | lecture | C-10, D-025 |
-| `/products` | `#/products` | Alias du portefeuille de produits | lecture | C-10, D-025 |
-| `/business-units?focus=` | `#/business-units?focus=<id>` | **Gestion des business units** : création, hiérarchie, fusion, suppression, rattachement. Alias : `#/domains` | lecture/écriture | D-042, C-09 |
-| `/business-units/:id` | `#/business-units/:id` | Fiche business unit (unité d'organisation). Alias : `#/domains/:id`, `#/business-domains/:id` | lecture | C-10, D-042 |
+| `/` | `#/` | **Vue d'ensemble** — portail de lecture (alias : `#/landscape`) | lecture | D-028, D-043 |
+| `/explore` | `#/explore` | **Explorer** — annuaire multi-objets et espace personnel (`?type=…&view=…&saved=…&q=…&facet=…&sort=…`) | lecture | Option B |
+| `/products` | `#/products` | **Vue Produits de l'Explorer**, filtrable (`ProductQuery`) — alias de `/explore?type=product`. Forme canonique : `#/explore?type=product&…` ; `#/products?…` et `#/?…` restent des alias de compatibilité. | lecture | D-025, avenant Option B |
 | `/map` | `#/map` | **Carte de l'entreprise** (`MapQuery::map_default()`) | lecture | C-10, D-023/024 |
+| `/map/enterprise` | `#/map/enterprise` | **Alias** de `/map?scope=ENTERPRISE&level=ENTERPRISE` | lecture | C-10 |
+| `/products/:id` | `#/products/:id` | Page produit (L2) | lecture | C-10 |
+| `/teams/:id` | `#/teams/:id` | Page équipe | lecture | C-10 |
+| `/value-streams/:id` | `#/value-streams/:id` | Page value stream | lecture | C-10 |
+| `/value-streams/:id/stages/:stageId` | `#/value-streams/:id/stages/:stageId` | Étape de value stream, processus BPMN éventuel | lecture | C-10 |
+| `/capabilities/:id` | `#/capabilities/:id` | Page capacité | lecture | C-10 |
+| `/applications/:id` | `#/applications/:id` | Page application (L3) | lecture | C-10 |
+| `/applications/:id/components/:compId` | `#/applications/:id/components/:compId` | Composant applicatif | lecture | C-10 |
+| `/infrastructure/:id` | `#/infrastructure/:id` | Page nœud (L4) | lecture | C-10 |
+| `/interfaces/:id` | `#/interfaces/:id` | Page interface depuis la carte | lecture | C-10 |
+| `/business-units?focus=` | `#/business-units?focus=<id>` | **Organisation** — gestion des business units : création, hiérarchie, fusion, suppression, rattachement. Alias : `#/domains`, `#/organisation` | lecture/écriture | D-042, D-043, C-09 |
+| `/business-units/:id` | `#/business-units/:id` | Fiche business unit (unité d'organisation). Alias : `#/domains/:id`, `#/business-domains/:id` | lecture | C-10, D-042 |
+| `/sites` | `#/sites` | **Géographies** — gestion des sites | lecture/écriture | D-029, D-043 |
 | `/atelier` | `#/atelier` | Atelier : dernière vue éditée, sinon « Nouvelle vue » | conception | `localStorage: archifier:last_view` |
-| `/design/new?intent=&subject=` | `#/design/new?subject=<id>` | Création depuis une intention et/ou un sujet (produit, capacité, value stream) | conception | C-03, C-05, D-026 |
+| `/design/new?intent=&subject=` | `#/design/new?intent=<intent>&subject=<id>` | Création depuis une intention et/ou un sujet (produit, capacité, value stream) | conception | C-03, C-05, D-026 |
 | `/design/:id` | `#/design/:id` | Atelier, édition | **conception** | C-01, C-02 |
 | `/view/diagrams/:id` | `#/view/diagrams/:id` | Atelier, lecture partagée | **lecture** | C-01, C-02 |
 | `/model/diagrams/:id` | `#/model/diagrams/:id` | **alias** de `/design/:id` | conception | §15.2 |
 | `/library` | `#/library` | Bibliothèque, onglet Vues | — | §15.4 |
-| `/library/views?owner=&intent=&notation=&state=` | `#/library/views?…` | Vues filtrées (couvertures) | — | VD-15 |
-| `/library/business-units` | `#/library/business-units` | Bibliothèque, onglet Business units & espaces | — | §15.4 |
+| `/library/views` | `#/library/views` | Vues filtrées (couvertures) | — | VD-15 |
+| `/library/products` | `#/library/products` | Bibliothèque, onglet Produits | — | §15.4 |
+| `/library/teams` | `#/library/teams` | Bibliothèque, onglet Équipes | — | §15.4 |
+| `/library/value-streams` | `#/library/value-streams` | Bibliothèque, onglet Value streams | — | §15.4 |
+| `/library/capabilities` | `#/library/capabilities` | Bibliothèque, onglet Capacités | — | §15.4 |
+| `/library/business-units` | `#/library/business-units` | Bibliothèque, onglet Business units & espaces (alias `#/library/domains`) | — | §15.4 |
+| `/library/objects` | `#/library/objects` | Bibliothèque, onglet Objets | — | §15.4 |
+| `/library/interfaces` | `#/library/interfaces` | Bibliothèque, onglet Interfaces | — | §15.4 |
+| `/library/stories` | `#/library/stories` | Bibliothèque, onglet Stories | — | §15.4 |
+| `/library/reviews` | `#/library/reviews` | Bibliothèque, onglet Revues | — | §15.4 |
 | `/library/domains/:id` | `#/library/domains/:id` | **alias** de `/business-units/:id` | — | §15.4 |
 | `/view/domains/:id` | `#/view/domains/:id` | **alias** de `/business-units/:id` | — | §15.2 |
 | `/search?q=` | `#/search?q=` | Recherche transversale | — | FR-016 |
@@ -61,40 +86,75 @@ Conséquences :
 | `/view/at/:timestamp` | `#/view/at/2027-08-01T00:00:00Z?view=<id>` | Lecture à la date T | lecture | VD-12 |
 | `/graph/:id` | `#/graph/:id` | Graphe de dépendances (secondaire) | — | FR-028 |
 | `/settings` | `#/settings` | Profil, fuseau, à propos | — | §15.2 |
-| `/_design` | `#/_design` | Galerie du design system (interne) | — | VD-23 |
-| `/_design/...` | `#/_design/<section>` | États, primitives, tokens | — | VD-23 |
 
-Routes **supprimées** : aucune. `#/` devient le **portefeuille de produits** ; la carte se
-déplace sur `#/map`. L'Atelier se déplace sur `#/atelier` et conserve `#/design/:id` /
-`#/view/diagrams/:id`.
+### 2.1 Routes cibles (contrat, non encore dans `Route`)
+
+| Chemin logique | Écran | Statut |
+|---|---|---|
+| `/products/:id/applications/:appId` | Application dans le contexte du produit | cible v0.4 |
+| `/sites/:id` | Fiche site | cible v0.4 |
+| `/portfolios/:id` | Page portefeuille | cible v0.4 |
+| `/login` | Authentification serveur | cible serveur |
+| `/_design`, `/_design/...` | Galerie du design system (interne) | cible interne |
+
+Une route cible ne doit pas être utilisée comme si elle était implémentée : elle est
+documentée pour réserver le chemin et l'écran, pas pour prouver un parcours.
+
+Routes **supprimées** : aucune. `#/products` reste valide et devient l'alias de la vue
+Produits de l'**Explorer** (`#/explore?type=product`) ; l'Explorer est la destination
+canonique cible. `#/` ouvre le **portail Vue d'ensemble** ; la carte est sur `#/map`.
+L'Atelier reste sur `#/atelier` et conserve `#/design/:id` / `#/view/diagrams/:id` ;
+`#/organisation` est un alias de gestion des business units.
 
 ## 3. Type de route (contrat)
 
 ```rust
 pub enum Route {
+    /// Portail Enterprise Landscape, accueil `/`.
+    Landscape,
+    /// Explorer, annuaire multi-objets, `#/explore` (Option B).
+    Explore(ExplorerQuery),
+    /// Vue Produits de l'Explorer, `#/products` (D-025) — alias de
+    /// `#/explore?type=product`.
+    Products(ProductQuery),
+    /// Carte de l'entreprise et navigation par zoom (D-023/025).
+    Map(MapQuery),
+    Product { id: ObjectId },
+    Team { id: ObjectId },
+    ValueStream { id: ObjectId },
+    ValueStreamStage { value_stream: ObjectId, stage: ObjectId },
+    Capability { id: ObjectId },
+    Application { id: ObjectId },
+    ApplicationComponent { application: ObjectId, component: ObjectId },
+    Infrastructure { id: ObjectId },
+    MapInterface { id: ObjectId },
+    BusinessUnit { id: ObjectId },
+    BusinessUnits { focus: Option<ObjectId> },
+    Sites,
     Atelier,
     ViewNew {
         intent: Option<ViewIntent>,
         subject: Option<ObjectId>,
     },
-    ViewEditor { id: ObjectId, link: Option<ViewLink> },
-    ViewReader { id: ObjectId, link: Option<ViewLink> },
-    Library { tab: LibraryTab, query: LibraryQuery },
+    ViewEditor { id: ObjectId, link: ViewLink },
+    ViewReader { id: ObjectId, link: ViewLink },
+    Library { tab: LibraryTab },
     DomainSummary { id: ObjectId },
     Search { q: String },
     Control { tab: ControlTab },
     Element { id: ObjectId },
     Relationship { id: ObjectId },
     Interface { id: ObjectId, version: Option<ObjectId> },
+    Version { id: ObjectId },
     Story { id: ObjectId },
     Review { id: ObjectId },
-    ViewAt { at: OffsetDateTime, view: Option<ObjectId> },
+    ViewAt { at: String, view: Option<ObjectId> }, // `at` = RFC 3339
     Graph { id: ObjectId },
-    DesignSystem,
     Settings,
     NotFound(String),
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewLink {
     pub zoom: Option<f64>,
     pub x: Option<f64>,
@@ -102,12 +162,18 @@ pub struct ViewLink {
     pub focus: Vec<String>,     // NodeId
     pub dim: bool,
     pub caption: Option<String>,
-    pub t: Option<OffsetDateTime>, // curseur temporel du lien
+    pub t: Option<String>,      // curseur temporel, RFC 3339
 }
 ```
 
-`LibraryTab` ∈ `Views | Domains | Objects | Interfaces | Stories | Reviews`.
+`LibraryTab` ∈ `Views | Products | Teams | ValueStreams | Capabilities | BusinessUnits | Objects | Interfaces | Stories | Reviews`.
 `ControlTab` ∈ `Anomalies | Inventory | Coverage | Exports`.
+
+`ProductQuery` et `MapQuery` sont définis par C-10. `ExplorerQuery` est défini par C-10
+§6.5. `Route::Landscape` rend le portail Vue d'ensemble ; `Route::Explore` rend l'Explorer
+`#/explore` ; `Route::Products` rend la vue Produits `#/products`, alias de
+`#/explore?type=product`. Les deux variantes coexistent ; les liens générés utilisent
+`Explore`. Toute divergence est un écart de contrat, pas une liberté d'implémentation.
 
 ## 4. Paramètres de lien partagé
 
@@ -138,6 +204,55 @@ Règles :
    liens reproductibles.
 5. Aucun paramètre ne transporte de secret, de sélection d'édition ni d'historique.
 
+### 4.1 Paramètres de carte (`#/map`)
+
+C-10 définit `MapQuery`, la projection et les lentilles ; C-06 fixe la sérialisation URL.
+
+| Paramètre | Type | Défaut | Règle |
+|---|---|---|---|
+| `scope` | `ENTERPRISE` ou `KIND:id` | `ENTERPRISE` | Inconnu → `ENTERPRISE` + `MAP-ERR-001`. |
+| `level` | `MapLevel` | déduit du scope | Incompatible → niveau le plus proche + `MAP-ERR-002`. |
+| `lens` | `MapLens` répétable | `VALUE` à L0/L1, `INTERFACE` à L2/L3, `TECHNOLOGY` à L4 (D-045) | Au moins une ; inconnue ignorée avec avertissement. |
+| `date` | RFC 3339 | absent | Date illisible → `MAP-ERR-006`, carte sans curseur. |
+| `focus` | IDs séparés par `,` | vide | IDs inconnus ignorés individuellement. |
+| `filter` | `clé:valeur` séparés par `,` | vide | Filtre inconnu ignoré avec avertissement. |
+| `caption` | texte URL-encodé | vide | Légende de lien partagé. |
+
+Règles :
+
+1. Un lien de carte ouvre toujours en lecture, même pour l'auteur.
+2. Le lien ne transporte ni sélection d'édition, ni secret, ni état de formulaire, ni
+   `mode=edit`. Le mode est une préférence de session, jamais un paramètre partagé.
+3. Le lien est reproductible : mêmes paramètres + même révision ⇒ même projection.
+4. La forme canonique est `#/map?scope=…&level=…&lens=…` ; `#/map/enterprise` est un alias
+   de `scope=ENTERPRISE&level=ENTERPRISE`.
+
+### 4.2 Paramètres de l'Explorer (`#/explore`)
+
+C-10 §6.5 définit `ExplorerQuery`, les facettes par type et les vues personnelles ; C-06
+fixe la sérialisation URL.
+
+| Paramètre | Type | Défaut | Règle |
+|---|---|---|---|
+| `type` | `ALL` ou type d'objet navigable | dernier type consulté, sinon `ALL` | Type inconnu → `ALL` + avertissement. |
+| `view` | `ALL` \| `FAVORITES` \| `MINE` \| `RECENT` | `ALL` | Vue personnelle ; `MINE` exige l'appartenance utilisateur↔équipe. |
+| `saved` | identifiant de vue sauvegardée | absent | Vue inconnue → `ALL` + avertissement ; ne révèle pas les vues d'un autre utilisateur. |
+| `q` | texte URL-encodé | vide | Recherche transversale sur le nom et les sous-titres. |
+| `facet` | `clé:valeur` séparés par `,` | vide | Facette inconnue ignorée avec avertissement ; les clés autorisées dépendent de `type`. |
+| `sort` | énumération propre au type | défaut du type | Tri inconnu → défaut. |
+
+Règles :
+
+1. La vue Produits est la forme canonique `#/explore?type=product&…` ; `#/products?…` est
+   l'alias qui applique `type=product` et conserve les filtres produit existants.
+2. Un lien profond restaure `type`, `view`, `saved`, `q`, `facet` et `sort`, sans écrire de
+   préférence utilisateur.
+3. Les vues personnelles (`FAVORITES`, `MINE`, `RECENT`) et les vues sauvegardées sont
+   **locales à l'utilisateur courant** ; elles ne sont ni exportées dans le snapshot ni
+   partagées par un lien. Le lien partage la requête, jamais l'identité.
+4. La recherche transversale ne remplace pas la recherche globale `#/search` : elle filtre
+   l'Explorer courant.
+
 ## 5. Alias et liens `arch://`
 
 | `arch://` | Route résolue | Note |
@@ -151,18 +266,42 @@ Règles :
 | `arch://review/{id}` | `#/view/reviews/{id}` | Inchangé. |
 | `arch://diagram/{id}` | `#/view/diagrams/{id}` | Lecture ; `ArchUri::route()` reste inchangé. |
 
+### 5.1 URIs cibles (non encore dans `ArchKind`)
+
+| URI | Route résolue | Statut |
+|---|---|---|
+| `arch://product/{id}` | `#/products/{id}` | cible v0.4 |
+| `arch://team/{id}` | `#/teams/{id}` | cible v0.4 |
+| `arch://value-stream/{id}` | `#/value-streams/{id}` | cible v0.4 |
+| `arch://stage/{id}` | `#/value-streams/{valueStreamId}/stages/{id}` | cible v0.4 |
+| `arch://capability/{id}` | `#/capabilities/{id}` | cible v0.4 |
+| `arch://application/{id}` | `#/applications/{id}` | cible v0.4 |
+| `arch://node/{id}` | `#/infrastructure/{id}` | cible v0.4 |
+| `arch://site/{id}` | `#/sites/{id}` | cible v0.4 |
+| `arch://business-unit/{id}` | `#/business-units/{id}` | cible v0.4 |
+
+Une URI cible n'est pas encore résolue par `ArchUri` ; elle ne doit pas être utilisée dans
+un document ou un test comme si elle l'était.
+
 Un lien `arch://` vers un objet archivé s'ouvre avec un bandeau « objet archivé » ; il
 n'est **pas** une erreur 404. Seul un identifiant inexistant produit `LINK-001`.
 
 ## 6. Règles de rendu de la coque
 
 - `/` ne rend **jamais** une liste de domaines, un tableau de bord ni un inventaire : c'est
-  le portefeuille de produits. Tests bloquants : `home_opens_product_catalog`,
-  `home_deep_link_restores_product_filters`.
+  le portail **Vue d'ensemble**. Tests bloquants : `home_opens_overview_portal`.
+- `#/explore` rend l'**Explorer** : annuaire multi-objets et espace personnel, jamais la
+  carte ni l'Atelier. La vue Produits est `#/explore?type=product`. Test bloquant :
+  `explore_route_opens_explorer`.
+- `#/products` rend la **vue Produits** (`ProductQuery`), jamais la carte ni l'Atelier ; la
+  route est l'alias de `#/explore?type=product` et conserve les filtres existants. Tests
+  bloquants : `products_route_opens_catalog`,
+  `home_deep_link_restores_product_filters` ; test d'alias :
+  `products_route_is_explore_product_alias`.
 - La Bibliothèque et le Contrôle sont accessibles par la barre latérale, jamais imposés.
-- La coque ne contient plus « Domaines » comme entrée de navigation principale ; les
-  entrées principales sont **Produits · Carte · Atelier**, puis **Bibliothèque · Contrôle ·
-  Recherche · Réglages**.
+- La coque ne contient plus « Domaines » comme entrée de navigation principale ; elle expose
+  **Vue d'ensemble · Explorer · Carte**, puis **Bibliothèque · Contrôle · Organisation ·
+  Recherche · Réglages**. L'Atelier est une surface secondaire.
 - La bascule conception ↔ lecture est un **geste de barre d'outils** qui navigue de
   `#/design/:id` à `#/view/diagrams/:id` (et retour) en **sérialisant le cadrage courant**
   dans le lien. La sélection est conservée en mémoire de session par `view_id`.
@@ -182,24 +321,31 @@ n'est **pas** une erreur 404. Seul un identifiant inexistant produit `LINK-001`.
 6. Une route inconnue produit `NotFound` avec la chaîne d'origine.
 
 Aucune route ne dépend de l'ordre d'insertion d'une `HashMap` : les liens générés sont
-déterministes (test `share_link_is_reproducible`).
+déterministes (test `share_link_roundtrip_is_reproducible`).
 
 ## 8. Tests obligatoires (noms figés)
 
 | Test | Prouve |
 |---|---|
-| `home_opens_product_catalog` | D-025 : `/` ouvre le portefeuille de produits, pas l'Atelier ni un inventaire |
-| `home_deep_link_restores_product_filters` | D-025 : `#/?team=…&bu=…&lifecycle=…&sort=…` restaure les filtres |
+| `home_opens_overview_portal` | D-028/D-043 : `/` ouvre le portail Vue d'ensemble, pas le catalogue, la carte ni un inventaire |
+| `explore_route_opens_explorer` | Option B : `#/explore` ouvre l'Explorer multi-objets, pas la carte ni l'Atelier |
+| `products_route_is_explore_product_alias` | Option B : `#/products?…` ouvre la vue Produits de l'Explorer et conserve ses filtres |
+| `products_route_opens_catalog` | D-025 : `#/products` ouvre la vue Produits, pas l'Atelier ni un inventaire |
+| `home_deep_link_restores_product_filters` | D-025 : `#/products?team=…&bu=…&lifecycle=…&sort=…` restaure les filtres |
 | `map_opens_enterprise_map` | D-023/025 : `/map` ouvre la carte en lecture Produits |
-| `design_route_parses` / `design_new_route_parses` | VD-01 |
+| `design_routes_parse` | VD-01 |
 | `model_diagrams_alias_maps_to_design` | VD-01 |
-| `view_domains_alias_maps_to_library_domain` | VD-01 |
-| `relationship_route_resolves_arch_uri` | VD-01 |
-| `version_route_resolves_to_interface` | VD-01 |
-| `share_link_restores_framing` | VD-13 |
-| `share_link_is_reproducible` | C-06 §4 |
-| `share_link_opens_read_posture` | FR-040 |
-| `unknown_focus_node_is_ignored_not_fatal` | LINK-003 |
-| `posture_switch_preserves_framing_and_selection` | FR-048 |
-| `library_and_control_are_separate_from_atelier` | VD-01, VD-15, VD-16 |
-| `not_found_offers_home` | §15.4 |
+| `legacy_domain_routes_still_resolve` | VD-01 |
+| `relationship_and_version_routes_parse` | VD-01 |
+| `map_deep_link_restores_context` | VD-13 |
+| `share_link_roundtrip_is_reproducible` | C-06 §4 |
+| `share_link_opens_read_posture` (cible) | FR-040 |
+| `unknown_focus_node_is_ignored_not_fatal` (cible) | LINK-003 |
+| `posture_switch_preserves_framing_and_selection` (cible) | FR-048 |
+| `library_and_control_routes` | VD-01, VD-15, VD-16 |
+| `unknown_routes_are_not_found` | §15.4 |
+
+> `home_opens_overview_portal` remplace le test historique d'accueil au nom obsolète :
+> l'ancien nom doit être retiré avec l'ancienne sémantique « `/` = catalogue ».
+> Les tests annotés **(cible)** ne sont pas encore présents ; ils sont planifiés avec la
+> posture lecture partagée et le protocole de focus.

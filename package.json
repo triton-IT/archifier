@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:e2e": "playwright test --config=tests/e2e/playwright.config.ts"
+    "test:e2e": "playwright test --config=tests/e2e/playwright.config.ts",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2"

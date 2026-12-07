@@ -2,9 +2,10 @@
 //! documentation et historique.
 
 use crate::components::{
-    notation_label, relation_label, Empty, ExportMarkdownButton, LifecycleBadge, Markdown,
-    RevisionCompare,
+    notation_label, relation_label, Empty, EntityKind, ExportMarkdownButton, LifecycleBadge,
+    Markdown, RevisionCompare,
 };
+use crate::design_system::{SearchSelect, SelectOption};
 use crate::focus::{
     build_focus_context, focus_context_card, focus_layout, panel, FocusGraph, FocusLink, FocusNode,
 };
@@ -82,6 +83,12 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                     let element = view_model.element.clone();
                     let object = element.object.clone();
                     let notation = element.notation;
+                    let kind_label = repo()
+                        .metamodel()
+                        .profile_for(notation)
+                        .and_then(|profile| profile.element_by_metaclass(&element.metaclass))
+                        .map(|definition| definition.label.clone())
+                        .unwrap_or_else(|| element.metaclass.clone());
                     let hierarchy = repo().hierarchy(id);
 
                     // Contexte système : l'élément au centre, ses relations
@@ -245,6 +252,22 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                                         notation: Some(notation),
                                         ..Default::default()
                                     });
+                                    let parent_options = {
+                                        let mut options =
+                                            vec![SelectOption::new("", "- Aucun parent -")];
+                                        options.extend(
+                                            candidates
+                                                .iter()
+                                                .filter(|candidate| candidate.id != id)
+                                                .map(|candidate| {
+                                                    SelectOption::new(
+                                                        candidate.id.to_string(),
+                                                        candidate.name.clone(),
+                                                    )
+                                                }),
+                                        );
+                                        options
+                                    };
                                     view! {
                                         <p>
                                             <strong>"Parent : "</strong>
@@ -298,26 +321,16 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
 
                                         <label class="field">
                                             <span>"Nouveau parent"</span>
-                                            <select
-                                                prop:value=move || parent_choice.get()
-                                                on:change=move |ev| {
-                                                    set_parent_choice.set(input_value(&ev));
+                                            <SearchSelect
+                                                aria_label="Nouveau parent"
+                                                placeholder="- Aucun parent -"
+                                                options=parent_options
+                                                selected=parent_choice
+                                                on_change=Callback::new(move |value: String| {
+                                                    set_parent_choice.set(value);
                                                     set_hierarchy_error.set(None);
-                                                }
-                                            >
-                                                <option value="">"- Aucun parent -"</option>
-                                                {candidates.into_iter()
-                                                    .filter(|candidate| candidate.id != id)
-                                                    .map(|candidate| {
-                                                        let value = candidate.id.to_string();
-                                                        view! {
-                                                            <option value=value>
-                                                                {candidate.name.clone()}
-                                                            </option>
-                                                        }
-                                                    })
-                                                    .collect_view()}
-                                            </select>
+                                                })
+                                            />
                                         </label>
                                         <div class="actions">
                                             <button
@@ -447,6 +460,7 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                             </nav>
                             <div class="entity-title">
                                 <div>
+                                    <EntityKind label=kind_label icon="#i-layers" tone="tone-blue" />
                                     <h1>{object.name.clone()}</h1>
                                     <p class="muted">
                                         {element.metaclass.clone()}

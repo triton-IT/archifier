@@ -31,6 +31,7 @@ pub fn Inspector(designer: Designer) -> impl IntoView {
                 let facts = commands::node_facts(&layout, None);
                 let info = facts.get(id).cloned().unwrap_or(NodeFacts {
                     name: String::new(),
+                    type_key: "unknown".into(),
                     type_label: String::new(),
                     domain_name: String::new(),
                     glyph: String::new(),

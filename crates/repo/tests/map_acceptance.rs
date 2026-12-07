@@ -62,17 +62,74 @@ fn first_run_creates_product_not_domain() {
 }
 
 #[test]
+fn team_members_are_persisted_and_resolve_responsibilities() {
+    let repo = repo();
+    repo.add_user("u1", "claire@example.org", "Claire Martin")
+        .unwrap();
+    repo.add_user("u2", "samir@example.org", "Samir Benali")
+        .unwrap();
+    let (team, value_stream) = seed_minimal(&repo);
+    let product = repo
+        .map_create_product(NewProduct {
+            name: "Parcours Souscription".into(),
+            accountable_team_id: Some(team),
+            primary_value_stream_id: Some(value_stream),
+            ..Default::default()
+        })
+        .unwrap();
+
+    repo.map_set_team_members(team, vec!["u1".into()]).unwrap();
+
+    let data = repo.map_data();
+    assert_eq!(
+        data.team(team).unwrap().member_user_ids,
+        vec!["u1".to_string()]
+    );
+    let responsibilities = data.responsibility_object_ids("u1");
+    assert!(responsibilities.contains(&team));
+    assert!(responsibilities.contains(&product));
+    assert!(responsibilities.contains(&value_stream));
+    assert!(data.responsibility_object_ids("u2").is_empty());
+
+    repo.map_set_team_members(team, vec!["u2".into()]).unwrap();
+    let data = repo.map_data();
+    assert_eq!(
+        data.team(team).unwrap().member_user_ids,
+        vec!["u2".to_string()]
+    );
+    assert!(!data.responsibility_object_ids("u1").contains(&product));
+    assert!(data.responsibility_object_ids("u2").contains(&product));
+}
+
+#[test]
 fn product_requires_accountable_team() {
     let repo = repo();
-    let error = repo
+    let product = repo
         .map_create_product(NewProduct {
-            name: "Orphelin".into(),
+            name: "Brouillon".into(),
             kind: ProductKind::Internal,
             ..Default::default()
         })
-        .unwrap_err();
-    assert_eq!(error.code, "PRD-001");
-    assert!(repo.map_data().products.is_empty());
+        .expect("un brouillon peut exister sans équipe");
+    assert!(repo
+        .map_anomalies()
+        .into_iter()
+        .any(|issue| issue.code == "PRD-001" && issue.object_id == Some(product)));
+}
+
+#[test]
+fn application_can_be_a_draft_without_operating_team() {
+    let repo = repo();
+    let application = repo
+        .map_create_application(NewApplication {
+            name: "Brouillon".into(),
+            ..Default::default()
+        })
+        .expect("un brouillon peut exister sans équipe");
+    assert!(repo
+        .map_anomalies()
+        .into_iter()
+        .any(|issue| issue.code == "PRD-009" && issue.object_id == Some(application)));
 }
 
 #[test]
@@ -386,6 +443,7 @@ fn geography_filters_products_through_business_units() {
             name: "Paris".into(),
             kind: SiteKind::City,
             description: String::new(),
+            parent_site_id: None,
         })
         .unwrap();
     repo.map_assign_business_unit_site(business_unit, Some(site))
@@ -921,7 +979,7 @@ fn demo_exposes_rd_capability_hierarchy() {
         );
     }
 
-    let heatmap = capability_heatmap(&data, None);
+    let heatmap = capability_heatmap(&data, CapabilityHeatmapScope::enterprise());
     let root_entry = heatmap
         .entries
         .iter()

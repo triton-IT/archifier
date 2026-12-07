@@ -2,9 +2,10 @@
 //! chevauchements, consommateurs, documentation et historique.
 
 use crate::components::{
-    date_or_dash, Card, DiffTable, Empty, ExportMarkdownButton, Markdown, RevisionCompare,
-    TemporalBadge,
+    date_or_dash, Card, DiffTable, Empty, EntityKind, ExportMarkdownButton, Markdown,
+    RevisionCompare, TemporalBadge,
 };
+use crate::entity_help::{EntityHelp, EntityHelpTopic};
 use crate::focus::{
     build_focus_context, focus_context_card, focus_layout, FocusGraph, FocusLink, FocusNode,
 };
@@ -30,7 +31,7 @@ fn contract_label(contract: ContractType) -> &'static str {
 }
 
 #[component]
-pub fn InterfaceView(app: App, id: ObjectId) -> impl IntoView {
+pub fn InterfaceView(app: App, id: ObjectId, selected_version: Option<ObjectId>) -> impl IntoView {
     let detail = move || {
         let _ = app.version.get();
         repo().interface_detail(id)
@@ -111,10 +112,19 @@ pub fn InterfaceView(app: App, id: ObjectId) -> impl IntoView {
     let initial_versions = detail()
         .map(|view_model| view_model.versions)
         .unwrap_or_default();
-    let first_version = initial_versions
-        .first()
-        .map(|summary| summary.version.id.to_string())
-        .unwrap_or_default();
+    let selected_version = selected_version
+        .map(|version| version.to_string())
+        .filter(|version| {
+            initial_versions
+                .iter()
+                .any(|summary| &summary.version.id.to_string() == version)
+        });
+    let first_version = selected_version.unwrap_or_else(|| {
+        initial_versions
+            .first()
+            .map(|summary| summary.version.id.to_string())
+            .unwrap_or_default()
+    });
     let last_version = initial_versions
         .last()
         .map(|summary| summary.version.id.to_string())
@@ -570,7 +580,11 @@ pub fn InterfaceView(app: App, id: ObjectId) -> impl IntoView {
                             </nav>
                             <div class="entity-title">
                                 <div>
-                                    <h1>{object.name.clone()}</h1>
+                                    <EntityKind label="Interface" icon="#i-plug" tone="tone-orange" />
+                                    <div class="entity-name-row">
+                                        <h1>{object.name.clone()}</h1>
+                                        <EntityHelp topic=EntityHelpTopic::Interface />
+                                    </div>
                                     <p class="muted">
                                         {interface.category.label()}
                                         {" · "}

@@ -3,11 +3,15 @@
 //! Les primitives sont volontairement peu nombreuses et figées : les écrans les
 //! consomment, ils ne les redéfinissent pas.
 
+use crate::design_system::{SearchSelect, SelectOption};
 use crate::i18n::t;
+use crate::prefs;
 use crate::router::Route;
 use crate::state::{
-    download_bundle, fmt_date, input_value, parse_object_id, repo, storage_is_temporary, App,
+    download_bundle, fmt_date, fmt_iso_date, input_value, parse_object_id, repo,
+    storage_is_temporary, today_iso, App,
 };
+use archifier_core::catalog::{ExplorerObjectType, ExplorerQuery, ExplorerView, ProductQuery};
 use archifier_core::{
     ContractDiff, DiffClass, FieldDifference, Lifecycle, Notation, ObjectId, Revision,
     TemporalStatus,
@@ -44,35 +48,37 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                         href="#/"
                         class:active=move || app.route.get().is_landscape()
                         aria-current=move || if app.route.get().is_landscape() { "page" } else { "false" }
-                    >"Landscape"</a>
+                    >{t("nav.overview")}</a>
                     <a
-                        href="#/products"
-                        class:active=move || app.route.get().is_products()
-                        aria-current=move || if app.route.get().is_products() { "page" } else { "false" }
-                    >{t("nav.products")}</a>
+                        href="#/explore"
+                        class:active=move || app.route.get().is_explorer()
+                        aria-current=move || if app.route.get().is_explorer() { "page" } else { "false" }
+                    >{t("nav.explorer")}</a>
                     <a
                         href="#/map"
                         class:active=move || app.route.get().is_map()
                         aria-current=move || if app.route.get().is_map() { "page" } else { "false" }
                     >{t("nav.map")}</a>
-                    <a
-                        href="#/atelier"
-                        class:active=move || app.route.get().is_atelier()
-                        aria-current=move || if app.route.get().is_atelier() { "page" } else { "false" }
-                    >{t("nav.atelier")}</a>
                     <details class="nav-more" data-hover-menu="true">
                         <summary
                             aria-label="Plus d'espaces"
-                            class:active=move || matches!(
-                                app.route.get(),
-                                Route::Library { .. }
-                                    | Route::BusinessUnits { .. }
-                                    | Route::Control { .. }
-                                    | Route::Search { .. }
-                                    | Route::Settings
-                            )
+                            class:active=move || app.route.get().is_atelier()
+                                || matches!(
+                                    app.route.get(),
+                                    Route::Library { .. }
+                                        | Route::BusinessUnits { .. }
+                                        | Route::Sites
+                                        | Route::Control { .. }
+                                        | Route::Search { .. }
+                                        | Route::Settings
+                                )
                         >"⋯"</summary>
                         <div class="nav-more-panel">
+                            <a
+                                href="#/atelier"
+                                class:active=move || app.route.get().is_atelier()
+                                aria-current=move || if app.route.get().is_atelier() { "page" } else { "false" }
+                            >{t("nav.atelier")}</a>
                             <a
                                 href="#/library"
                                 class:active=move || matches!(app.route.get(), Route::Library { .. })
@@ -80,9 +86,9 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                             >{t("nav.library")}</a>
                             <a
                                 href="#/business-units"
-                                class:active=move || app.route.get().is_business_units()
-                                aria-current=move || if app.route.get().is_business_units() { "page" } else { "false" }
-                            >"Business units"</a>
+                                class:active=move || app.route.get().is_organization()
+                                aria-current=move || if app.route.get().is_organization() { "page" } else { "false" }
+                            >{t("nav.organization")}</a>
                             <a
                                 href="#/control"
                                 class:active=move || matches!(app.route.get(), Route::Control { .. })
@@ -103,13 +109,8 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                     </details>
                 </nav>
                 <div class="topbar-right">
-                    <ContextMenu app=app />
-                    <a
-                        href="#/business-units"
-                        class="top-link"
-                        class:active=move || app.route.get().is_business_units()
-                        aria-current=move || if app.route.get().is_business_units() { "page" } else { "false" }
-                    >"Business units"</a>
+                    <ScopeMenu app=app />
+                    <DateMenu app=app />
                     <a
                         href="#/search"
                         class="topbar-icon"
@@ -121,7 +122,7 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
                     </a>
                     <span class="top-sep" aria-hidden="true"></span>
-                    <UserPicker />
+                    <UserPicker app=app />
                 </div>
                 </div>
             </header>
@@ -170,6 +171,9 @@ fn IconSprite() -> impl IntoView {
                 <circle cx="12" cy="4" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"></circle>
                 <path d="M5.6 12h3.1a3.2 3.2 0 0 0 3.2-3.2V5.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
             </symbol>
+            <symbol id="i-step" viewBox="0 0 16 16">
+                <path d="M2.5 13h3.2v-3.1h3.2V6.8h3.2V3.7h1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </symbol>
             <symbol id="i-alert" viewBox="0 0 16 16">
                 <path d="M8 2.6 14 13H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
                 <path d="M8 6.2v3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
@@ -208,6 +212,38 @@ fn IconSprite() -> impl IntoView {
                 <circle cx="5" cy="4.75" r=".8" fill="currentColor"></circle>
                 <circle cx="5" cy="11.25" r=".8" fill="currentColor"></circle>
             </symbol>
+            <symbol id="i-product" viewBox="0 0 16 16">
+                <path d="M8 2.2 13.4 5v6L8 13.8 2.6 11V5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+                <path d="M2.6 5 8 7.8 13.4 5M8 7.8v6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+            </symbol>
+            <symbol id="i-sitemap" viewBox="0 0 16 16">
+                <rect x="6.1" y="2.2" width="3.8" height="3.1" rx=".8" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <rect x="1.9" y="10.7" width="3.8" height="3.1" rx=".8" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <rect x="10.3" y="10.7" width="3.8" height="3.1" rx=".8" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <path d="M8 5.3v2.4M3.8 10.7V7.7h8.4v3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-process" viewBox="0 0 16 16">
+                <rect x="1.9" y="2.4" width="4.2" height="3.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <rect x="9.9" y="10.2" width="4.2" height="3.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <path d="M6.1 4.1h2.6a3 3 0 0 1 3 3v3.1M9.9 11.9H7.3a3 3 0 0 1-3-3V7.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-flag" viewBox="0 0 16 16">
+                <path d="M4 2.4v11.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+                <path d="M4.8 3.1h6.7l-1.4 2.1 1.4 2.1H4.8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+            </symbol>
+            <symbol id="i-check" viewBox="0 0 16 16">
+                <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"></circle>
+                <path d="m5.5 8.1 1.7 1.7 3.3-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </symbol>
+            <symbol id="i-calendar" viewBox="0 0 16 16">
+                <rect x="2.5" y="3.5" width="11" height="9.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+                <path d="M2.5 6.7h11M5.6 2.2v2.6M10.4 2.2v2.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </symbol>
+            <symbol id="i-help" viewBox="0 0 16 16">
+                <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.4"></circle>
+                <path d="M6.4 6.2a1.7 1.7 0 1 1 2.6 1.5c-.6.4-1 .8-1 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+                <circle cx="8" cy="11.4" r=".8" fill="currentColor"></circle>
+            </symbol>
         </svg>
     }
 }
@@ -233,25 +269,18 @@ fn initials(name: &str) -> String {
 }
 
 #[component]
-fn ContextMenu(app: App) -> impl IntoView {
-    let label = move || {
-        if let Some(id) = app.context_bu.get() {
-            repo()
-                .map_data()
-                .business_unit(id)
-                .map(|unit| unit.name.clone())
-                .unwrap_or_else(|| "Business unit".into())
-        } else if let Some(id) = app.context_site.get() {
-            repo()
-                .map_data()
-                .site(id)
-                .map(|site| site.name.clone())
-                .unwrap_or_else(|| "Géographie".into())
-        } else {
-            "Contexte".into()
-        }
-    };
+fn ScopeMenu(app: App) -> impl IntoView {
     let active = move || app.context_bu.get().is_some() || app.context_site.get().is_some();
+    let active_count = move || {
+        let mut count = 0;
+        if app.context_bu.get().is_some() {
+            count += 1;
+        }
+        if app.context_site.get().is_some() {
+            count += 1;
+        }
+        count
+    };
     let reset = move |_| {
         app.context_bu.set(None);
         app.context_site.set(None);
@@ -259,67 +288,111 @@ fn ContextMenu(app: App) -> impl IntoView {
 
     view! {
         <details class="context-menu" data-hover-menu="true">
-            <summary class="context-trigger" class:active=active title="Contexte d'architecture">
+            <summary class="context-trigger scope-trigger" class:active=active title="Périmètre de lecture">
                 <svg class="icon icon-xs" aria-hidden="true"><use href="#i-sliders"></use></svg>
-                <span class="context-trigger-label">{label}</span>
+                <span class="context-trigger-label">{t("nav.scope")}</span>
+                {move || {
+                    let count = active_count();
+                    (count > 0).then(|| view! { <span class="context-count">{count}</span> })
+                }}
                 <svg class="icon context-chevron" aria-hidden="true"><use href="#i-chevron"></use></svg>
             </summary>
-            <div class="context-panel" role="group" aria-label="Contexte d'architecture">
+            <div class="context-panel scope-panel" role="group" aria-label="Périmètre de lecture">
                 <header class="context-panel-head">
-                    <strong>"Contexte d'architecture"</strong>
+                    <strong>"Périmètre de lecture"</strong>
                     <button class="context-reset" type="button" on:click=reset>"Réinitialiser"</button>
                 </header>
                 <label class="context-field">
                     <span>"Business unit"</span>
-                    <select
-                        aria-label="Business unit"
-                        prop:value=move || app.context_bu.get().map(|id| id.to_string()).unwrap_or_default()
-                        on:change=move |event| {
-                            app.context_bu.set(parse_object_id(&input_value(&event)));
-                        }
-                    >
-                        <option value="">"Toutes les BU"</option>
-                        {move || {
-                            let _ = app.version.get();
-                            let data = repo().map_data();
-                            data.business_units_in_tree_order()
-                                .iter()
-                                .map(|(unit, depth)| view! {
-                                    <option value=unit.id.to_string()>
-                                        {format!("{}{}", "— ".repeat(*depth), unit.name)}
-                                    </option>
+                    {move || {
+                        let _ = app.version.get();
+                        let data = repo().map_data();
+                        let mut options = vec![SelectOption::new("", "Toutes les BU")];
+                        options.extend(data.business_units_in_tree_order().iter().map(|(unit, depth)| {
+                            SelectOption::new(
+                                unit.id.to_string(),
+                                format!("{}{}", "— ".repeat(*depth), unit.name),
+                            )
+                        }));
+                        view! {
+                            <SearchSelect
+                                aria_label="Business unit"
+                                options=options
+                                selected=Signal::derive(move || {
+                                    app.context_bu
+                                        .get()
+                                        .map(|id| id.to_string())
+                                        .unwrap_or_default()
                                 })
-                                .collect_view()
-                        }}
-                    </select>
+                                on_change=Callback::new(move |value: String| {
+                                    app.context_bu.set(parse_object_id(&value));
+                                })
+                            />
+                        }
+                    }}
                 </label>
                 <label class="context-field">
                     <span>"Géographie"</span>
-                    <select
-                        aria-label="Géographie"
-                        prop:value=move || app.context_site.get().map(|id| id.to_string()).unwrap_or_default()
-                        on:change=move |event| {
-                            app.context_site.set(parse_object_id(&input_value(&event)));
-                        }
-                    >
-                        <option value="">"Toutes les géographies"</option>
-                        {move || {
-                            let _ = app.version.get();
-                            let data = repo().map_data();
-                            data.sites
-                                .iter()
-                                .map(|site| view! {
-                                    <option value=site.id.to_string()>
-                                        {format!("{} · {}", site.name, site.kind.label())}
-                                    </option>
+                    {move || {
+                        let _ = app.version.get();
+                        let data = repo().map_data();
+                        let mut options = vec![SelectOption::new("", "Toutes les géographies")];
+                        options.extend(data.sites.iter().map(|site| {
+                            SelectOption::new(
+                                site.id.to_string(),
+                                format!("{} · {}", site.name, site.kind.label()),
+                            )
+                        }));
+                        view! {
+                            <SearchSelect
+                                aria_label="Géographie"
+                                options=options
+                                selected=Signal::derive(move || {
+                                    app.context_site
+                                        .get()
+                                        .map(|id| id.to_string())
+                                        .unwrap_or_default()
                                 })
-                                .collect_view()
-                        }}
-                    </select>
+                                on_change=Callback::new(move |value: String| {
+                                    app.context_site.set(parse_object_id(&value));
+                                })
+                            />
+                        }
+                    }}
                 </label>
-                <a class="context-manage" href="#/sites">"Gérer les sites"</a>
+                <p class="context-note">
+                    "Le périmètre s'applique au portail, à l'Explorer, à la bibliothèque, à la carte, aux inventaires et aux fiches. La date de référence se règle séparément."
+                </p>
+            </div>
+        </details>
+    }
+}
+
+#[component]
+fn DateMenu(app: App) -> impl IntoView {
+    let label = move || fmt_iso_date(&app.context_date.get());
+    let is_today = move || app.context_date.get() == today_iso();
+    let today = move |_| app.context_date.set(today_iso());
+
+    view! {
+        <details class="context-menu date-menu" data-hover-menu="true">
+            <summary
+                class="context-trigger date-trigger"
+                class:active=move || !is_today()
+                title="Date de référence"
+                aria-label=move || format!("Date de référence : {}", label())
+            >
+                <svg class="icon icon-xs" aria-hidden="true"><use href="#i-calendar"></use></svg>
+                <span class="context-trigger-label">{label}</span>
+                <svg class="icon context-chevron" aria-hidden="true"><use href="#i-chevron"></use></svg>
+            </summary>
+            <div class="context-panel date-panel" role="group" aria-label="Date de référence">
+                <header class="context-panel-head">
+                    <strong>"Date de référence"</strong>
+                    <button class="context-reset" type="button" on:click=today>"Aujourd'hui"</button>
+                </header>
                 <label class="context-field">
-                    <span>"Date de référence"</span>
+                    <span>"Date"</span>
                     <input
                         type="date"
                         aria-label="Date de référence"
@@ -332,12 +405,8 @@ fn ContextMenu(app: App) -> impl IntoView {
                         }
                     />
                 </label>
-                <div class="context-facts">
-                    <span><b>"Géographie"</b><small>{move || app.context_site.get().and_then(|id| repo().map_data().site(id).map(|site| site.name.clone())).unwrap_or_else(|| "Non filtrée".into())}</small></span>
-                    <span><b>"Vues"</b><small>"État d'architecture"</small></span>
-                </div>
                 <p class="context-note">
-                    "Le contexte s'applique au portail, au portefeuille, à la bibliothèque, à la carte, à l'inventaire du Contrôle et aux fiches business unit. La date de référence filtre les interfaces de la carte, des fiches business unit et de l'inventaire ; sur une fiche, sa business unit est prioritaire. La géographie est portée par les business units."
+                    "La date filtre les versions d'interface sur la carte, les fiches et l'inventaire du Contrôle. Elle ne déplace aucun objet."
                 </p>
             </div>
         </details>
@@ -345,47 +414,48 @@ fn ContextMenu(app: App) -> impl IntoView {
 }
 
 #[component]
-fn UserPicker() -> impl IntoView {
-    let users = repo().users();
-    let current = move || repo().current_user();
-    if users.len() <= 1 {
-        return view! {
-            <span class="user-chip" title="Utilisateur courant">
-                {move || {
-                    let id = current();
-                    let name = users
-                        .iter()
-                        .find(|u| u.id == id)
-                        .map(|u| u.display_name.clone())
-                        .unwrap_or_else(|| "Utilisateur".into());
-                    view! {
+fn UserPicker(app: App) -> impl IntoView {
+    view! {
+        {move || {
+            let _ = app.version.get();
+            let _ = app.prefs_version.get();
+            let users = repo().users();
+            let current = repo().current_user();
+            if users.len() <= 1 {
+                let name = users
+                    .iter()
+                    .find(|user| user.id == current)
+                    .map(|user| user.display_name.clone())
+                    .unwrap_or_else(|| "Utilisateur".into());
+                return view! {
+                    <span class="user-chip" title="Utilisateur courant">
                         <span class="user-avatar" aria-hidden="true">{initials(&name)}</span>
                         <span class="user-name">{name}</span>
-                    }
-                }}
-            </span>
-        }
-        .into_any();
-    }
-    view! {
-        <select
-            class="user-select"
-            title="Changer d'utilisateur"
-            on:change=move |ev| {
-                let value = crate::state::input_value(&ev);
-                repo().set_current_user(value);
+                    </span>
+                }.into_any();
             }
-        >
-            {users.into_iter().map(|user| {
-                let id = user.id.clone();
-                let selected = user.id == repo().current_user();
-                view! {
-                    <option value=id.clone() selected=selected>{user.display_name.clone()}</option>
-                }
-            }).collect_view()}
-        </select>
+            view! {
+                <select
+                    class="user-select"
+                    title="Changer d'utilisateur"
+                    on:change=move |ev| {
+                        let value = crate::state::input_value(&ev);
+                        repo().set_current_user(value);
+                        app.touch();
+                        app.touch_prefs();
+                    }
+                >
+                    {users.into_iter().map(|user| {
+                        let id = user.id.clone();
+                        let selected = user.id == current;
+                        view! {
+                            <option value=id.clone() selected=selected>{user.display_name.clone()}</option>
+                        }
+                    }).collect_view()}
+                </select>
+            }.into_any()
+        }}
     }
-    .into_any()
 }
 
 #[component]
@@ -461,7 +531,7 @@ fn DemoBanner(app: App) -> impl IntoView {
                     </span>
                     <div class="actions">
                         <button class="btn danger small" type="button" on:click=leave>
-                            "Revenir au modèle normal"
+                            "Revenir au modèle d'entreprise"
                         </button>
                         <button
                             class="btn ghost small"
@@ -480,7 +550,7 @@ fn DemoBanner(app: App) -> impl IntoView {
                             type="button"
                             on:click=move |_| confirming.set(true)
                         >
-                            "Revenir au modèle normal"
+                            "Revenir au modèle d'entreprise"
                         </button>
                     </div>
                 }.into_any()
@@ -653,6 +723,29 @@ pub fn PageHeader(title: String, subtitle: String) -> impl IntoView {
     }
 }
 
+/// Repère de nature d'objet en tête de fiche.
+///
+/// Le type est affiché avant le nom, avec la même icône et la même tonalité que
+/// les cartes du portail : sur une fiche, « Ingénierie produit » se lit d'abord
+/// comme une capacité, pas comme un produit ou une application.
+#[component]
+pub fn EntityKind(
+    #[prop(into)] label: String,
+    #[prop(into)] icon: String,
+    #[prop(into)] tone: String,
+) -> impl IntoView {
+    let root_class = format!("entity-kind {tone}");
+    let icon_class = format!("card-icon {tone}");
+    view! {
+        <p class=root_class>
+            <span class=icon_class aria-hidden="true">
+                <svg class="icon" aria-hidden="true"><use href=icon></use></svg>
+            </span>
+            <span>{label}</span>
+        </p>
+    }
+}
+
 #[component]
 pub fn TemporalBadge(status: Option<TemporalStatus>) -> impl IntoView {
     let (class, label) = match status {
@@ -714,6 +807,35 @@ pub fn glyph_family(glyph: &str) -> &'static str {
         "component" | "node" | "device" | "network" | "path" | "store" => "glyph-component",
         "goal" | "driver" | "assessment" => "glyph-motivation",
         _ => "glyph-default",
+    }
+}
+
+/// Icône du sprite pour un glyphe de métamodèle ou un type d'objet de carte.
+///
+/// Les profils décrivent des glyphes (`actor`, `component`, `gateway-x`…), pas
+/// des icônes : cette table est le seul point de conversion vers le sprite
+/// local. Une boîte de schéma et une entrée de palette lisent ainsi la même
+/// icône.
+pub fn glyph_icon(glyph: &str) -> &'static str {
+    match glyph {
+        "actor" | "role" | "collaboration" | "team" | "usecase" => "#i-users",
+        "event" | "event-start" | "event-end" | "note" | "goal" | "driver" | "assessment"
+        | "deliverable" | "workpackage" => "#i-flag",
+        "gateway-x" | "gateway-plus" | "gateway-o" | "pool" | "lane" | "boundary" => "#i-sitemap",
+        "service" | "interaction" | "flow" | "flow-dashed" | "value_stream" => "#i-route",
+        "stage" => "#i-step",
+        "interface" | "port" | "link" => "#i-plug",
+        "object" | "store" | "contract" => "#i-database",
+        "process" | "subprocess" | "task" | "function" => "#i-process",
+        "component" | "class" | "package" | "enum" | "property" | "artifact" | "application" => {
+            "#i-grid"
+        }
+        "node" | "device" | "network" | "path" => "#i-server",
+        "product" => "#i-product",
+        "capability" | "rect" => "#i-layers",
+        "business_unit" => "#i-sitemap",
+        "diagram" => "#i-map",
+        _ => "#i-layers",
     }
 }
 
@@ -1066,4 +1188,205 @@ pub fn RevisionCompare(app: App, id: ObjectId) -> impl IntoView {
         </Card>
     }
     .into_any()
+}
+
+// ---------------------------------------------------------------------------
+// Explorer (Option B)
+// ---------------------------------------------------------------------------
+
+fn explorer_type_count(data: &archifier_core::map::MapDataset, kind: ExplorerObjectType) -> usize {
+    match kind {
+        ExplorerObjectType::All => {
+            data.products.len()
+                + data.value_streams.len()
+                + data.capabilities.len()
+                + data.applications.len()
+                + data.interfaces.len()
+                + data.teams.len()
+                + data.business_units.len()
+                + data.nodes.len()
+        }
+        ExplorerObjectType::Product => data.products.len(),
+        ExplorerObjectType::ValueStream => data.value_streams.len(),
+        ExplorerObjectType::Capability => data.capabilities.len(),
+        ExplorerObjectType::Application => data.applications.len(),
+        ExplorerObjectType::Interface => data.interfaces.len(),
+        ExplorerObjectType::Team => data.teams.len(),
+        ExplorerObjectType::BusinessUnit => data.business_units.len(),
+        ExplorerObjectType::Infrastructure => data.nodes.len(),
+    }
+}
+
+fn explorer_query_for_type(
+    query: &ExplorerQuery,
+    object_type: ExplorerObjectType,
+    view: ExplorerView,
+) -> ExplorerQuery {
+    let mut next = query.clone();
+    next.object_type = object_type;
+    next.view = view;
+    next.saved_view_id = None;
+    if object_type == ExplorerObjectType::Product {
+        if query.object_type != ExplorerObjectType::Product {
+            next.product = ProductQuery {
+                search: query.search.clone(),
+                ..ProductQuery::default()
+            };
+        }
+        next.search = next.product.search.clone();
+    } else {
+        next.product = ProductQuery::default();
+        next.search = query.search.clone();
+    }
+    next
+}
+
+/// Onglets de type de l'Explorer, communs a la vue Tous et a la vue Produits.
+#[component]
+pub fn ExplorerTabs(app: App, active: ExplorerObjectType, query: ExplorerQuery) -> impl IntoView {
+    let data = repo().map_data();
+    let _ = app.version.get();
+    let _ = app.prefs_version.get();
+    view! {
+        <nav class="explorer-tabs" aria-label="Types d'objets">
+            {ExplorerObjectType::ALL.iter().map(|kind| {
+                let kind = *kind;
+                let href = Route::Explore(explorer_query_for_type(&query, kind, query.view)).to_hash();
+                let count = explorer_type_count(&data, kind);
+                view! {
+                    <a
+                        href=href
+                        class:active=kind == active
+                        aria-current=if kind == active { "page" } else { "false" }
+                    >
+                        {kind.label()}
+                        <span class="explorer-tab-count">{count}</span>
+                    </a>
+                }
+            }).collect_view()}
+        </nav>
+    }
+}
+
+/// Bandeau Mon espace : favoris, responsabilites, recents.
+#[component]
+pub fn ExplorerPersonal(app: App, query: ExplorerQuery) -> impl IntoView {
+    let _ = app.prefs_version.get();
+    let make = {
+        let query = query.clone();
+        move |view: ExplorerView| {
+            Route::Explore(explorer_query_for_type(&query, query.object_type, view)).to_hash()
+        }
+    };
+    let current = query.view;
+    view! {
+        <div class="explorer-personal" aria-label="Mon espace">
+            <span class="explorer-personal-label">"Mon espace"</span>
+            {ExplorerView::ALL.iter().filter(|view| **view != ExplorerView::All).map(|view| {
+                let view = *view;
+                view! {
+                    <a
+                        href=make(view)
+                        class:active=view == current
+                        aria-current=if view == current { "page" } else { "false" }
+                    >{view.label()}</a>
+                }
+            }).collect_view()}
+        </div>
+    }
+}
+
+/// Vue sauvegardee : nommer la requete courante, la rejouer, la supprimer.
+#[component]
+pub fn ExplorerSavedViews(app: App, query: ExplorerQuery) -> impl IntoView {
+    let name = RwSignal::new(String::new());
+    let views = move || {
+        let _ = app.prefs_version.get();
+        prefs::saved_views()
+    };
+    let save = {
+        let query = query.clone();
+        move |_| {
+            if prefs::save_view(&name.get(), &query).is_some() {
+                name.set(String::new());
+                app.touch_prefs();
+            }
+        }
+    };
+    view! {
+        <details class="explorer-saved">
+            <summary>
+                "Vues sauvegard\u{00e9}es"
+                <span class="explorer-tab-count">{move || views().len()}</span>
+            </summary>
+            <div class="explorer-saved-body">
+                <div class="explorer-saved-save">
+                    <input
+                        type="text"
+                        placeholder="Nommer cette vue\u{2026}"
+                        prop:value=move || name.get()
+                        on:input=move |ev| name.set(input_value(&ev))
+                    />
+                    <button class="btn small" type="button" on:click=save>"Enregistrer"</button>
+                </div>
+                {move || {
+                    let items = views();
+                    if items.is_empty() {
+                        view! { <p class="muted small">"Aucune vue sauvegard\u{00e9}e."</p> }.into_any()
+                    } else {
+                        view! {
+                            <ul class="explorer-saved-list">
+                                {items.into_iter().map(|view| {
+                                    let mut next = view.query.clone();
+                                    next.saved_view_id = Some(view.id.clone());
+                                    let href = Route::Explore(next).to_hash();
+                                    let id = view.id.clone();
+                                    view! {
+                                        <li>
+                                            <a href=href>{view.name.clone()}</a>
+                                            <button
+                                                class="icon-btn"
+                                                type="button"
+                                                title="Supprimer cette vue"
+                                                on:click=move |_| {
+                                                    prefs::delete_view(&id);
+                                                    app.touch_prefs();
+                                                }
+                                            >"\u{00d7}"</button>
+                                        </li>
+                                    }
+                                }).collect_view()}
+                            </ul>
+                        }.into_any()
+                    }
+                }}
+            </div>
+        </details>
+    }
+}
+
+/// Etoile de favori, disponible sur les cartes et les fiches.
+#[component]
+pub fn FavoriteButton(app: App, id: ObjectId) -> impl IntoView {
+    let active = move || {
+        let _ = app.prefs_version.get();
+        prefs::is_favorite(id)
+    };
+    view! {
+        <button
+            class="favorite-btn"
+            class:active=active
+            type="button"
+            aria-pressed=move || active().to_string()
+            title=move || if active() { "Retirer des favoris" } else { "Ajouter aux favoris" }
+            on:click=move |ev| {
+                ev.prevent_default();
+                ev.stop_propagation();
+                prefs::toggle_favorite(id);
+                app.touch_prefs();
+            }
+        >
+            {move || if active() { "\u{2605}" } else { "\u{2606}" }}
+        </button>
+    }
 }

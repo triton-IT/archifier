@@ -298,20 +298,78 @@ fn map_palette_opens_the_business_unit_form() {
 }
 
 #[test]
-fn home_route_is_enterprise_landscape_and_products_is_catalog() {
+fn home_route_is_overview_and_products_is_catalog() {
     let router = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/router.rs");
     let text = source(&router);
     assert!(
         text.contains("Route::Landscape"),
-        "la route Landscape doit exister pour le portail d'accueil (D-028)"
+        "la route d'accueil doit exister pour le portail Vue d'ensemble (D-028/D-043)"
     );
     assert!(
         text.contains("Route::Products(ProductQuery::home())"),
-        "le portefeuille de produits doit être servi sur #/products"
+        "la vue Produits doit rester servie sur #/products (alias Option B)"
+    );
+    assert!(
+        text.contains("Route::Explore(ExplorerQuery::home())"),
+        "l'Explorer doit être servi sur #/explore (Option B)"
     );
     assert!(
         text.contains("Route::Atelier"),
         "la route Atelier doit exister"
+    );
+}
+
+#[test]
+fn explorer_personal_views_are_local() {
+    let prefs = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/prefs.rs");
+    let text = source(&prefs);
+    for needle in [
+        "local_storage()",
+        "archifier:explorer:favorites",
+        "archifier:explorer:recents",
+        "archifier:explorer:saved-views",
+    ] {
+        assert!(
+            text.contains(needle),
+            "les préférences de l'Explorer doivent rester locales : {needle}"
+        );
+    }
+    assert!(
+        !text.contains("Dataset"),
+        "les préférences de l'Explorer ne doivent pas entrer dans le Dataset"
+    );
+}
+
+#[test]
+fn explorer_favorites_are_per_user() {
+    let prefs = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/prefs.rs");
+    let text = source(&prefs);
+    assert!(
+        text.contains("repo().current_user()"),
+        "les favoris sont indexés par l'utilisateur courant"
+    );
+}
+
+#[test]
+fn shell_has_three_reading_destinations_and_distinct_scope_and_date() {
+    let components = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/components.rs");
+    let text = source(&components);
+    for needle in [
+        "t(\"nav.overview\")",
+        "t(\"nav.explorer\")",
+        "t(\"nav.map\")",
+        "t(\"nav.organization\")",
+        "ScopeMenu app=app",
+        "DateMenu app=app",
+    ] {
+        assert!(
+            text.contains(needle),
+            "la coquille doit exposer trois destinations et deux contrôles distincts : {needle}"
+        );
+    }
+    assert!(
+        !text.contains("class=\"top-link\""),
+        "le doublon « Business units » du bandeau doit rester supprimé (D-043)"
     );
 }
 
@@ -372,6 +430,20 @@ fn geography_is_a_first_class_entity() {
 }
 
 #[test]
+fn every_authored_diagram_surface_exposes_type_filters() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for relative in ["src/canvas/mod.rs", "src/views/story.rs", "src/focus.rs"] {
+        let text = source(&root.join(relative));
+        for needle in ["DiagramTypeFilter", "hidden_types"] {
+            assert!(
+                text.contains(needle),
+                "{relative} doit exposer les filtres de type des schémas : {needle}"
+            );
+        }
+    }
+}
+
+#[test]
 fn authored_view_carries_its_architecture_state() {
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes/design.rs");
     let text = source(&page);
@@ -398,12 +470,29 @@ fn capability_page_exposes_the_heatmap() {
         "capability-heatmap",
         "Non couverte",
         "Partagée",
+        "Value stream de lecture",
+        "value-stream-capability-map",
+        "Couverture capacitaire",
     ] {
         assert!(
             text.contains(needle),
             "la page capacité doit exposer la heatmap : {needle}"
         );
     }
+}
+
+#[test]
+fn overview_opens_on_value_streams() {
+    let landscape = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/landscape.rs");
+    let text = source(&landscape);
+    assert!(
+        text.contains("RwSignal::new(LandscapeView::ValueStreams)"),
+        "le portail Vue d'ensemble doit s'ouvrir sur les value streams (D-045)"
+    );
+    assert!(
+        text.contains("Le value stream est l'entrée métier"),
+        "le portail doit expliquer la priorité métier du value stream (D-045)"
+    );
 }
 
 #[test]
@@ -481,7 +570,7 @@ fn map_superposes_lenses() {
 fn map_surfaces_the_crowded_level_warning() {
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/page.rs");
     let text = source(&page);
-    for needle in ["MAP-003", "map-crowded", "Trop de nœuds visibles"] {
+    for needle in ["MAP-ERR-003", "map-crowded", "Trop de nœuds visibles"] {
         assert!(
             text.contains(needle),
             "la carte doit demander un filtre au-delà du seuil : {needle}"

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Document** | Décisions d'architecture consolidées |
-| **Version** | 1.1 |
-| **Date** | 4 décembre 2026 |
+| **Version** | 1.2 |
+| **Date** | 6 décembre 2026 |
 | **Statut** | Référence unique des décisions — remplace les décisions antérieures |
-| **Portée** | Décisions D-011 à D-042 |
+| **Portée** | Décisions D-011 à D-045 |
 
 ## 0. Comment lire ce document
 
@@ -20,7 +20,7 @@ prévaut ; la décision explique le choix et ses conséquences.
 
 Les identifiants **D-0NN** remplacent les identifiants de décision antérieurs dans
 les autres documents du dépôt. Les décisions **D-001 à D-010** restent consignées dans
-le journal de `technical-specifications.md` §20 ; ce document couvre **D-011 à D-041**.
+le journal de `technical-specifications.md` §20 ; ce document couvre **D-011 à D-045**.
 
 ## 1. Index des décisions
 
@@ -40,10 +40,10 @@ le journal de `technical-specifications.md` §20 ; ce document couvre **D-011 à
 | D-022 | L’Atelier de vues est le point d’entrée et la surface de création |
 | D-023 | Le produit et la carte d'entreprise remplacent le domaine et l'intention comme entrée |
 | D-024 | Le produit est le pivot de la carte, pas le centre du référentiel |
-| D-025 | L'accueil est le portefeuille de produits, la carte reste une surface |
+| D-025 | Le catalogue produits est la vue Produits de l'Explorer (`#/explore?type=product`, alias `#/products`) ; accueil remplacé par D-028 |
 | D-026 | La vue a un sujet facultatif, pas un périmètre obligatoire |
 | D-027 | La business unit est un axe d'organisation du portefeuille |
-| D-028 | L'accueil devient le portail Enterprise Landscape |
+| D-028 | L'accueil devient le portail Vue d'ensemble (ex-Enterprise Landscape) |
 | D-029 | Contexte d'architecture : dimensions, périmètre et limites |
 | D-030 | Le premier écran est le portefeuille de produits, l'Atelier devient secondaire |
 | D-031 | Migration additive : `Dataset.map`, pas de renommage destructif |
@@ -54,10 +54,13 @@ le journal de `technical-specifications.md` §20 ; ce document couvre **D-011 à
 | D-036 | L'exemple est un choix explicite, jamais un seed silencieux |
 | D-037 | Création inline non modale |
 | D-038 | La preuve de porte est exécutable |
-| D-039 | L'accueil est le portefeuille de produits |
+| D-039 | **Historique** — l'accueil est le portefeuille de produits (remplacé par D-028) |
 | D-040 | Mise en œuvre de D-026 : la vue a un sujet facultatif |
 | D-041 | Mise en œuvre de D-027 : la business unit comme axe d'organisation |
 | D-042 | La business unit reste l'unité d'organisation ; suppression du domaine métier |
+| D-043 | Navigation simplifiée : Vue d'ensemble, Explorer, Carte ; avenant Option B |
+| D-044 | Source unique documentaire : contrats normatifs, specs narratives |
+| D-045 | Le value stream est l'entrée métier ; la capacité reste le socle partagé |
 
 ## D-011 — Persistance IndexedDB : un snapshot unique plutôt que 21 object stores
 
@@ -2181,9 +2184,10 @@ Toute mutation passe par un `ViewCommand` validé par `archifier-core`. L’inte
 | Le curseur temporel ne modifie pas la géométrie | `temporal_cursor_does_not_mutate_layout` |
 | L’inventaire est absent du parcours de création | `inventory_is_not_in_creation_path` |
 
-> **Depuis D-023/024/025**, l'invariant d'accueil est porté par
-> `home_opens_product_catalog` et `map_opens_enterprise_map` : `/` est le portefeuille de
-> produits, `/map` est la carte. `home_opens_atelier_not_inventory` ne s'applique plus.
+> **Depuis D-028/D-043**, l'invariant d'accueil est porté par
+> `home_opens_overview_portal`, `products_route_opens_catalog` et `map_opens_enterprise_map` :
+> `/` est le portail, `#/products` le catalogue, `/map` la carte.
+> `home_opens_atelier_not_inventory` ne s'applique plus.
 
 ### Ce que cette décision ne couvre pas
 
@@ -2384,15 +2388,15 @@ Une interface n'est pas une flèche. C'est un objet de gouvernance avec :
 
 | Objet MVP3 | Devient | Règle |
 |---|---|---|
-| `Domain` | `BusinessDomain` | Conservé comme classification. Ne possède plus d'objets. |
-| `responsibleDomainId` | `businessDomainId` | Conservé pour l'historique. Les nouveaux objets utilisent `accountableTeamId`. |
-| Page `/library/domains/:id` | `/business-domains/:id` | Ancienne route conservée en alias. |
+| `Domain` | Espace de vues | Le domaine métier séparé est supprimé par D-042 ; `Domain` ne possède plus d'objets. |
+| `responsibleDomainId` | `accountableTeamId` + `businessUnitId?` | Conservé pour l'historique ; les nouveaux objets utilisent l'équipe accountable et la business unit. |
+| Page `/library/domains/:id` | `/business-units/:id` | Ancienne route conservée en alias. |
 | `ViewIntent` | `ViewIntent` (Atelier) + `MapLens` (Carte) | Aucune fusion : les deux catalogues sont distincts. |
-| Interface `providerDomainId` | `providerObjectId` + `businessDomainId?` | Le fournisseur peut être un produit, une application, un composant ou un nœud. |
+| Interface `providerDomainId` | `providerObjectId` + `businessUnitId?` | Le fournisseur peut être un produit, une application, un composant ou un nœud ; la business unit ne le remplace pas. |
 | Diagramme authored | Vue authored | Inchangé ; il reste éditable dans l'Atelier. |
 | Carte | Nouvel objet de projection | Pas de migration de layout : la carte a ses propres ancres. |
 
-La migration est **guidée et additive** : le produit propose de rattacher un ancien domaine à une équipe et à un produit, mais ne supprime jamais l'objet ni son historique. Un domaine sans équipe reste visible avec l'anomalie `PRD-031`.
+La migration est **guidée et additive** : le produit propose de rattacher un ancien domaine à une équipe et à un produit, mais ne supprime jamais l'objet ni son historique. Un domaine utilisé comme propriétaire reste visible avec l'anomalie `DOMAIN_USED_AS_OWNER` (règle `MIG-001`).
 
 ### Références
 
@@ -2419,7 +2423,7 @@ La migration est **guidée et additive** : le produit propose de rattacher un an
 
 | | |
 |---|---|
-| Statut | **Accepté** — précise D-023 ; **§3 remplacé par D-025** (l'accueil est le portefeuille de produits) |
+| Statut | **Accepté** — précise D-023 ; **§3 remplacé par D-025** (l'accueil est le portefeuille de produits) ; **lentille par défaut de L0/L1 amendée par D-045** |
 | Date | 21 novembre 2026 |
 | Complète | D-023 §1 (le produit est l'unité de lecture et de responsabilité) |
 | Portée | Accueil, projection L0, lentilles, ontologie native, contrats C-10 et docs/ui-spec |
@@ -2485,6 +2489,9 @@ Conséquences opposables :
 - un lien profond qui change `scope`, `level` ou `lens` reste prioritaire sur la carte ;
   l'accueil n'est qu'un défaut, jamais une contrainte de navigation.
 
+> **Avenant D-045 (6/12/2026).** La lentille par défaut de L0/L1 devient `VALUE` ; le
+> produit reste le nœud de la carte et l'unité de responsabilité. Voir D-045.
+
 #### 4. Le premier plan dépend du niveau
 
 Le centre de lecture change avec le zoom sémantique. Imposer le produit partout aplatit
@@ -2539,8 +2546,8 @@ un attribut du produit.
 
 | Invariant | Test | État |
 |---|---|---|
-| `/` ouvre le catalogue produits (D-025) | `home_opens_product_catalog` (router) | **couvert** |
-| La carte garde la lentille primaire `PRODUCT` | `map_default_lens_is_product` | **couvert** |
+| `#/products` ouvre le catalogue produits (D-025) | `products_route_opens_catalog` (router) | **couvert** |
+| La carte garde la lentille primaire `VALUE` à L0/L1 (D-045) | `map_default_lens_is_value` | **couvert** |
 | À L0, les seuls nœuds de carte sont des produits | `map_products_are_the_only_nodes_at_l0` | **couvert** |
 | Changer de lentille ne déplace aucun objet | `map_keeps_geometry_across_lenses` | couvert (D-023) |
 | Une question de capacité n'exige pas de produit | `capability_view_without_product` | à ajouter |
@@ -2570,8 +2577,8 @@ un attribut du produit.
 
 | | |
 |---|---|
-| Statut | **Accepté** — remplace D-024 §3 (l'accueil est la carte) |
-| Date | 21 novembre 2026 |
+| Statut | **Accepté** — remplace D-024 §3 (l'accueil est la carte) ; **destination Portefeuille remplacée par l'Explorer (avenant Option B de D-043)** |
+| Date | 21 novembre 2026 (avenant 6 décembre 2026) |
 | Complète | D-024 (le produit est le pivot de la carte, pas le centre du référentiel) |
 | Portée | Accueil, routes, filtres produits, contrats C-06/C-10, `docs/ui-spec.md`, README |
 | Décisions liées | D-023 (carte et produit), D-024 (produit pivot), D-012 (routage par fragment) |
@@ -2580,6 +2587,11 @@ un attribut du produit.
 > Enterprise Architecture (D-028). Le portefeuille de produits reste la référence décrite
 > ici, mais il est servi sur `#/products`. Les sections 2 à 4 restent applicables au
 > portefeuille déplacé.
+>
+> **Avenant Option B (6 décembre 2026, D-043).** Le catalogue produits n'est plus une
+> destination : il devient la **vue Produits** de l'**Explorer** (`#/explore?type=product`),
+> avec `#/products` comme alias. Les filtres, cartes et règles décrits ici restent valables
+> pour cette vue ; la navigation principale expose Vue d'ensemble · Explorer · Carte.
 
 ### Contexte
 
@@ -2627,11 +2639,11 @@ prioritaire. Un produit ouvert depuis le catalogue peut pointer vers
 Le catalogue ne crée aucun objet et ne duplique aucune relation : il lit le même
 référentiel que la carte. Il applique les règles D-024 :
 
-- un produit a exactement une équipe accountable (`PRD-001`) ;
+- un produit **publié** a exactement une équipe accountable (`PRD-001`) ;
 - une application est utilisée, pas possédée (`PRD-005`) ;
 - une capacité est réalisée par le produit (`PRD-016`) ;
 - une interface est un objet versionné (`PRD-024`..`PRD-030`) ;
-- un domaine classifie, il ne possède pas (`PRD-031`).
+- une business unit organise le portefeuille et ne possède pas le produit (`PRD-031`).
 
 #### 4. Sémantique des filtres
 
@@ -2651,8 +2663,9 @@ facettes**.
 | Exposition | interfaces exposées | `INTERNAL`, `PRODUCT`, `PARTNER`, `PUBLIC` |
 | Complétude | règles et relations | sans équipe, sans VS, sans capacité, sans application |
 
-Les filtres sont **sérialisés dans l'URL** : `#/?team=…&lifecycle=…&capability=…`. Le lien
-est partageable et restaure la lecture.
+Les filtres sont **sérialisés dans l'URL** : `#/products?team=…&lifecycle=…&capability=…`. Le lien
+est partageable et restaure la lecture. Les anciens liens `#/?team=…` restent des alias de
+compatibilité.
 
 #### 5. Périmètre de la première tranche
 
@@ -2685,9 +2698,9 @@ comme si elles étaient renseignées.
 
 | Invariant | Test | État |
 |---|---|---|
-| `/` ouvre le catalogue produits, pas la carte | `home_opens_product_catalog` | couvert |
+| `#/products` ouvre le catalogue produits, pas la carte | `products_route_opens_catalog` | couvert |
 | `/map` ouvre la carte entreprise | `map_opens_enterprise_map` | couvert |
-| La carte garde la lentille Produit par défaut | `map_default_lens_is_product` | couvert |
+| La carte garde la lentille Valeur par défaut à L0/L1 (D-045) | `map_default_lens_is_value` | couvert |
 | À L0, les nœuds de carte sont des produits | `map_products_are_the_only_nodes_at_l0` | couvert |
 | Le catalogue liste tous les produits | `catalog_lists_all_products` | couvert |
 | Filtre équipe | `catalog_filters_by_team` | couvert |
@@ -3021,15 +3034,18 @@ géographie.
 
 ---
 
-## D-028 — L'accueil devient le portail Enterprise Landscape
+## D-028 — L'accueil devient le portail Vue d'ensemble (ex-Enterprise Landscape)
 
 | | |
 |---|---|
-| Statut | **Accepté** — remplace D-025 §1 pour le point d'entrée |
+| Statut | **Accepté** — remplace D-025 §1 pour le point d'entrée ; navigation complétée par D-043 |
 | Date | 3 décembre 2026 |
 | Complète | D-024 (le produit est un pivot), D-025 (le portefeuille reste une lecture), D-027 (business units) |
 | Portée | Accueil, routes, navigation, fiches domaine, `docs/ui-spec.md` |
-| Décisions liées | D-012 (routage par fragment), D-023 (carte), D-026 (sujet de vue) |
+| Décisions liées | D-012 (routage par fragment), D-023 (carte), D-026 (sujet de vue), D-043 (navigation) |
+
+> **Renommage D-043.** Le portail est présenté dans l'interface sous le nom **Vue d'ensemble**.
+> « Enterprise Landscape » reste le nom historique de cette décision et de sa section.
 
 ### Contexte
 
@@ -3044,22 +3060,24 @@ accessible, mais comme une lecture parmi d'autres.
 
 ### Décision
 
-#### 1. `/` est le portail Enterprise Architecture
+#### 1. `/` est le portail Vue d'ensemble
 
-`#/` (et `#/landscape`) ouvre le portail **Enterprise Architecture**, avec une section
-**Enterprise Landscape**. Le portefeuille de produits est déplacé sur `#/products`.
+`#/` (et `#/landscape`) ouvre le portail **Vue d'ensemble** (historiquement
+**Enterprise Landscape**), avec une section **Lecture de l'entreprise**. Le portefeuille de
+produits est déplacé sur `#/products`.
 
 Les liens de filtres produits antérieurs (`#/?team=…`, etc.) continuent de résoudre vers le
 portefeuille pour ne pas casser les liens partagés.
 
 #### 2. Le paysage est une lecture du même référentiel
 
-Le portail ne crée ni objets ni relations. Il propose quatre projections :
+Le portail ne crée ni objets ni relations. Il propose trois projections :
 
+- **Value streams** : value streams et produits rattachés — projection d'ouverture (D-045) ;
 - **Capacités** : regroupement de présentation par familles de capacités ;
-- **Value streams** : value streams et produits rattachés ;
-- **Organisation** : business units et équipes ;
-- **Domaines** : domaines métier et produits classés.
+- **Organisation** : business units et équipes.
+
+La quatrième projection « Domaines » de la version initiale de D-028 est supprimée par D-042 (le domaine métier n'existe plus).
 
 Les regroupements de capacité sont une lecture d'affichage. La hiérarchie des capacités et
 les relations du référentiel restent la source de vérité.
@@ -3069,18 +3087,17 @@ les relations du référentiel restent la source de vérité.
 La barre de contexte propose les filtres réellement portés par le modèle :
 
 - business unit ;
-- domaine métier ;
+- géographie (`Site`, D-029) ;
+- date de référence ;
 - recherche transverse (capacité, produit, application, interface).
 
-La géographie et l'état As-Is/To-Be restent des informations de référence : ces dimensions
-ne sont pas encore modélisées. La **date de référence** est réelle pour les versions
-d'interface : elle filtre la Carte, les interfaces des fiches domaine, le compteur
-d'intégration du portail et l'inventaire du Contrôle.
+L'état As-Is/To-Be reste porté par les vues authored ; la **date de référence** filtre les
+interfaces.
 
 Le contexte est partagé dans la coquille, persisté localement et appliqué au portail, au
-portefeuille produits (business unit et domaine métier), aux listes produits / équipes /
+catalogue produits (business unit et géographie), aux listes produits / équipes /
 value streams / capacités de la Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux
-fiches domaine. Les anomalies, la couverture et les exports du Contrôle restent globaux.
+fiches business unit. Les anomalies, la couverture et les exports du Contrôle restent globaux.
 
 #### 4. Perspectives et transformation
 
@@ -3091,27 +3108,31 @@ ne créent pas d'espaces de modélisation cloisonnés.
 Le bloc Transformation & gouvernance relie les roadmaps (vues et Stories), les standards
 (couverture du métamodèle) et les décisions (revues) aux espaces existants.
 
-#### 5. Fiche domaine
+#### 5. Fiche business unit
 
-Un domaine métier (`#/business-domains/:id`) devient une fiche de lecture qui agrège :
+Une business unit (`#/business-units/:id`) devient une fiche de lecture qui agrège :
 
-- capacités réalisées par les produits classés ;
+- capacités réalisées par les produits de l'unité ;
 - value streams ;
-- business units et équipes ;
+- équipes et produits de l'unité ;
 - applications, interfaces, information et technologie ;
 - processus, initiatives et décisions lorsqu'ils existent.
 
-Le domaine **classe** les produits ; il ne les possède pas et ne duplique aucune relation.
+La business unit **regroupe** les produits ; elle ne les possède pas et ne duplique aucune relation.
+Les routes legacy `#/business-domains/:id` et `#/domains/:id` restent des alias de cette fiche.
 
 ### Conséquences
 
-- Le portefeuille produits reste la référence métier, mais n'est plus l'accueil.
+- Le catalogue produits reste la référence métier, mais n'est plus l'accueil ni une
+  destination : il devient la **vue Produits de l'Explorer** (avenant Option B de D-043).
 - D-025 §1 est remplacé pour le point d'entrée ; le reste de la décision (filtres, sémantique,
-  états) reste applicable au portefeuille déplacé.
-- `docs/ui-spec.md` doit être lu avec cette mise à jour : §13.1 décrit `#/products`, pas `#/`.
-- La barre de contexte est partagée par la coquille, le portail, le portefeuille, la
-  Bibliothèque, la Carte, l'inventaire du Contrôle et les fiches domaine. La date de référence
-  filtre les interfaces ; la géographie et l'état d'architecture restent à modéliser.
+  états) reste applicable à la vue Produits déplacée.
+- `docs/ui-spec.md` doit être lu avec cette mise à jour : §13.1 décrit l'Explorer et sa vue
+  Produits (`#/products` en alias), pas `#/`.
+- La barre de contexte est partagée par la coquille, le portail, l'Explorer, la
+  Bibliothèque, la Carte, l'inventaire du Contrôle et les fiches business unit. La date de
+  référence filtre les interfaces ; la géographie est portée par `Site` (D-029) et l'état
+  d'architecture par les vues authored.
 
 ---
 
@@ -3129,17 +3150,17 @@ Le domaine **classe** les produits ; il ne les possède pas et ne duplique aucun
 Le contexte d'architecture est composé de :
 
 - la **business unit** ;
-- le **domaine métier** ;
+- la **géographie** (`Site`) ;
 - la **date de référence** (ISO, persistée) ;
 - la recherche, locale au portail.
 
-La business unit, le domaine et la date sont persistés localement et partagés
-par la coquille. Ils s'appliquent au portail Enterprise Landscape, au portefeuille
+La business unit, la géographie et la date sont persistées localement et partagées
+par la coquille. Elles s'appliquent au portail Vue d'ensemble, au catalogue
 produits, aux listes produits / équipes / value streams / capacités de la
-Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches domaine.
+Bibliothèque, à la Carte, à l'inventaire du Contrôle et aux fiches business unit.
 
 La date de référence filtre les interfaces selon la disponibilité de leurs
-versions : Carte, fiches domaine, compteur d'intégration du portail et inventaire
+versions : Carte, fiches business unit, compteur d'intégration du portail et inventaire
 du Contrôle. Les compteurs d'interface des cartes produit et la Bibliothèque des
 interfaces restent, à ce stade, des lectures globales.
 
@@ -3154,8 +3175,8 @@ La **géographie** est une entité native `Site` (`Région`, `Pays`, `Ville`, `S
 `Datacenter`, `Cloud`) rattachée aux **business units** par `BusinessUnitSite` et aux
 **nœuds de déploiement** par `TechnologyNode.site_id`. Les produits héritent de la
 géographie de leur business unit et des sites des nœuds où leurs applications sont
-déployées. Le contexte de géographie filtre le portail, le portefeuille, la Carte, la
-Bibliothèque, le Contrôle, les fiches domaine et les inventaires.
+déployées. Le contexte de géographie filtre le portail, le catalogue, la Carte, la
+Bibliothèque, le Contrôle, les fiches business unit et les inventaires.
 
 Une géographie ne doit pas être une chaîne libre ajoutée aux produits.
 
@@ -3164,7 +3185,7 @@ versions d'architecture sans devenir un attribut global des produits.
 
 ### Conséquences
 
-- Les filtres de contexte sont réels pour BU, domaine, géographie et date.
+- Les filtres de contexte sont réels pour BU, géographie et date.
 - Un produit est dans une géographie par sa BU ou par un nœud de déploiement de ses
   applications.
 - L'état d'architecture est visible, filtrable dans la Bibliothèque et persisté au
@@ -3182,17 +3203,17 @@ versions d'architecture sans devenir un attribut global des produits.
 | Date | 19 novembre 2026 |
 | Origine | `docs/v0.4/decision-log.md` (D-001) |
 
-`#/` ouvre le portefeuille de produits filtrable (`ProductQuery::home()`, D-025) ; la
+`#/products` ouvre le portefeuille de produits filtrable (`ProductQuery::home()`, D-025) ; la
 carte est sur `#/map` (`MapQuery::map_default()`, scope entreprise, lentille Produit). Le
 produit reste le pivot (D-024). L'Atelier reste accessible par `#/atelier` et par les
 liens des surfaces. Les tests d'accueil du MVP3 sont réécrits : ils contredisaient
-D-023/025.
+D-023/025 et sont remplacés par le portail D-028.
 
-Preuve : `crates/ui/src/router.rs::home_opens_product_catalog`,
+Preuve : `crates/ui/src/router.rs::products_route_opens_catalog`,
 `crates/ui/src/router.rs::map_opens_enterprise_map`,
-`crates/core/src/map.rs::map_opens_on_products`, complétés par
-`map_default_lens_is_product`, `map_products_are_the_only_nodes_at_l0` et les tests
-`catalog_*` (D-025).
+`crates/core/src/map.rs::map_opens_on_value_streams`, complétés par
+`map_default_lens_is_value`, `map_products_are_the_only_nodes_at_l0` et les tests
+`catalog_*` (D-025/D-045).
 
 ---
 
@@ -3206,7 +3227,7 @@ Preuve : `crates/ui/src/router.rs::home_opens_product_catalog`,
 
 La couche native v0.4 vit dans un champ `map` additif de `Dataset`. Le `Domain` MVP3
 reste lisible, ses routes restent résolues (`#/library/domains/:id`,
-`#/view/domains/:id` → page domaine métier). Aucun snapshot MVP3 n'est invalidé.
+`#/view/domains/:id` → page **business unit**, alias legacy). Aucun snapshot MVP3 n'est invalidé.
 
 Preuve : `Dataset` sérialise `#[serde(default)] map` ; test
 `map_commands_survive_reload` ; alias de route dans `legacy_domain_routes_still_resolve`.
@@ -3239,7 +3260,8 @@ diagramme.
 
 Le placement est calculé par quartier + grille stable, puis remplacé par les ancres
 persistées (`MapAnchor`). Une lentille ne touche ni `x`, ni `y`, ni `w`, ni `h`.
-Les liens profonds sérialisent `scope`, `level`, `lens`, `date`, `focus`, `mode`.
+Les liens profonds sérialisent `scope`, `level`, `lens`, `date` et `focus` ; `mode=edit`
+n'est jamais transporté par un lien partagé.
 
 Preuves : `map_keeps_geometry_across_lenses`, `map_temporal_cursor_does_not_mutate_layout`,
 `projection_is_deterministic`, `map_deep_link_restores_context`.
@@ -3255,9 +3277,7 @@ Preuves : `map_keeps_geometry_across_lenses`, `map_temporal_cursor_does_not_muta
 | Origine | `docs/v0.4/decision-log.md` (D-005) |
 
 Depuis un produit, on ne peut pas basculer sur le niveau Application sans avoir cliqué
-une application. Cela évite une projection vide et respecte MAP-002/MAP-006 : le zoom
-est sémantique, pas un simple changement d'échelle. Les niveaux incompatibles sont
-grisés avec leur raison.
+une application. Cela évite une projection vide et respecte les règles `MAP-002` (cinq niveaux) et `MAP-006` (zoom sémantique) : le zoom est sémantique, pas un simple changement d'échelle. Les niveaux incompatibles sont grisés avec leur raison.
 
 ---
 
@@ -3421,10 +3441,10 @@ portail, ni au catalogue, ni aux fiches business unit.
 
 #### 4. Portail et vues
 
-Le portail Enterprise Landscape expose trois projections : **Capacités**, **Value
-streams**, **Business units**. Les `DOMAIN_LABELS` codés en dur (« Ingénierie
-produit », « Matériaux & formulation »…) sont supprimés : la vue Capacités affiche
-les capacités réelles, avec leur maturité, leur criticité, leurs produits et leurs
+Le portail (**Vue d'ensemble** depuis D-043) expose trois projections : **Capacités**,
+**Value streams**, **Organisation** (business units). Les `DOMAIN_LABELS` codés en dur
+(« Ingénierie produit », « Matériaux & formulation »…) sont supprimés : la vue Capacités
+affiche les capacités réelles, avec leur maturité, leur criticité, leurs produits et leurs
 applications.
 
 ### Migration
@@ -3448,3 +3468,236 @@ Aucun produit, aucune équipe et aucun historique ne sont supprimés.
 - Preuves : `legacy_business_domains_are_merged_into_domains`,
   `domain_is_the_business_unit_and_owns_the_product`,
   `business_units_route_is_addressable`, `legacy_domain_routes_still_resolve`.
+
+---
+
+## D-043 — Navigation simplifiée : trois destinations, périmètre et date distincts, organisation
+
+| | |
+|---|---|
+| Statut | **Accepté** — complète D-028 et D-042 ; **avenant Option B (6/12/2026) : Explorer remplace Portefeuille comme destination** |
+| Date | 5 décembre 2026 (avenant 6 décembre 2026) |
+| Portée | Coquille, navigation principale, contexte, portail, espace Organisation, documentation |
+| Décisions liées | D-023, D-025, D-028, D-029, D-042 |
+
+### Contexte
+
+D-023 avait fait de la Carte le point d'entrée. D-028 l'a remplacée par un portail
+Enterprise Landscape. D-042 a conservé la business unit comme unité d'organisation.
+La navigation a gardé les sédiments des trois étapes :
+
+- **Landscape**, nom anglais de section, promu destination ;
+- **Produits**, **Carte** et **Atelier** au même niveau, alors que l'Atelier est une surface
+  d'édition secondaire ;
+- **Business units** à la fois filtre de contexte, onglet du portail et page de gestion,
+  avec deux liens identiques dans le bandeau ;
+- un panneau **Contexte** qui mélangeait business unit, géographie, date et administration
+  des sites.
+
+Le résultat était lisible par son auteur, pas par un architecte qui découvre l'outil.
+
+### Décision
+
+#### 1. Trois destinations de lecture
+
+La navigation principale expose exactement :
+
+| Destination | Route | Rôle |
+|---|---|---|
+| **Vue d'ensemble** | `#/` | Portail de lecture : capacités, value streams, organisation |
+| **Explorer** | `#/explore` | Annuaire multi-objets et espace personnel ; la vue Produits est `#/products` (alias) |
+| **Carte** | `#/map` | Drill-down spatial L0 → L4 |
+
+L'**Atelier** passe dans le menu secondaire « ⋯ » avec la Bibliothèque, l'Organisation,
+le Contrôle, la Recherche et les Réglages. Il reste atteignable depuis les fiches et les
+vues, mais n'est plus une destination de lecture.
+
+#### 2. Une destination, une fonction
+
+- Le **contexte** filtre : **Périmètre** (business unit, géographie) et **Date de référence**
+  sont deux contrôles distincts, persistés et visibles.
+- L'**Organisation** gère : business units (`#/business-units`) et géographies (`#/sites`).
+  Le libellé de navigation est « Organisation » ; « Business unit » reste le nom de
+  l'objet et du champ de filtre.
+- L'**Atelier** édite.
+- Le **portail** lit et oriente : ses tuiles ouvrent les fiches, la carte poursuit le
+  drill-down.
+
+Aucun objet du modèle n'est promu destination de navigation. Aucun mot ne désigne à la
+fois une page, un filtre et un onglet. L'**Explorer** respecte cette règle : il est défini
+par sa fonction (trouver, retrouver, revenir), pas par le type Produit ; la vue Produits est
+une vue parmi d'autres.
+
+#### 3. Portail et drill-down
+
+Le portail s'appelle **Vue d'ensemble** dans l'interface. Sa section principale est
+**Lecture de l'entreprise** et expose trois projections : **Value streams** (ouverture,
+D-045), **Capacités**, **Organisation**. Chaque tuile mène à la fiche de l'objet. Le
+parcours de référence reste :
+
+```text
+Vue d'ensemble → Carte → Produit → Application → Infrastructure
+```
+
+#### 4. Libellés et doublons
+
+- « Landscape » disparaît de l'interface ; la route `#/landscape` reste un alias.
+- Le lien « Business units » en double dans le bandeau est supprimé.
+- L'onglet « Business units » du portail devient « Organisation ».
+- La page `#/business-units` s'intitule « Organisation » et donne accès aux géographies.
+- Dans la navigation, **« Explorer » désigne l'annuaire multi-objets** (`#/explore`) : le
+  catalogue produit en est la **vue Produits** (`#/products`, alias). L'objet natif
+  `Portfolio` reste une cible non exposée en v0.4 ; le mot « portefeuille » ne désigne plus
+  une destination de lecture.
+
+#### 5. Avenant Option B — Explorer remplace Portefeuille
+
+**Constat.** Une destination nommée « Portefeuille » qui n'est qu'un catalogue de produits
+contredit le §2 : elle promeut un type d'objet au rang de destination et glisse vers
+l'inventaire. Le produit reste le **pivot de lecture et de responsabilité**, mais il n'a pas
+à être **la** destination.
+
+**Décision.**
+
+- Les trois destinations deviennent **Vue d'ensemble** (`#/`), **Explorer** (`#/explore`) et
+  **Carte** (`#/map`).
+- L'**Explorer** est un annuaire multi-objets : produits, value streams, capacités,
+  applications, interfaces, équipes, business units, infrastructure. Le type est un filtre
+  de premier rang, pas la page.
+- La **vue Produits** (`#/explore?type=product`, alias `#/products`) conserve le catalogue,
+  ses cartes, ses filtres et ses liens profonds. Elle n'est plus une destination.
+- L'Explorer porte un **espace personnel** : favoris, responsabilités dérivées de
+  `Team.memberUserIds`, récents et vues sauvegardées. Ces listes sont locales à l'utilisateur
+  et hors du snapshot ; elles ne deviennent pas des faits d'architecture.
+- La responsabilité reste portée par l'**équipe** ; l'appartenance utilisateur↔équipe sert
+  uniquement à personnaliser la lecture. Aucun objet ne reçoit de propriétaire individuel.
+
+**Conséquences.** Le produit reste un pivot pour la carte, les fiches et les parcours ; il
+n'est plus une destination. La recherche, la carte et l'Explorer couvrent la navigation ;
+les favoris et responsabilités couvrent le retour au travail. Le vocabulaire « portefeuille »
+reste réservé à l'objet natif `Portfolio` (cible non exposée) et au niveau de carte L1.
+
+### Conséquences
+
+- `functional-specifications.md` : FR-055/FR-082/FR-084 corrigées, FR-085 et FR-086 ajoutées.
+- `docs/ui-spec.md` : §0, §1, §13.1, §13.1.1 à §13.1.4 et §16 alignés.
+- `docs/contracts/C-06-routes.md` : `#/` portail, `#/explore` Explorer, `#/products` alias
+  vue Produits, `#/organisation` alias de gestion.
+- `docs/contracts/C-10-produit-carte-navigation.md` : `ExplorerQuery`, espace personnel,
+  `Team.memberUserIds`.
+- La coquille n'a plus qu'un contrôle de périmètre et un contrôle de date.
+- `#/explore` est livrée ; `#/products` reste un alias de la vue Produits.
+
+---
+
+## D-044 — Source unique documentaire : contrats normatifs, specs narratives
+
+| | |
+|---|---|
+| Statut | **Accepté** — complète D-022, D-023, D-028 et D-043 |
+| Date | 6 décembre 2026 |
+| Portée | Documentation : contrats, specs fonctionnelle/UI/technique, décisions, CI |
+| Décisions liées | D-022, D-023, D-028, D-043 |
+
+### Contexte
+
+L'audit `docs/contracts-audit-2026-12-06.md` a montré que les mêmes faits exacts vivaient
+souvent dans deux à quatre documents :
+
+- 35 identifiants `PRD-*` / `BU-*` étaient définis à la fois dans la spec fonctionnelle et
+  dans C-10, avec 30 textes différents ;
+- trois tables de routes coexistaient (C-06, C-10 §9, spec technique §15.2) et la route
+  d'accueil avait plusieurs versions ;
+- `ViewCommand` et le schéma de layout étaient recopiés dans la spec technique, avec
+  l'ancien modèle ;
+- `MAP-020` avait désigné successivement l'accueil et une ancre.
+
+La duplication n'était pas théorique : elle avait déjà produit des contradictions
+d'implémentation.
+
+### Décision
+
+1. **Un fait normatif a un seul document propriétaire.** Les autres documents le résument
+   en trois lignes maximum, avec un lien et un statut « informatif ».
+2. Les **contrats** possèdent les faits exacts : types, schémas, routes, paramètres,
+   tokens, codes, cardinalités, noms de tests.
+3. Les **spécifications** possèdent le récit et l'intention : problème, parcours, écrans,
+   gestes, `FR/NFR`, scénarios, architecture.
+4. **C-06** est l'unique registre des routes, alias et paramètres d'URL, y compris les
+   paramètres de carte et les URIs `arch://`.
+5. **C-10** possède le modèle de domaine et la projection ; il ne duplique plus les routes.
+6. **C-08** est le registre des codes : il dit qui possède chaque famille et ne recopie
+   plus `MM-*`, `BR-*`, `PRD-*` ou `MAP-ERR-*`.
+7. La chaîne d'autorité est **décision → contrat → spec dérivée → code/tests**.
+8. Un contrôle `npm run check:docs` vérifie les liens, les définitions d'identifiants
+   dupliquées et les routes canoniques.
+
+### Conséquences
+
+- `docs/documentation-governance.md` fixe la matrice de propriété et les règles de revue.
+- `docs/contracts/C-06-routes.md` 1.9 est aligné sur `crates/ui/src/router.rs` et inclut
+  les routes cibles non encore parsées.
+- `docs/contracts/C-10-produit-carte-navigation.md` 1.8 renvoie à C-06 pour les routes ;
+  `MAP-026` (accueil) est retiré, `MAP-020` reste l'ancre de position.
+- `docs/contracts/C-08-codes.md` 1.2 devient un registre.
+- `functional-specifications.md` ne redéfinit plus `PRD-*`/`BU-*` ; `docs/ui-spec.md` ne
+  redéfinit plus les niveaux, lentilles et tokens ; `technical-specifications.md` ne
+  recopie plus `ViewCommand`, le layout ni le plan de routes.
+- Les documents historiques (rapports de vagues, addenda de lots) restent informatifs et
+  ne sont pas réécrits.
+
+---
+
+## D-045 — Le value stream est l'entrée métier ; la capacité reste le socle partagé
+
+| | |
+|---|---|
+| Statut | **Accepté** — complète D-024 (lentille par défaut), D-028 et D-043 (portail) |
+| Date | 6 décembre 2026 |
+| Portée | Portail, carte, capability map, fiches capacité et value stream, C-10, `docs/ui-spec.md` |
+| Décisions liées | D-023, D-024, D-028, D-043 |
+
+### Contexte
+
+Le portail exposait trois projections à égalité et s'ouvrait sur les capacités. La
+capability map ne permettait pas de lire la couverture d'un value stream : les étapes
+restaient globales et les produits n'étaient filtrés que par business unit. Le métier entre
+pourtant par la chaîne de valeur, pas par l'inventaire des aptitudes.
+
+### Décision
+
+1. **Le value stream est l'entrée métier.** Le portail **Vue d'ensemble** s'ouvre sur la
+   projection **Value streams** ; capacités et organisation restent des projections du même
+   référentiel.
+2. **La carte s'ouvre en lentille `VALUE` à L0/L1.** `MapLens::default_for` renvoie `VALUE`
+   pour `ENTERPRISE` et `PORTFOLIO`, `INTERFACE` pour `PRODUCT`/`APPLICATION` et
+   `TECHNOLOGY` pour `INFRASTRUCTURE`. `MapQuery::default()` et `MapQuery::map_default()`
+   portent `lenses: vec![MapLens::Value]`. Un lien profond qui précise `lens` reste
+   prioritaire.
+3. **La capability map accepte un périmètre value stream.**
+   `CapabilityHeatmapScope { business_unit, value_stream }` filtre les produits retenus :
+   un produit appartient au périmètre s'il a ce value stream comme value stream principal
+   ou s'il contribue à l'une de ses étapes. Les étapes prises en compte sont celles du
+   value stream ; les applications sont déduites des produits retenus.
+4. **La hiérarchie des capacités n'est jamais filtrée.** Une capacité non réalisée dans le
+   périmètre reste listée et signalée comme écart : les capacités habilitantes sans étape
+   restent visibles.
+5. **La fiche value stream expose sa couverture capacitaire.** Elle réutilise la capability
+   map dans le périmètre du stream, avec le résumé `capacités · couvertes · écarts ·
+   partagées`.
+6. **La capacité reste partagée et stable.** Aucun value stream ne possède une capacité ;
+   le périmètre est une lecture, jamais un containment.
+
+### Conséquences
+
+- C-10 §4.4 porte `PRD-034` et `PRD-035` ; §7 précise le périmètre de la lentille
+  `CAPABILITY` ; §12 nomme les tests de couverture.
+- `crates/core/src/map.rs` expose `CapabilityHeatmapScope` et
+  `capability_heatmap(data, scope)`.
+- `crates/ui/src/landscape.rs` ouvre le portail sur `LandscapeView::ValueStreams`.
+- `crates/ui/src/map/pages.rs` ajoute le sélecteur de value stream sur la page capacité et
+  la section « Couverture capacitaire » sur la fiche value stream.
+- Les tests nommés `map_default_lens_is_value`,
+  `capability_heatmap_scopes_to_value_stream` et
+  `capability_heatmap_keeps_gaps_in_value_stream_scope` prouvent la décision. Le test
+  `map_default_lens_is_product` devient `map_default_lens_is_value`.

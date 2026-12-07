@@ -3,10 +3,26 @@
 | | |
 |---|---|
 | **Réf.** | C-08 |
-| **Version** | 1.0 — figé G0, 18/11/2026 |
+| **Version** | 1.2 — 6/12/2026 (D-044 : registre des codes ; DSG-001 : propriétaire au lieu de `domain_id` legacy) |
 | **Propriétaire** | Orchestrateur (gel) ; implémentation : core, repo, UI |
 | **Sources** | `functional-specifications.md` § « Formalisation progressive », §14.2, §15.3 ; VD-03, VD-08, VD-10, VD-16 |
 | **Dépend de** | C-01, C-02, C-04 |
+
+## 0. Registre des codes
+
+C-08 tient le **registre** : il dit qui possède chaque famille. Il ne recopie pas les codes
+dont le détail est défini ailleurs.
+
+| Famille | Propriétaire du détail | Portée |
+|---|---|---|
+| `DSG-001..005`, `REV-409` | **C-08 §2–7** | Formalisation, publication, conflit de révision |
+| `CMD-*`, `DGM-*`, `LINK-*`, `TPL-*`, `PALETTE-EMPTY` | **C-08 §8** | Commandes, layout, liens, modèles |
+| `PRD-*`, `BU-*`, `TT-*`, `MIG-*`, `MAP-ERR-*` | **C-10 §4 et §11** | Domaine, carte, anomalies |
+| `MM-*` | `technical-specifications.md` §8.2 | Métamodèle |
+| `BR-001..012` | `technical-specifications.md` §8.1 | Temporalité et règles métier |
+| `OAS-*` | `technical-specifications.md` §11 | Import/export OpenAPI |
+| `AI-*`, `MCP-*` | `technical-specifications.md` §13 | IA et MCP |
+| `OBJ-*`, `DOM-*`, `STORE-*`, `IFACE-*` | Code et spec technique (existant) | Objets, domaines, stockage, interfaces |
 
 ## 1. Règle
 
@@ -14,6 +30,10 @@ Un code est **stable**, **affiché** et **testé par son nom**. L'interface n'in
 message libre : elle affiche la clé i18n associée (`error.<code>`), complétée par un
 `detail` (type fautif, champ manquant, identifiant). Un code n'est jamais traduit dans le
 code Rust : seul `i18n/fr.json` porte la phrase.
+
+> **Fallback moteur.** Les messages portés par `MapAnomaly` sont des chaînes de repli
+> déterministes, utilisées quand aucune clé `error.<code>` n'est disponible. L'UI doit
+> préférer la clé i18n ; le message moteur reste une sécurité de diagnostic.
 
 Un refus :
 
@@ -26,11 +46,11 @@ Un refus :
 
 | | |
 |---|---|
-| Déclencheur | `Formalize` sans `metaclass` ou `domain_id` valide ; `PublishView` avec un nœud dont les propriétés requises du profil sont incomplètes. |
+| Déclencheur | `Formalize` sans `metaclass` ou propriétaire valide (`ownerTeamId`, ou espace de vues legacy `domain_id`) ; `PublishView` avec un nœud dont les propriétés requises du profil sont incomplètes. |
 | Message | « Cet objet ne peut pas être publié : le champ « {champ} » est requis par le profil {profil}. » |
 | Détail | `path` du champ, métaclasse, profil. |
 | Réparation | L'inspecteur met le champ en évidence et lui donne le focus ; aucun modal. |
-| Test | `formalize_requires_metaclass_and_domain`, `publish_view_incomplete_element_is_refused`, `dsg_001_names_missing_field`. |
+| Test | `formalize_requires_metaclass_and_domain` (nom historique ; `domain_id` = espace de vues), `publish_view_incomplete_element_is_refused`, `dsg_001_names_missing_field`. |
 
 ## 3. `DSG-002` — Relation non autorisée
 
@@ -114,17 +134,12 @@ second mécanisme de conflit n'est créé.
 | `TPL-003` | erreur | Classe de modèle absente du profil | `template_unknown_class_is_refused` |
 | `TPL-004` | avertissement | Instanciation homonyme | `template_duplicate_instantiation_warns` |
 | `PALETTE-EMPTY` | avertissement | Configuration d'intention vide après intersection | `empty_palette_is_reported_to_control` |
-| `MM-ELEM-001` | erreur | Métaclasse absente du profil (existant) | `unknown_metaclass_is_refused` |
-| `MM-ELEM-002` | erreur | Métaclasse abstraite instanciée (existant) | `abstract_class_is_refused` |
-| `MM-PROP-001` | erreur | Propriété inconnue du profil (existant) | `unknown_property_is_refused` |
-| `MM-REL-002` | erreur | Relation d'un objet vers lui-même (existant) | `self_relationship_is_refused` |
-| `MM-REL-003` | erreur | Type de relation absent de la notation (existant) | `unknown_relation_type_is_refused` |
-| `MM-PROFILE-001` | erreur | Profil ou version de métamodèle inconnu (existant) | `unknown_profile_is_refused` |
+| `MM-*` | voir | `technical-specifications.md` §8.2 (métamodèle) | non recopiés ici |
+| `BR-001..012` | voir | `technical-specifications.md` §8.1 (temporalité, contrat) | non recopiés ici |
 | `OBJ-002` | erreur | Nom obligatoire vide (existant) | `empty_name_is_refused` |
 | `IFACE-002..005` | erreur | Invariants d'interface et de version (existants) | conservés |
 | `DOM-001..003` | erreur | Domaine : nom, archivage, dépendances (existants) | conservés |
 | `STORE-001..004` | erreur | Persistance IndexedDB (existants) | conservés |
-| `BR-001`, `BR-002` | erreur | Règles métier transverses (existantes) | conservés |
 
 ## 9. Priorité d'affichage
 

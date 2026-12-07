@@ -6,11 +6,13 @@
 
 use crate::router::{current_hash, parse_hash, Route};
 use crate::tabs;
+use archifier_core::map::MapDataset;
 use archifier_core::{FieldDifference, ObjectId, ViewFraming};
 use archifier_repo::tabs::ExternalWrite;
 use archifier_repo::{ExportBundle, MemoryStore, RepoError, Repository};
 use leptos::prelude::*;
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use time::OffsetDateTime;
 use wasm_bindgen::JsCast;
@@ -88,6 +90,8 @@ pub struct App {
     pub external_diff: RwSignal<Option<Vec<FieldDifference>>>,
     /// Message du dialogue (attente, pair indisponible, état trop volumineux).
     pub external_note: RwSignal<Option<String>>,
+    /// Version des préférences locales de l'Explorer (favoris, récents, vues).
+    pub prefs_version: RwSignal<u64>,
 }
 
 impl Default for App {
@@ -112,6 +116,7 @@ impl App {
             external_write: RwSignal::new(None),
             external_diff: RwSignal::new(None),
             external_note: RwSignal::new(None),
+            prefs_version: RwSignal::new(0),
         };
         // Écoute du routage par hash : aucune dépendance à un routeur externe,
         // et l'application reste servable par n'importe quel serveur statique.
@@ -165,6 +170,11 @@ impl App {
 
     pub fn touch(&self) {
         self.version.update(|v| *v += 1);
+    }
+
+    /// Notifie les vues après une écriture de préférence locale.
+    pub fn touch_prefs(&self) {
+        self.prefs_version.update(|v| *v += 1);
     }
 
     /// Persiste le contexte d'architecture dans le stockage local.
@@ -315,6 +325,24 @@ pub fn parse_date(value: &str) -> Option<OffsetDateTime> {
 /// Une chaîne vide ou invalide renvoie `None` : l'appelant décide du message.
 pub fn parse_object_id(value: &str) -> Option<ObjectId> {
     value.trim().parse::<ObjectId>().ok()
+}
+
+/// Étend une sélection de business units à tout son sous-arbre.
+///
+/// Sélectionner « RDI » doit lire les produits de RDI et de ses sous-unités.
+/// Le parent reste la valeur affichée ; seuls les filtres de lecture reçoivent
+/// l'ensemble étendu.
+pub fn business_unit_scope(data: &MapDataset, ids: &[ObjectId]) -> Vec<ObjectId> {
+    let mut scope = BTreeSet::new();
+    for id in ids {
+        scope.insert(*id);
+        scope.extend(
+            data.business_unit_descendants(*id)
+                .into_iter()
+                .map(|unit| unit.id),
+        );
+    }
+    scope.into_iter().collect()
 }
 
 /// Récupère le premier fichier choisi dans un `<input type="file">`.
@@ -479,7 +507,8 @@ fn write_context_object(key: &str, value: Option<ObjectId>) {
     }
 }
 
-fn today_iso() -> String {
+/// Date courante au format ISO `AAAA-MM-JJ`, utilisée par le contexte.
+pub fn today_iso() -> String {
     let now = now();
     format!(
         "{:04}-{:02}-{:02}",

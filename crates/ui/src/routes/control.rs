@@ -4,7 +4,7 @@
 use crate::components::LifecycleBadge;
 use crate::i18n::t;
 use crate::router::{ControlTab, Route};
-use crate::state::{download_text, read_text_file, repo, selected_file, App};
+use crate::state::{business_unit_scope, download_text, read_text_file, repo, selected_file, App};
 use archifier_core::map::{MapDataset, MapObjectKind};
 use archifier_core::ObjectId;
 use leptos::prelude::*;
@@ -30,10 +30,21 @@ fn context_sets(
     if business_unit.is_none() && site.is_none() {
         return None;
     }
+    let scope = business_unit.map(|id| {
+        business_unit_scope(data, &[id])
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+    });
     let products: Vec<&archifier_core::map::Product> = data
         .products
         .iter()
-        .filter(|product| business_unit.is_none_or(|id| product.business_unit_id == Some(id)))
+        .filter(|product| {
+            scope.as_ref().is_none_or(|scope| {
+                product
+                    .business_unit_id
+                    .is_some_and(|id| scope.contains(&id))
+            })
+        })
         .filter(|product| site.is_none_or(|id| data.product_has_site(product, id)))
         .collect();
 
