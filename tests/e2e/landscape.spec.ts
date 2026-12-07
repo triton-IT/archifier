@@ -44,6 +44,41 @@ test("la fiche value stream expose sa couverture capacitaire", async ({ page }) 
   await expect(page.locator(".context-icon").first()).toBeVisible();
 });
 
+test("un glisser déplace un nœud du contexte système sans sélectionner le texte", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.locator(".landscape-value-stream").first().click();
+  await expect(
+    page.getByRole("heading", { name: "Système · contexte visuel" }),
+  ).toBeVisible();
+
+  const node = page.locator(".entity-context-svg .context-node").first();
+  const rect = node.locator("rect").first();
+  const before = await rect.getAttribute("x");
+  const url = page.url();
+  const label = node.locator(".map-node-label").first();
+  const box = await label.boundingBox();
+  if (!box) throw new Error("nœud sans boîte");
+
+  await page.mouse.move(box.x + 3, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + box.height / 2 + 30, {
+    steps: 8,
+  });
+  await page.mouse.up();
+
+  await expect.poll(() => rect.getAttribute("x")).not.toBe(before);
+  expect(
+    await page.evaluate(() => window.getSelection()?.toString() ?? ""),
+  ).toBe("");
+  expect(page.url()).toBe(url);
+
+  // Un clic simple continue d'ouvrir la fiche.
+  await page.locator(".entity-context-svg .context-node").nth(1).click();
+  await expect.poll(() => page.url()).not.toBe(url);
+});
+
 test("la fiche value stream expose une aide contextuelle", async ({ page }) => {
   await loadDemo(page);
   await page.locator(".landscape-value-stream").first().click();
@@ -247,6 +282,35 @@ test("la carte suit le doigt et se zoome au pincement", async ({ page }) => {
   ]);
   const afterPinch = await viewBox();
   expect(afterPinch[2]).toBeLessThan(afterPan[2] * 0.8);
+});
+
+test("le pincement du pavé tactile zoome la carte, pas la page", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/map");
+  const svg = page.locator("svg.map-svg");
+  await expect(svg).toBeVisible();
+
+  const viewBoxWidth = async () =>
+    Number(((await svg.getAttribute("viewBox")) ?? "").split(" ")[2]);
+  const before = await viewBoxWidth();
+
+  // Chrome/Edge signalent un pincement du pavé tactile comme un `wheel` avec
+  // `ctrlKey`. L'événement doit être consommé par la carte, pas par la page.
+  const prevented = await svg.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const event = new WheelEvent("wheel", {
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      deltaY: -10,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+    });
+    return !element.dispatchEvent(event);
+  });
+
+  expect(prevented).toBe(true);
+  expect(await viewBoxWidth()).toBeLessThan(before);
 });
 
 test("un produit expose son analyse d'impact", async ({ page }) => {

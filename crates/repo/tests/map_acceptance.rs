@@ -385,6 +385,7 @@ fn map_groups_are_persisted_and_projected_without_moving_nodes() {
     let projection = repo.map_projection(&MapQuery::enterprise());
     assert_eq!(projection.groups.len(), 1);
     assert_eq!(projection.groups[0].node_ids.len(), 2);
+    assert!(!projection.groups[0].show_child_links);
     let node = projection
         .nodes
         .iter()
@@ -394,6 +395,11 @@ fn map_groups_are_persisted_and_projected_without_moving_nodes() {
     assert!(node.x >= group_view.x && node.y >= group_view.y);
     assert!(node.x + node.w <= group_view.x + group_view.w);
     assert!(node.y + node.h <= group_view.y + group_view.h);
+
+    repo.map_set_group_child_links(group, true).unwrap();
+    assert!(repo.map_data().groups[0].show_child_links);
+    let projection = repo.map_projection(&MapQuery::enterprise());
+    assert!(projection.groups[0].show_child_links);
 
     repo.map_rename_group(group, "Groupe paiement renommé")
         .unwrap();

@@ -105,6 +105,80 @@ fn canvas_never_writes_layout_directly() {
 }
 
 #[test]
+fn authored_schemas_share_one_presentation_and_drag_path() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let canvas = source(&root.join("src/canvas/mod.rs"));
+    for needle in [
+        "fn render_nodes(",
+        "ViewCommandBody::MoveNode",
+        "on:pointerdown",
+    ] {
+        assert!(
+            canvas.contains(needle),
+            "le canvas doit porter le rendu et le glissement des nœuds : {needle}"
+        );
+    }
+
+    // Les deux postures (conception et lecture) réutilisent le même Canvas.
+    let design = source(&root.join("src/routes/design.rs"));
+    assert_eq!(
+        design.matches("<Canvas ").count(),
+        1,
+        "conception et lecture doivent réutiliser un seul composant de schéma"
+    );
+
+    // Aucun autre écran ne doit réimplémenter le commit d'un déplacement.
+    for file in rust_files(&root.join("src")) {
+        if file.ends_with("canvas/mod.rs") {
+            continue;
+        }
+        assert!(
+            !source(&file).contains("ViewCommandBody::MoveNode"),
+            "{} duplique le déplacement d'un nœud hors du canvas",
+            file.display()
+        );
+    }
+}
+
+#[test]
+fn schema_surfaces_share_pointer_drag_logic() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let shared = source(&root.join("src/diagram_drag.rs"));
+    for needle in [
+        "pub fn capture_pointer",
+        "pub fn release_pointer",
+        "pub fn scale_from_view",
+    ] {
+        assert!(
+            shared.contains(needle),
+            "la gestuelle des schémas doit rester dans diagram_drag.rs : {needle}"
+        );
+    }
+
+    for relative in ["src/canvas/mod.rs", "src/focus.rs"] {
+        let text = source(&root.join(relative));
+        for needle in ["crate::diagram_drag", "on:pointerdown", "capture_pointer"] {
+            assert!(
+                text.contains(needle),
+                "{relative} doit réutiliser la gestuelle partagée : {needle}"
+            );
+        }
+    }
+
+    // Aucune surface ne réimplémente la capture du pointeur.
+    for file in rust_files(&root.join("src")) {
+        if file.ends_with("diagram_drag.rs") {
+            continue;
+        }
+        assert!(
+            !source(&file).contains("fn capture_pointer("),
+            "{} duplique la capture du pointeur hors de diagram_drag.rs",
+            file.display()
+        );
+    }
+}
+
+#[test]
 fn inspector_never_writes_repository() {
     let inspector = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/inspector");
     let forbidden = [

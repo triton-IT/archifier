@@ -540,6 +540,11 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
 - La section **Groupes** liste les groupes authored : renommage en place, suppression et
   bouton de retour à la taille automatique. Le cadre se redimensionne par sa poignée
   bas-droit ; sa taille est persistée et respectée par la projection.
+- Chaque **quartier** et chaque **cadre de groupe** porte une icône qui choisit qui porte
+  les liaisons : par défaut le conteneur les porte et masque les liaisons internes ;
+  activée, l'icône rend les liaisons aux objets enfants, qui les dessinent vers leurs
+  éléments liés. Le quartier est le conteneur extérieur : tant qu'il est replié, il porte
+  les liaisons à la place des groupes qu'il contient.
 - Au-delà du seuil du niveau (500 à L0/L1, 200 à L2, 150 à L3/L4), la projection agrège
   par quartier en nœuds `aggregateCount`, agrège les arêtes entre quartiers et expose un
   drill-down. L'UI affiche le bandeau de contexte et un inspecteur dédié, non éditable.
@@ -682,6 +687,17 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
 
 - Le schéma **« Système · contexte visuel »** occupe toute la largeur de la fiche ; les
   panneaux de lecture sont répartis en bandes au-dessus et en dessous.
+- Un bouton **« + »** dans le schéma ouvre la liste des objets liables (équipe, application,
+  capacité, interface, produit, étape… selon le type de fiche). Choisir un type ouvre une
+  **boîte modale** qui porte le formulaire de propriétés ; une création réussie referme la
+  boîte et met à jour le schéma. La carte « Créer et lier » sous le schéma disparaît.
+- Les types d'objets de la fiche sont exposés en **puces directement cliquables**, sans
+  menu « Filtres » intermédiaire : un clic masque ou réaffiche le type. Le même filtre
+  s'applique au schéma **et** aux listes de la fiche ; il n'est jamais limité au schéma.
+  Une carte dont tous les objets sont filtrés disparaît avec son conteneur.
+- La boîte centrale du schéma porte une icône qui choisit qui porte les liaisons : par
+  défaut le conteneur les porte vers les objets liés et l'intérieur reste propre ; activée,
+  l'icône rend les liaisons aux objets englobés (étapes, composants…).
 - Une carte **« Vues authored »** liste les vues dont le sujet est l'objet, avec leur
   intention.
 - L'action **« Créer une vue »** ouvre `/design/new?subject=<id>` et présélectionne le

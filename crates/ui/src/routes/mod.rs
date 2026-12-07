@@ -8,7 +8,8 @@ pub mod library;
 
 use crate::components::{notation_label, relation_label};
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, panel, FocusGraph, FocusLink, FocusNode,
+    build_focus_context, focus_context_card, focus_layout, panel, panel_visible, FocusGraph,
+    FocusLink, FocusNode, PageFilter,
 };
 use crate::i18n::t;
 use crate::router::{Route, ViewLink};
@@ -319,6 +320,7 @@ fn relationship_fiche(id: archifier_core::ObjectId) -> AnyView {
         inside_legend: None,
         around_legend: Some("Objet lié".into()),
     });
+    let filter = PageFilter::new(context.all_ids(), Some(relationship.object.id));
     let context_card = focus_context_card(
         format!(
             "{} · révision {}",
@@ -326,20 +328,29 @@ fn relationship_fiche(id: archifier_core::ObjectId) -> AnyView {
         ),
         context,
         None,
+        filter.clone(),
     );
 
-    let left_panels = vec![panel(
+    let source_filter = filter.clone();
+    let target_filter = filter.clone();
+    let left_panels = vec![panel_visible(
         "Extrémités",
+        &filter,
+        vec![relationship.source_id, relationship.target_id],
         view! {
             <dl class="facts">
-                <div class="fact">
-                    <dt>"Source"</dt>
-                    <dd><a href=source_href>{source_name}</a></dd>
-                </div>
-                <div class="fact">
-                    <dt>"Cible"</dt>
-                    <dd><a href=target_href>{target_name}</a></dd>
-                </div>
+                {move || (!source_filter.is_hidden(relationship.source_id)).then(|| view! {
+                    <div class="fact">
+                        <dt>"Source"</dt>
+                        <dd><a href=source_href.clone()>{source_name.clone()}</a></dd>
+                    </div>
+                })}
+                {move || (!target_filter.is_hidden(relationship.target_id)).then(|| view! {
+                    <div class="fact">
+                        <dt>"Cible"</dt>
+                        <dd><a href=target_href.clone()>{target_name.clone()}</a></dd>
+                    </div>
+                })}
             </dl>
         }
         .into_any(),

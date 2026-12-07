@@ -7,7 +7,8 @@ use crate::components::{
 };
 use crate::design_system::{SearchSelect, SelectOption};
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, panel, FocusGraph, FocusLink, FocusNode,
+    build_focus_context, focus_context_card, focus_layout, items_list, panel, panel_visible,
+    visible_rows, FocusGraph, FocusLink, FocusNode, PageFilter,
 };
 use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::ObjectId;
@@ -205,10 +206,38 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                     let context_summary = format!(
                         "{relations_summary} · {usage_label} · {linked_count} élément(s) lié(s)"
                     );
+                    let relation_ids: Vec<ObjectId> = view_model
+                        .incoming
+                        .iter()
+                        .chain(view_model.outgoing.iter())
+                        .map(|relation| relation.other_id)
+                        .collect();
+                    let usage_ids: Vec<ObjectId> = view_model
+                        .usages
+                        .diagrams
+                        .iter()
+                        .chain(view_model.usages.stories.iter())
+                        .chain(view_model.usages.interfaces.iter())
+                        .map(|usage| usage.id)
+                        .collect();
+                    let mut filter_ids = context.all_ids();
+                    filter_ids.extend(relation_ids.iter().copied());
+                    filter_ids.extend(usage_ids.iter().copied());
+                    if let Ok(hierarchy) = &hierarchy {
+                        filter_ids.extend(hierarchy.parent.iter().map(|parent| parent.id));
+                        filter_ids.extend(
+                            hierarchy
+                                .children
+                                .iter()
+                                .map(|child| child.object.id),
+                        );
+                    }
+                    let filter = PageFilter::new(filter_ids, Some(object.id));
                     let context_card = focus_context_card(
                         context_summary,
                         context,
                         Some((format!("#/graph/{}", object.id), "Graphe de dépendances".into())),
+                        filter.clone(),
                     );
 
                     let left_panels = vec![
@@ -293,31 +322,27 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                                         </p>
 
                                         <h3>"Enfants directs"</h3>
-                                        {if children.is_empty() {
-                                            view! {
-                                                <Empty text="Aucun enfant direct.".into() />
-                                            }.into_any()
-                                        } else {
-                                            view! {
-                                                <ul class="link-list">
-                                                    {children.into_iter().map(|node| view! {
-                                                        <li>
-                                                            <a href=node.object.href>
-                                                                {node.object.name.clone()}
-                                                            </a>
-                                                            <span class="badge none">
-                                                                {format!("profondeur {}", node.depth)}
-                                                            </span>
-                                                            {node.archived_parent.then(|| view! {
-                                                                <span class="badge archived">
-                                                                    "parent archivé"
-                                                                </span>
-                                                            })}
-                                                        </li>
-                                                    }).collect_view()}
-                                                </ul>
-                                            }.into_any()
-                                        }}
+                                        {items_list(
+                                            &filter,
+                                            "Aucun enfant direct.",
+                                            children,
+                                            |node| node.object.id,
+                                            |node| view! {
+                                                <li>
+                                                    <a href=node.object.href>
+                                                        {node.object.name.clone()}
+                                                    </a>
+                                                    <span class="badge none">
+                                                        {format!("profondeur {}", node.depth)}
+                                                    </span>
+                                                    {node.archived_parent.then(|| view! {
+                                                        <span class="badge archived">
+                                                            "parent archivé"
+                                                        </span>
+                                                    })}
+                                                </li>
+                                            }.into_any(),
+                                        )}
 
                                         <label class="field">
                                             <span>"Nouveau parent"</span>
@@ -354,64 +379,83 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                     ];
 
                     let right_panels = vec![
-                        panel(
+                        panel_visible(
                             "Relations",
-                            if view_model.outgoing.is_empty() && view_model.incoming.is_empty() {
-                                view! { <Empty text="Aucune relation.".into() /> }.into_any()
-                            } else {
-                                view! {
-                                    <div class="relations">
-                                        <h3>"Sortantes"</h3>
-                                        {view_model.outgoing.clone().into_iter().map(|rel| view! {
+                            &filter,
+                            relation_ids,
+                            view! {
+                                <div class="relations">
+                                    <h3>"Sortantes"</h3>
+                                    {visible_rows(
+                                        &filter,
+                                        "Aucune relation sortante.",
+                                        view_model.outgoing.clone(),
+                                        |relation| relation.other_id,
+                                        move |rel| view! {
                                             <div class="relation">
                                                 <span class="rel-type">{relation_label(notation, &rel.relation_type)}</span>
                                                 <a href=rel.href>{rel.other_name.clone()}</a>
                                             </div>
-                                        }).collect_view()}
-                                        <h3>"Entrantes"</h3>
-                                        {view_model.incoming.clone().into_iter().map(|rel| view! {
+                                        }.into_any(),
+                                    )}
+                                    <h3>"Entrantes"</h3>
+                                    {visible_rows(
+                                        &filter,
+                                        "Aucune relation entrante.",
+                                        view_model.incoming.clone(),
+                                        |relation| relation.other_id,
+                                        move |rel| view! {
                                             <div class="relation">
                                                 <a href=rel.href>{rel.other_name.clone()}</a>
                                                 <span class="rel-type">{relation_label(notation, &rel.relation_type)}</span>
                                             </div>
-                                        }).collect_view()}
-                                    </div>
-                                }.into_any()
-                            },
+                                        }.into_any(),
+                                    )}
+                                </div>
+                            }
+                            .into_any(),
                         ),
-                        panel(
+                        panel_visible(
                             "Utilisé par",
+                            &filter,
+                            usage_ids,
                             view! {
                                 <ul class="link-list">
                                     <li>
                                         <strong>"Vues : "</strong>
-                                        {if view_model.usages.diagrams.is_empty() {
-                                            view! { <span class="muted">"aucune"</span> }.into_any()
-                                        } else {
-                                            view_model.usages.diagrams.clone().into_iter().map(|diagram| view! {
+                                        {visible_rows(
+                                            &filter,
+                                            "aucune",
+                                            view_model.usages.diagrams.clone(),
+                                            |diagram| diagram.id,
+                                            |diagram| view! {
                                                 <a href=diagram.href>{diagram.name.clone()}</a>
-                                            }).collect_view().into_any()
-                                        }}
+                                            }.into_any(),
+                                        )}
                                     </li>
                                     <li>
                                         <strong>"Stories : "</strong>
-                                        {if view_model.usages.stories.is_empty() {
-                                            view! { <span class="muted">"aucune"</span> }.into_any()
-                                        } else {
-                                            view_model.usages.stories.clone().into_iter().map(|story| view! {
+                                        {visible_rows(
+                                            &filter,
+                                            "aucune",
+                                            view_model.usages.stories.clone(),
+                                            |story| story.id,
+                                            |story| view! {
                                                 <a href=story.href>{story.name.clone()}</a>
-                                            }).collect_view().into_any()
-                                        }}
+                                            }.into_any(),
+                                        )}
                                     </li>
                                     <li>
                                         <strong>"Interfaces : "</strong>
-                                        {if view_model.usages.interfaces.is_empty() {
-                                            view! { <span class="muted">"aucune"</span> }.into_any()
-                                        } else {
-                                            view_model.usages.interfaces.clone().into_iter().map(|interface| view! {
+                                        {visible_rows(
+                                            &filter,
+                                            "aucune",
+                                            view_model.usages.interfaces.clone(),
+                                            |interface| interface.id,
+                                            |interface| view! {
                                                 <a href=interface.href>{interface.name.clone()}</a>
-                                            }).collect_view().into_any()
-                                        }}
+                                            }.into_any(),
+                                        )}
                                     </li>
                                 </ul>
                             }

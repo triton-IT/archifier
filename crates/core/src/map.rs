@@ -682,6 +682,11 @@ pub struct MapQuery {
     /// doit être signalé par la projection.
     #[serde(default)]
     pub unknown_scope: bool,
+    /// Quartiers dont les liaisons partent des objets enfants. Vide par
+    /// défaut : chaque quartier porte les liaisons de ses enfants et masque
+    /// les liaisons internes. État de lecture local, non sérialisé en URL.
+    #[serde(default)]
+    pub expanded_districts: Vec<String>,
 }
 
 impl Default for MapQuery {
@@ -696,6 +701,7 @@ impl Default for MapQuery {
             mode: MapMode::Read,
             caption: None,
             unknown_scope: false,
+            expanded_districts: vec![],
         }
     }
 }
@@ -717,6 +723,7 @@ impl MapQuery {
             mode: MapMode::Read,
             caption: None,
             unknown_scope: false,
+            expanded_districts: vec![],
         }
     }
 
@@ -902,6 +909,7 @@ impl MapQuery {
             mode: MapMode::Read,
             caption: None,
             unknown_scope,
+            expanded_districts: vec![],
         }
     }
 
@@ -1265,6 +1273,11 @@ pub struct MapGroup {
     pub object_ids: Vec<ObjectId>,
     #[serde(default)]
     pub bounds: Option<MapGroupBounds>,
+    /// Vrai quand les liaisons sont portées par les objets du groupe au lieu
+    /// du cadre englobant. Faux par défaut : le groupe porte les liaisons de
+    /// ses enfants et masque les liaisons internes.
+    #[serde(default)]
+    pub show_child_links: bool,
     pub revision: u64,
 }
 
@@ -2838,6 +2851,10 @@ pub struct MapDistrict {
     pub h: f64,
     pub color_index: u8,
     pub node_ids: Vec<String>,
+    /// Vrai quand les liaisons partent des nœuds enfants. Faux par défaut :
+    /// le quartier porte les liaisons et masque celles qui sont internes.
+    #[serde(default)]
+    pub show_child_links: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2879,6 +2896,20 @@ pub struct MapEdge {
     pub kind: MapEdgeKind,
     pub source_node_id: String,
     pub target_node_id: String,
+    /// Renseigné quand le cadre du groupe porte l'extrémité source à la place
+    /// de ses enfants. `source_node_id` vaut alors `group:<id>`.
+    #[serde(default)]
+    pub source_group_id: Option<ObjectId>,
+    /// Renseigné quand le cadre du groupe porte l'extrémité cible.
+    #[serde(default)]
+    pub target_group_id: Option<ObjectId>,
+    /// Renseigné quand le quartier porte l'extrémité source à la place de ses
+    /// enfants. `source_node_id` vaut alors `district:<id>`.
+    #[serde(default)]
+    pub source_district_id: Option<String>,
+    /// Renseigné quand le quartier porte l'extrémité cible.
+    #[serde(default)]
+    pub target_district_id: Option<String>,
     pub label: Option<String>,
     pub interface_ids: Vec<ObjectId>,
     pub interface_version_ids: Vec<ObjectId>,
@@ -2913,6 +2944,10 @@ pub struct MapGroupView {
     pub level: MapLevel,
     pub node_ids: Vec<String>,
     pub manual_bounds: bool,
+    /// Vrai quand les arêtes partent des nœuds enfants ; faux quand le cadre
+    /// les agrège et les porte à la place de ses enfants.
+    #[serde(default)]
+    pub show_child_links: bool,
     pub x: f64,
     pub y: f64,
     pub w: f64,
@@ -3065,6 +3100,7 @@ fn add_district(
         h: district_height(0),
         color_index: (index % 6) as u8,
         node_ids: vec![],
+        show_child_links: false,
     };
     layout.districts.push(district);
     layout.districts.len() - 1
@@ -3628,9 +3664,19 @@ pub fn project(data: &MapDataset, query: &MapQuery) -> MapProjection {
     if raw_nodes > limit {
         edge_nodes = aggregate_layout(&mut layout, &query);
     }
+    let expanded: BTreeSet<&str> = query
+        .expanded_districts
+        .iter()
+        .map(String::as_str)
+        .collect();
+    for district in &mut layout.districts {
+        district.show_child_links = expanded.contains(district.id.as_str());
+    }
     let groups = group_views(data, &query, &layout.nodes, &edge_nodes);
+    let carriers = carrier_groups(&groups);
+    let district_carriers = district_carriers(&layout.districts);
 
-    let edges = build_edges(data, &query, &edge_nodes);
+    let edges = build_edges(data, &query, &edge_nodes, &carriers, &district_carriers);
     let ports = if query.level == MapLevel::Product {
         query
             .scope
@@ -3756,6 +3802,7 @@ fn group_views(
                     level: group.level,
                     node_ids: members.iter().map(|node| node.id.clone()).collect(),
                     manual_bounds: true,
+                    show_child_links: group.show_child_links,
                     x: bounds.x,
                     y: bounds.y,
                     w: bounds.w,
@@ -3784,6 +3831,7 @@ fn group_views(
                 level: group.level,
                 node_ids: members.iter().map(|node| node.id.clone()).collect(),
                 manual_bounds: false,
+                show_child_links: group.show_child_links,
                 x: min_x - 12.0,
                 y: min_y - 30.0,
                 w: max_x - min_x + 24.0,
@@ -3793,6 +3841,37 @@ fn group_views(
         .collect();
     groups.sort_by(|left, right| left.name.cmp(&right.name));
     groups
+}
+
+/// Nœud appartenant à un cadre qui porte les liaisons à la place de ses
+/// enfants. Les cadres actifs (`show_child_links`) n'y figurent pas : leurs
+/// enfants conservent leurs propres arêtes.
+fn carrier_groups(groups: &[MapGroupView]) -> BTreeMap<String, ObjectId> {
+    let mut carriers = BTreeMap::new();
+    for group in groups.iter().filter(|group| !group.show_child_links) {
+        for node_id in &group.node_ids {
+            carriers.entry(node_id.clone()).or_insert(group.id);
+        }
+    }
+    carriers
+}
+
+/// Nœud appartenant à un quartier qui porte les liaisons à la place de ses
+/// enfants. Le quartier est le conteneur extérieur : il l'emporte sur un
+/// groupe authored plus local.
+fn district_carriers(districts: &[MapDistrict]) -> BTreeMap<String, String> {
+    let mut carriers = BTreeMap::new();
+    for district in districts
+        .iter()
+        .filter(|district| !district.show_child_links)
+    {
+        for node_id in &district.node_ids {
+            carriers
+                .entry(node_id.clone())
+                .or_insert_with(|| district.id.clone());
+        }
+    }
+    carriers
 }
 
 fn node_membership(nodes: &[MapNode]) -> BTreeMap<ObjectId, String> {
@@ -4429,10 +4508,33 @@ fn product_ports(data: &MapDataset, product_id: ObjectId) -> Vec<MapPort> {
         .collect()
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum EdgeEndpoint {
+    Node(String),
+    Group(ObjectId),
+    District(String),
+}
+
+fn edge_endpoint(
+    node_id: &str,
+    carriers: &BTreeMap<String, ObjectId>,
+    district_carriers: &BTreeMap<String, String>,
+) -> EdgeEndpoint {
+    if let Some(district_id) = district_carriers.get(node_id) {
+        return EdgeEndpoint::District(district_id.clone());
+    }
+    match carriers.get(node_id) {
+        Some(group_id) => EdgeEndpoint::Group(*group_id),
+        None => EdgeEndpoint::Node(node_id.to_string()),
+    }
+}
+
 fn build_edges(
     data: &MapDataset,
     query: &MapQuery,
     node_ids: &BTreeMap<ObjectId, String>,
+    carriers: &BTreeMap<String, ObjectId>,
+    district_carriers: &BTreeMap<String, String>,
 ) -> Vec<MapEdge> {
     #[derive(Default)]
     struct Accumulator {
@@ -4443,7 +4545,7 @@ fn build_edges(
         temporal: Option<String>,
     }
 
-    let mut accumulators: BTreeMap<(String, String), Accumulator> = BTreeMap::new();
+    let mut accumulators: BTreeMap<(EdgeEndpoint, EdgeEndpoint), Accumulator> = BTreeMap::new();
     let date = query.date.as_deref();
 
     for consumption in &data.consumptions {
@@ -4465,13 +4567,17 @@ fn build_edges(
         let consumer_objects =
             consumer_objects_for(data, query.level, consumption.consumer_object_id);
         for source_id in &provider_objects {
-            let Some(source) = node_ids.get(source_id).cloned() else {
+            let Some(source_node) = node_ids.get(source_id) else {
                 continue;
             };
+            let source = edge_endpoint(source_node, carriers, district_carriers);
             for target_id in &consumer_objects {
-                let Some(target) = node_ids.get(target_id).cloned() else {
+                let Some(target_node) = node_ids.get(target_id) else {
                     continue;
                 };
+                let target = edge_endpoint(target_node, carriers, district_carriers);
+                // Les deux extrémités partagent le même cadre : la liaison est
+                // interne au groupe et reste masquée.
                 if source == target {
                     continue;
                 }
@@ -4506,11 +4612,25 @@ fn build_edges(
         .zip(0..)
         .map(|(((source, target), acc), index)| {
             let count = acc.interface_ids.len();
+            let (source_node_id, source_group_id, source_district_id) = match source {
+                EdgeEndpoint::Node(id) => (id, None, None),
+                EdgeEndpoint::Group(id) => (format!("group:{id}"), Some(id), None),
+                EdgeEndpoint::District(id) => (format!("district:{id}"), None, Some(id)),
+            };
+            let (target_node_id, target_group_id, target_district_id) = match target {
+                EdgeEndpoint::Node(id) => (id, None, None),
+                EdgeEndpoint::Group(id) => (format!("group:{id}"), Some(id), None),
+                EdgeEndpoint::District(id) => (format!("district:{id}"), None, Some(id)),
+            };
             MapEdge {
                 id: format!("edge-{index}-{}", count),
                 kind: acc.kind,
-                source_node_id: source.clone(),
-                target_node_id: target,
+                source_node_id,
+                target_node_id,
+                source_group_id,
+                target_group_id,
+                source_district_id,
+                target_district_id,
                 label: if count > 1 {
                     Some(format!("{count} interfaces"))
                 } else {
@@ -5575,6 +5695,7 @@ mod tests {
     fn lens_overlays_style_edges_with_secondary_lens_classes() {
         let data = fixture();
         let mut query = MapQuery::enterprise();
+        query.expanded_districts = expanded_districts(&data);
         query.lenses = vec![MapLens::Product, MapLens::Time];
         let projection = project(&data, &query);
         let edge = projection
@@ -5815,6 +5936,7 @@ mod tests {
             level: MapLevel::Enterprise,
             object_ids: vec![id(6), id(12)],
             bounds: None,
+            show_child_links: false,
             revision: 1,
         });
         let projection = project(&data, &MapQuery::enterprise());
@@ -6316,6 +6438,7 @@ mod tests {
                 w: 300.0,
                 h: 200.0,
             }),
+            show_child_links: false,
             revision: 2,
         });
         let projection = project(&data, &MapQuery::enterprise());
@@ -6366,6 +6489,7 @@ mod tests {
             level: MapLevel::Enterprise,
             object_ids: vec![id(6), id(12)],
             bounds: None,
+            show_child_links: false,
             revision: 1,
         });
         let base = project(&fixture(), &MapQuery::enterprise());
@@ -6389,5 +6513,127 @@ mod tests {
                 .expect("nœud de base");
             assert_eq!((node.x, node.y), (original.x, original.y));
         }
+    }
+
+    fn expanded_districts(data: &MapDataset) -> Vec<String> {
+        project(data, &MapQuery::enterprise())
+            .districts
+            .iter()
+            .map(|district| district.id.clone())
+            .collect()
+    }
+
+    #[test]
+    fn districts_carry_child_links_by_default_and_release_them_when_expanded() {
+        let data = fixture();
+        let projection = project(&data, &MapQuery::enterprise());
+        assert!(projection
+            .districts
+            .iter()
+            .all(|district| !district.show_child_links));
+        let edge = projection
+            .edges
+            .first()
+            .expect("route portée par les quartiers");
+        assert!(edge.source_district_id.is_some());
+        assert!(edge.target_district_id.is_some());
+        assert!(edge.source_node_id.starts_with("district:"));
+
+        let mut query = MapQuery::enterprise();
+        query.expanded_districts = projection
+            .districts
+            .iter()
+            .map(|district| district.id.clone())
+            .collect();
+        let projection = project(&data, &query);
+        let edge = projection.edges.first().expect("route depuis les enfants");
+        assert!(edge.source_district_id.is_none());
+        assert!(edge.target_district_id.is_none());
+        assert_eq!(edge.source_node_id, format!("product:{}", id(12)));
+        assert_eq!(edge.target_node_id, format!("product:{}", id(6)));
+    }
+
+    #[test]
+    fn collapsed_district_hides_internal_links() {
+        let mut data = fixture();
+        let value_stream_id = data.value_streams[0].id;
+        data.products[1].kind = ProductKind::Customer;
+        data.products[1].primary_value_stream_id = Some(value_stream_id);
+        let projection = project(&data, &MapQuery::enterprise());
+        assert_eq!(projection.districts.len(), 1);
+        assert!(!projection.districts[0].show_child_links);
+        assert!(
+            projection.edges.is_empty(),
+            "l'intérieur du quartier reste propre : aucune liaison interne"
+        );
+
+        let mut query = MapQuery::enterprise();
+        query.expanded_districts = vec![projection.districts[0].id.clone()];
+        let projection = project(&data, &query);
+        assert!(projection.districts[0].show_child_links);
+        assert_eq!(projection.edges.len(), 1);
+    }
+
+    #[test]
+    fn group_carries_child_links_by_default_and_releases_them_when_asked() {
+        let mut data = fixture();
+        data.groups.push(MapGroup {
+            id: id(40),
+            name: "Paiement".into(),
+            level: MapLevel::Enterprise,
+            object_ids: vec![id(12)],
+            bounds: None,
+            show_child_links: false,
+            revision: 1,
+        });
+        let mut query = MapQuery::enterprise();
+        query.expanded_districts = expanded_districts(&data);
+        let projection = project(&data, &query);
+        let group_id = projection.groups[0].id;
+        let edge = projection
+            .edges
+            .first()
+            .expect("route portée par le groupe");
+        assert_eq!(edge.source_group_id, Some(group_id));
+        assert_eq!(edge.source_node_id, format!("group:{group_id}"));
+        assert_eq!(edge.target_group_id, None);
+        assert_eq!(edge.target_node_id, format!("product:{}", id(6)));
+
+        data.groups[0].show_child_links = true;
+        let projection = project(&data, &query);
+        assert!(projection.groups[0].show_child_links);
+        let edge = projection.edges.first().expect("route depuis l'enfant");
+        assert_eq!(edge.source_group_id, None);
+        assert_eq!(edge.source_node_id, format!("product:{}", id(12)));
+        assert_eq!(edge.target_node_id, format!("product:{}", id(6)));
+    }
+
+    #[test]
+    fn group_hides_internal_links_until_child_links_are_shown() {
+        let mut data = fixture();
+        data.groups.push(MapGroup {
+            id: id(40),
+            name: "Paiement".into(),
+            level: MapLevel::Enterprise,
+            object_ids: vec![id(6), id(12)],
+            bounds: None,
+            show_child_links: false,
+            revision: 1,
+        });
+        let mut query = MapQuery::enterprise();
+        query.expanded_districts = expanded_districts(&data);
+        let projection = project(&data, &query);
+        assert!(!projection.groups[0].show_child_links);
+        assert!(
+            projection.edges.is_empty(),
+            "l'intérieur du groupe reste propre : aucune liaison interne"
+        );
+
+        data.groups[0].show_child_links = true;
+        let projection = project(&data, &query);
+        assert_eq!(projection.edges.len(), 1);
+        let edge = &projection.edges[0];
+        assert_eq!(edge.source_node_id, format!("product:{}", id(12)));
+        assert_eq!(edge.target_node_id, format!("product:{}", id(6)));
     }
 }

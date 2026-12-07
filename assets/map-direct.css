@@ -453,6 +453,12 @@
   font-size: var(--text-sm);
 }
 
+.map-group-row .icon-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+}
+
 .map-layers-pop .map-pop button {
   padding: 7px 8px;
 }
@@ -988,17 +994,52 @@
   color: var(--accent);
 }
 
-.map-group rect {
+.map-group > rect {
   fill: rgba(47, 111, 235, 0.06);
   stroke: var(--accent);
   stroke-width: 1.5;
   stroke-dasharray: 6 4;
 }
 
-.map-group text {
+.map-group > text {
   fill: var(--accent);
   font-size: 12px;
   font-weight: 600;
+}
+
+.map-group-toggle {
+  cursor: pointer;
+}
+
+.map-group-toggle rect {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+
+.map-group-toggle text {
+  fill: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.map-group-toggle:hover rect,
+.map-group-toggle:focus-visible rect {
+  fill: var(--accent-soft);
+  stroke-width: 2;
+}
+
+.map-group-toggle.active rect {
+  fill: var(--accent);
+}
+
+.map-group-toggle.active text {
+  fill: var(--surface);
+}
+
+.map-group-toggle:focus-visible {
+  outline: none;
 }
 
 .map-group-resize {

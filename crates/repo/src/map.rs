@@ -1724,6 +1724,7 @@ impl Repository {
                 level,
                 object_ids: unique.into_iter().collect(),
                 bounds: None,
+                show_child_links: false,
                 revision: 1,
             });
             data.revision += 1;
@@ -1787,6 +1788,23 @@ impl Repository {
             group.bounds = None;
             group.revision += 1;
             data.revision += 1;
+            Ok(())
+        })
+    }
+
+    /// Choisit qui porte les liaisons du groupe : le cadre (`false`, défaut)
+    /// ou les objets enfants (`true`).
+    pub fn map_set_group_child_links(&self, id: ObjectId, show: bool) -> RepoResult<()> {
+        self.mutate(|inner| {
+            let data = &mut inner.data.map;
+            let Some(group) = data.groups.iter_mut().find(|group| group.id == id) else {
+                return Err(RepoError::new("MAP-406", "Groupe introuvable."));
+            };
+            if group.show_child_links != show {
+                group.show_child_links = show;
+                group.revision += 1;
+                data.revision += 1;
+            }
             Ok(())
         })
     }

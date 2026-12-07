@@ -6,14 +6,15 @@
 
 use crate::components::glyph_icon;
 use crate::design::commands::interface_type_key;
-use crate::diagram_filter::{group_type_options, DiagramTypeFilter};
+use crate::diagram_drag::{capture_pointer, release_pointer, scale_from_view};
+use crate::diagram_filter::{object_type_key, page_type_options, DiagramTypeFilter, TypeOption};
 use crate::i18n::t;
 use crate::state::repo;
 use archifier_core::map::MapDataset;
 use archifier_core::ObjectId;
 use archifier_repo::Repository;
 use leptos::prelude::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ContextSide {
@@ -30,7 +31,6 @@ struct ContextNode {
     color_key: String,
     route: String,
     type_key: String,
-    type_label: String,
     side: ContextSide,
     x: f64,
     y: f64,
@@ -44,6 +44,19 @@ struct ContextEdge {
     to: ObjectId,
     path: String,
     title: String,
+}
+
+/// Glissement local d'un nœud du contexte : la position se déplace dans le
+/// `viewBox`, les arêtes suivent, mais aucune donnée métier n'est écrite.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ContextDrag {
+    node_id: ObjectId,
+    start_client_x: f64,
+    start_client_y: f64,
+    scale: f64,
+    origin_dx: f64,
+    origin_dy: f64,
+    moved: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +94,67 @@ impl ContextVisual {
     pub(crate) fn around_count(&self) -> usize {
         self.around.len()
     }
+
+    /// Tous les objets du schéma de contexte, sujet compris.
+    pub(crate) fn all_ids(&self) -> Vec<ObjectId> {
+        std::iter::once(self.center_id)
+            .chain(self.inside.iter().map(|node| node.id))
+            .chain(self.around.iter().map(|node| node.id))
+            .collect()
+    }
+}
+
+/// Filtre de type partagé par une fiche entière.
+///
+/// Le même état masque les nœuds du schéma et les lignes des listes de la page :
+/// filtrer un type n'est jamais un réglage local au seul schéma.
+#[derive(Clone)]
+pub(crate) struct PageFilter {
+    hidden: RwSignal<HashSet<String>>,
+    options: Vec<TypeOption>,
+}
+
+impl PageFilter {
+    pub(crate) fn new<I>(ids: I, subject_id: Option<ObjectId>) -> Self
+    where
+        I: IntoIterator<Item = ObjectId>,
+    {
+        Self {
+            hidden: RwSignal::new(HashSet::new()),
+            options: page_type_options(ids, subject_id),
+        }
+    }
+
+    pub(crate) fn hidden(&self) -> RwSignal<HashSet<String>> {
+        self.hidden
+    }
+
+    pub(crate) fn options(&self) -> Vec<TypeOption> {
+        self.options.clone()
+    }
+
+    pub(crate) fn is_hidden(&self, id: ObjectId) -> bool {
+        object_type_key(id).is_some_and(|key| self.hidden.get().contains(&key))
+    }
+
+    /// Vrai quand tous les objets sont masqués par leur type.
+    pub(crate) fn all_hidden(&self, ids: &[ObjectId]) -> bool {
+        if ids.is_empty() {
+            return false;
+        }
+        let hidden = self.hidden.get();
+        ids.iter()
+            .all(|id| object_type_key(*id).is_some_and(|key| hidden.contains(&key)))
+    }
+}
+
+/// Signal booléen « tous ces objets sont filtrés », pour masquer un conteneur.
+pub(crate) fn hidden_by_type(
+    filter: &PageFilter,
+    ids: Vec<ObjectId>,
+) -> impl Fn() -> bool + Send + Sync + 'static {
+    let filter = filter.clone();
+    move || filter.all_hidden(&ids)
 }
 
 #[derive(Clone, Debug)]
@@ -161,6 +235,19 @@ fn context_anchor(
         }
     };
     (anchor_x, node.y + node.h / 2.0)
+}
+
+fn context_edge_path(
+    from: ObjectId,
+    to: ObjectId,
+    center_id: ObjectId,
+    center_box: (f64, f64, f64, f64),
+    positions: &BTreeMap<ObjectId, ContextNode>,
+) -> String {
+    let (sx, sy) = context_anchor(from, to, center_id, center_box, positions);
+    let (tx, ty) = context_anchor(to, from, center_id, center_box, positions);
+    let mid = (sx + tx) / 2.0;
+    format!("M {sx:.1} {sy:.1} C {mid:.1} {sy:.1}, {mid:.1} {ty:.1}, {tx:.1} {ty:.1}")
 }
 
 /// Type d'objet affiché par un nœud de contexte.
@@ -367,7 +454,7 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
     for (index, node) in inside.into_iter().enumerate() {
         let column = index % columns;
         let row = index / columns;
-        let (type_key, type_label) = type_of(node.id);
+        let (type_key, _) = type_of(node.id);
         inside_nodes.push(ContextNode {
             id: node.id,
             label: node.label,
@@ -375,7 +462,6 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
             color_key: node.color_key,
             route: node.route,
             type_key,
-            type_label,
             side: ContextSide::Inside,
             x: grid_x + column as f64 * (node_w + node_gap),
             y: center_y + header_h + row as f64 * (node_h + node_gap),
@@ -410,7 +496,7 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
     for (index, node) in left.into_iter().enumerate() {
         let column = index / left_rows_count.max(1);
         let row = index % left_rows_count.max(1);
-        let (type_key, type_label) = type_of(node.id);
+        let (type_key, _) = type_of(node.id);
         around.push(ContextNode {
             id: node.id,
             label: node.label,
@@ -418,7 +504,6 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
             color_key: node.color_key,
             route: node.route,
             type_key,
-            type_label,
             side: ContextSide::Left,
             x: inner_left_x - column as f64 * (around_w + around_gap_x),
             y: left_top + row as f64 * row_step + if column > 0 { row_step / 2.0 } else { 0.0 },
@@ -429,7 +514,7 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
     for (index, node) in right.into_iter().enumerate() {
         let column = index / right_rows_count.max(1);
         let row = index % right_rows_count.max(1);
-        let (type_key, type_label) = type_of(node.id);
+        let (type_key, _) = type_of(node.id);
         around.push(ContextNode {
             id: node.id,
             label: node.label,
@@ -437,7 +522,6 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
             color_key: node.color_key,
             route: node.route,
             type_key,
-            type_label,
             side: ContextSide::Right,
             x: inner_right_x + column as f64 * (around_w + around_gap_x),
             y: right_top + row as f64 * row_step + if column > 0 { row_step / 2.0 } else { 0.0 },
@@ -462,9 +546,7 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
         if !from_known || !to_known {
             continue;
         }
-        let (sx, sy) = context_anchor(link.from, link.to, center_id, center_box, &positions);
-        let (tx, ty) = context_anchor(link.to, link.from, center_id, center_box, &positions);
-        let mid = (sx + tx) / 2.0;
+        let path = context_edge_path(link.from, link.to, center_id, center_box, &positions);
         let from_label = if link.from == center_id {
             center_label.clone()
         } else {
@@ -484,9 +566,7 @@ pub(crate) fn build_focus_context(graph: FocusGraph) -> ContextVisual {
         edges.push(ContextEdge {
             from: link.from,
             to: link.to,
-            path: format!(
-                "M {sx:.1} {sy:.1} C {mid:.1} {sy:.1}, {mid:.1} {ty:.1}, {tx:.1} {ty:.1}"
-            ),
+            path,
             title: format!("{} — {} → {}", link.label, from_label, to_label),
         });
     }
@@ -525,6 +605,22 @@ pub(crate) fn focus_context_card(
     summary: String,
     visual: ContextVisual,
     action: Option<(String, String)>,
+    filter: PageFilter,
+) -> AnyView {
+    focus_context_card_with(summary, visual, action, filter, None)
+}
+
+/// Variante avec une commande de création placée dans le schéma.
+///
+/// Le contrôle (bouton « + », menu et boîte de dialogue) est un frère de la
+/// carte : le menu n'est donc jamais rogné par le défilement horizontal du
+/// schéma, ni par le `overflow: hidden` de la carte.
+pub(crate) fn focus_context_card_with(
+    summary: String,
+    visual: ContextVisual,
+    action: Option<(String, String)>,
+    filter: PageFilter,
+    create: Option<AnyView>,
 ) -> AnyView {
     let ContextVisual {
         width,
@@ -552,6 +648,20 @@ pub(crate) fn focus_context_card(
         around_legend,
     } = visual;
     let center_icon = context_icon(&center_type_key);
+    let show_child_links = RwSignal::new(false);
+    // Déplacements locaux : le schéma de contexte est une lecture, donc la
+    // position ne quitte jamais le composant.
+    let drag = RwSignal::new(None::<ContextDrag>);
+    let offsets = RwSignal::new(BTreeMap::<ObjectId, (f64, f64)>::new());
+    let suppress_click = RwSignal::new(None::<ObjectId>);
+    let svg_ref = NodeRef::<leptos::svg::Svg>::new();
+    let toggle_label = move || {
+        if show_child_links.get() {
+            "Rattacher les liaisons au conteneur"
+        } else {
+            "Afficher les liaisons des enfants"
+        }
+    };
     // Une étape de value stream a une icône dédiée : le mot « Étape » serait
     // redondant dans la boîte centrale. Le type reste nommé dans l'en-tête de
     // fiche, la légende et l'infobulle de l'icône.
@@ -566,24 +676,63 @@ pub(crate) fn focus_context_card(
         .map(|node| node.color_key.clone())
         .unwrap_or_else(|| "run".into());
 
-    let mut type_entries = Vec::new();
     let mut type_by_id = HashMap::new();
     for node in inside.iter().chain(around.iter()) {
-        type_entries.push((node.type_key.clone(), node.type_label.clone()));
         type_by_id.insert(node.id, node.type_key.clone());
     }
-    type_entries.push((center_type_key.clone(), center_type_label.clone()));
     type_by_id.insert(center_id, center_type_key.clone());
-    let options = group_type_options(type_entries, Some(&center_type_key));
+    let options = filter.options();
     let options_signal = Signal::derive(move || options.clone());
-    let hidden_types = RwSignal::new(HashSet::<String>::new());
+    let hidden_types = filter.hidden();
     let action_view = action.map(|(href, label)| {
         view! { <a class="btn ghost small" href=href>{label}</a> }
     });
 
+    let on_pointer_move = move |ev: web_sys::PointerEvent| {
+        let Some(mut current) = drag.get_untracked() else {
+            return;
+        };
+        let screen_x = ev.client_x() as f64 - current.start_client_x;
+        let screen_y = ev.client_y() as f64 - current.start_client_y;
+        if !current.moved {
+            if screen_x.hypot(screen_y) <= 3.0 {
+                return;
+            }
+            current.moved = true;
+            // Capture seulement au vrai départ : un simple clic doit rester
+            // un clic, sinon la fiche ne s'ouvre pas.
+            capture_pointer(svg_ref, ev.pointer_id());
+        }
+        let dx = screen_x / current.scale;
+        let dy = screen_y / current.scale;
+        let (origin_dx, origin_dy) = (current.origin_dx, current.origin_dy);
+        offsets.update(|positions| {
+            positions.insert(current.node_id, (origin_dx + dx, origin_dy + dy));
+        });
+        drag.set(Some(current));
+    };
+
+    let on_pointer_up = move |ev: web_sys::PointerEvent| {
+        if let Some(current) = drag.get_untracked() {
+            if current.moved {
+                // Le clic qui suit un glissement ne doit pas ouvrir la fiche.
+                suppress_click.set(Some(current.node_id));
+            }
+        }
+        drag.set(None);
+        release_pointer(svg_ref, ev.pointer_id());
+    };
+
+    let on_pointer_cancel = move |ev: web_sys::PointerEvent| {
+        drag.set(None);
+        release_pointer(svg_ref, ev.pointer_id());
+    };
+
     view! {
-        <section class="card entity-context" aria-labelledby="entity-context-title">
-            <header class="card-head entity-context-head">
+        <div class="entity-context-shell">
+            {create}
+            <section class="card entity-context" aria-labelledby="entity-context-title">
+                <header class="card-head entity-context-head">
                 <div>
                     <h2 id="entity-context-title">"Système · contexte visuel"</h2>
                     <p class="muted small">{summary}</p>
@@ -599,15 +748,18 @@ pub(crate) fn focus_context_card(
             </header>
             {move || {
                 let hidden = hidden_types.get();
+                let offsets_now = offsets.get();
                 let visible_inside: Vec<ContextNode> = inside
                     .iter()
                     .filter(|node| !hidden.contains(&node.type_key))
                     .cloned()
+                    .map(|node| shifted_node(node, &offsets_now))
                     .collect();
                 let visible_around: Vec<ContextNode> = around
                     .iter()
                     .filter(|node| !hidden.contains(&node.type_key))
                     .cloned()
+                    .map(|node| shifted_node(node, &offsets_now))
                     .collect();
                 let endpoint_visible = |id: &ObjectId| {
                     *id == center_id
@@ -623,6 +775,67 @@ pub(crate) fn focus_context_card(
                     })
                     .cloned()
                     .collect();
+                let inside_ids: BTreeSet<ObjectId> =
+                    visible_inside.iter().map(|node| node.id).collect();
+                let positions: BTreeMap<ObjectId, ContextNode> = visible_inside
+                    .iter()
+                    .chain(visible_around.iter())
+                    .map(|node| (node.id, node.clone()))
+                    .collect();
+                let center_box = (center_x, center_y, center_w, center_h);
+                let visible_edges: Vec<ContextEdge> =
+                    if show_child_links.get() || inside_ids.is_empty() {
+                        visible_edges
+                            .into_iter()
+                            .map(|mut edge| {
+                                edge.path = context_edge_path(
+                                    edge.from,
+                                    edge.to,
+                                    center_id,
+                                    center_box,
+                                    &positions,
+                                );
+                                edge
+                            })
+                            .collect()
+                    } else {
+                        let mut merged: BTreeMap<(ObjectId, ObjectId), ContextEdge> =
+                            BTreeMap::new();
+                        for edge in visible_edges {
+                            let from = if inside_ids.contains(&edge.from) {
+                                center_id
+                            } else {
+                                edge.from
+                            };
+                            let to = if inside_ids.contains(&edge.to) {
+                                center_id
+                            } else {
+                                edge.to
+                            };
+                            if from == to {
+                                continue;
+                            }
+                            merged.entry((from, to)).or_insert(ContextEdge {
+                                from,
+                                to,
+                                path: String::new(),
+                                title: edge.title,
+                            });
+                        }
+                        merged
+                            .into_values()
+                            .map(|mut edge| {
+                                edge.path = context_edge_path(
+                                    edge.from,
+                                    edge.to,
+                                    center_id,
+                                    center_box,
+                                    &positions,
+                                );
+                                edge
+                            })
+                            .collect()
+                    };
                 let has_inside = !visible_inside.is_empty();
                 let has_around = !visible_around.is_empty();
                 let has_edges = !visible_edges.is_empty();
@@ -651,6 +864,10 @@ pub(crate) fn focus_context_card(
                                 aria-label=format!("Contexte système : {center_label}")
                                 viewBox=format!("0 0 {width} {height}")
                                 preserveAspectRatio="xMidYMid meet"
+                                node_ref=svg_ref
+                                on:pointermove=on_pointer_move
+                                on:pointerup=on_pointer_up
+                                on:pointercancel=on_pointer_cancel
                             >
                                 <defs>
                                     <marker
@@ -732,6 +949,46 @@ pub(crate) fn focus_context_card(
                                             {badge}
                                         </text>
                                     })}
+                                    {has_inside.then(|| view! {
+                                        <g
+                                            class=move || if show_child_links.get() {
+                                                "context-center-toggle active"
+                                            } else {
+                                                "context-center-toggle"
+                                            }
+                                            role="button"
+                                            tabindex="0"
+                                            aria-label=toggle_label
+                                            aria-pressed=move || show_child_links.get()
+                                            on:click=move |ev: web_sys::MouseEvent| {
+                                                ev.stop_propagation();
+                                                show_child_links.update(|show| *show = !*show);
+                                            }
+                                            on:keydown=move |ev: web_sys::KeyboardEvent| {
+                                                if ev.key() == "Enter" || ev.key() == " " {
+                                                    ev.prevent_default();
+                                                    ev.stop_propagation();
+                                                    show_child_links.update(|show| *show = !*show);
+                                                }
+                                            }
+                                        >
+                                            <rect
+                                                x=center_x + center_w - 34.0
+                                                y=center_y + 8.0
+                                                width="18"
+                                                height="18"
+                                                rx="4"
+                                            ></rect>
+                                            <text
+                                                x=center_x + center_w - 25.0
+                                                y=center_y + 21.0
+                                                text-anchor="middle"
+                                            >
+                                                {move || if show_child_links.get() { "↰" } else { "↳" }}
+                                            </text>
+                                            <title>{toggle_label}</title>
+                                        </g>
+                                    })}
                                 </g>
                                 {left_label.clone().filter(|_| has_left).map(|label| view! {
                                     <text
@@ -761,8 +1018,22 @@ pub(crate) fn focus_context_card(
                                         {label}
                                     </text>
                                 })}
-                                {visible_inside.into_iter().map(context_node_view).collect_view()}
-                                {visible_around.into_iter().map(context_node_view).collect_view()}
+                                {visible_inside.into_iter().map(|node| context_node_view(
+                                    node,
+                                    drag,
+                                    offsets,
+                                    suppress_click,
+                                    svg_ref,
+                                    (width, height),
+                                )).collect_view()}
+                                {visible_around.into_iter().map(|node| context_node_view(
+                                    node,
+                                    drag,
+                                    offsets,
+                                    suppress_click,
+                                    svg_ref,
+                                    (width, height),
+                                )).collect_view()}
                             </svg>
                         </div>
                         <footer class="entity-context-legend">
@@ -785,25 +1056,81 @@ pub(crate) fn focus_context_card(
                     </>
                 }.into_any()
             }}
-        </section>
+            </section>
+        </div>
     }
     .into_any()
 }
 
-fn context_node_view(node: ContextNode) -> AnyView {
+fn shifted_node(mut node: ContextNode, offsets: &BTreeMap<ObjectId, (f64, f64)>) -> ContextNode {
+    if let Some((dx, dy)) = offsets.get(&node.id) {
+        node.x += dx;
+        node.y += dy;
+    }
+    node
+}
+
+#[allow(clippy::too_many_arguments)]
+fn context_node_view(
+    node: ContextNode,
+    drag: RwSignal<Option<ContextDrag>>,
+    offsets: RwSignal<BTreeMap<ObjectId, (f64, f64)>>,
+    suppress_click: RwSignal<Option<ObjectId>>,
+    svg_ref: NodeRef<leptos::svg::Svg>,
+    view_size: (f64, f64),
+) -> AnyView {
     let icon = context_icon(&node.type_key);
     let label = shorten(&node.label, 26);
     let sublabel = shorten(&node.sublabel, 30);
     let aria = format!("{} — {} — ouvrir la fiche", node.label, node.sublabel);
-    let route = node.route.clone();
-    let key_route = node.route.clone();
+    let node_id = node.id;
+    let base_class = format!("map-node context-node c-{}", node.color_key);
+    let class = move || {
+        let mut out = base_class.clone();
+        if matches!(drag.get(), Some(current) if current.node_id == node_id) {
+            out.push_str(" dragging");
+        }
+        out
+    };
+    let click_route = node.route.clone();
+    let key_route = node.route;
     view! {
         <g
-            class=format!("map-node context-node c-{}", node.color_key)
+            class=class
             role="link"
             tabindex="0"
             aria-label=aria
-            on:click=move |_| navigate_hash(&route)
+            data-type-key=node.type_key.clone()
+            on:pointerdown=move |ev: web_sys::PointerEvent| {
+                if ev.button() != 0 {
+                    return;
+                }
+                ev.stop_propagation();
+                // La sélection de texte est neutralisée par `user-select: none`
+                // sur le SVG ; annuler `pointerdown` supprimerait aussi le clic.
+                suppress_click.set(None);
+                let (origin_dx, origin_dy) = offsets
+                    .get_untracked()
+                    .get(&node_id)
+                    .copied()
+                    .unwrap_or((0.0, 0.0));
+                drag.set(Some(ContextDrag {
+                    node_id,
+                    start_client_x: ev.client_x() as f64,
+                    start_client_y: ev.client_y() as f64,
+                    scale: scale_from_view(svg_ref, view_size.0, view_size.1),
+                    origin_dx,
+                    origin_dy,
+                    moved: false,
+                }));
+            }
+            on:click=move |_| {
+                if suppress_click.get_untracked() == Some(node_id) {
+                    suppress_click.set(None);
+                    return;
+                }
+                navigate_hash(&click_route);
+            }
             on:keydown=move |ev: web_sys::KeyboardEvent| {
                 if ev.key() == "Enter" || ev.key() == " " {
                     ev.prevent_default();
@@ -834,6 +1161,110 @@ pub(crate) fn panel(title: &str, body: AnyView) -> AnyView {
             <header class="card-head"><h2>{title.to_string()}</h2></header>
             <div class="card-body">{body}</div>
         </section>
+    }
+    .into_any()
+}
+
+/// Carte de lecture qui disparaît entièrement quand tous ses objets sont filtrés.
+pub(crate) fn panel_visible(
+    title: &str,
+    filter: &PageFilter,
+    ids: Vec<ObjectId>,
+    body: AnyView,
+) -> AnyView {
+    let hidden = hidden_by_type(filter, ids);
+    view! {
+        <section class="card" class:filtered-out=hidden>
+            <header class="card-head"><h2>{title.to_string()}</h2></header>
+            <div class="card-body">{body}</div>
+        </section>
+    }
+    .into_any()
+}
+
+/// Lignes visibles d'une liste, recalculées quand le filtre de page change.
+///
+/// `render` produit le contenu d'une ligne ; le conteneur (`ul`, `ol`, `div`)
+/// reste à la charge de la fiche, ce qui permet de filtrer aussi les listes
+/// relationnelles et les étapes sans imposer un seul balisage.
+pub(crate) fn visible_rows<T, F, I, E>(
+    filter: &PageFilter,
+    empty: E,
+    items: Vec<T>,
+    id_of: I,
+    render: F,
+) -> AnyView
+where
+    T: Clone + Send + Sync + 'static,
+    F: Fn(T) -> AnyView + Copy + Send + Sync + 'static,
+    I: Fn(&T) -> ObjectId + Copy + Send + Sync + 'static,
+    E: Into<String> + Send + Sync + 'static,
+{
+    let filter = filter.clone();
+    let empty = empty.into();
+    view! {
+        {move || {
+            let hidden = filter.hidden.get();
+            let visible: Vec<T> = items
+                .iter()
+                .filter(|item| {
+                    object_type_key(id_of(item))
+                        .is_none_or(|key| !hidden.contains(&key))
+                })
+                .cloned()
+                .collect();
+            if visible.is_empty() {
+                view! { <p class="empty">{empty.clone()}</p> }.into_any()
+            } else {
+                visible
+                    .into_iter()
+                    .map(render)
+                    .collect_view()
+                    .into_any()
+            }
+        }}
+    }
+    .into_any()
+}
+
+/// Liste `detail-list` filtrée par le type de page.
+pub(crate) fn items_list<T, F, I, E>(
+    filter: &PageFilter,
+    empty: E,
+    items: Vec<T>,
+    id_of: I,
+    render: F,
+) -> AnyView
+where
+    T: Clone + Send + Sync + 'static,
+    F: Fn(T) -> AnyView + Copy + Send + Sync + 'static,
+    I: Fn(&T) -> ObjectId + Copy + Send + Sync + 'static,
+    E: Into<String> + Send + Sync + 'static,
+{
+    let filter = filter.clone();
+    let empty = empty.into();
+    view! {
+        {move || {
+            let hidden = filter.hidden.get();
+            let visible: Vec<T> = items
+                .iter()
+                .filter(|item| {
+                    object_type_key(id_of(item))
+                        .is_none_or(|key| !hidden.contains(&key))
+                })
+                .cloned()
+                .collect();
+            if visible.is_empty() {
+                view! { <p class="empty">{empty.clone()}</p> }.into_any()
+            } else {
+                view! {
+                    <ul class="detail-list">
+                        {visible.into_iter().map(render).collect_view()}
+                    </ul>
+                }
+                .into_any()
+            }
+        }}
     }
     .into_any()
 }

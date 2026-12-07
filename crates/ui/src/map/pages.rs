@@ -12,15 +12,16 @@ use crate::components::{EntityKind, FavoriteButton};
 use crate::design_system::{options_from_pairs, SearchSelect, SelectOption};
 use crate::entity_help::{EntityHelp, EntityHelpTopic};
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, panel, ContextSide, ContextVisual,
-    FocusGraph, FocusLink, FocusNode,
+    build_focus_context, focus_context_card_with, focus_layout, hidden_by_type, items_list, panel,
+    panel_visible, visible_rows, ContextSide, ContextVisual, FocusGraph, FocusLink, FocusNode,
+    PageFilter,
 };
 use crate::i18n::t;
 use crate::map::create::{
-    ApplicationCreate, BusinessUnitCreate, CapabilityCreate, ComponentCreate, CreateMenu,
-    CreateSection, InterfaceCreate, NodeCreate, ProductCreate, StageCreate, TeamCreate,
-    ValueStreamCreate,
+    ApplicationCreate, BusinessUnitCreate, CapabilityCreate, ComponentCreate, InterfaceCreate,
+    NodeCreate, ProductCreate, StageCreate, TeamCreate, ValueStreamCreate,
 };
+use crate::map::create_dock::{CreateDock, CreateOption};
 use crate::router::Route;
 use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::map::*;
@@ -43,6 +44,13 @@ fn object_not_found(kind: &str) -> AnyView {
 
 fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count <= 1 { one } else { many })
+}
+
+fn publish_first_notice() -> AnyView {
+    view! {
+        <p class="empty">"Publiez une version avant de créer un consommateur."</p>
+    }
+    .into_any()
 }
 
 fn capability_coverage_label(coverage: u8) -> &'static str {
@@ -643,10 +651,63 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
     );
     let product_map_href = map_href(MapScope::product(id), MapLevel::Product);
     let enterprise_map_href = map_href(MapScope::enterprise(), MapLevel::Enterprise);
-    let context_card = focus_context_card(
+    let app_ids: Vec<ObjectId> = app_links.iter().map(|row| row.0).collect();
+    let capability_ids: Vec<ObjectId> = capability_rows.iter().map(|row| row.0).collect();
+    let interface_ids: Vec<ObjectId> = interface_rows.iter().map(|row| row.0).collect();
+    let view_ids: Vec<ObjectId> = authored_views.iter().map(|row| row.0).collect();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(app_ids.iter().copied())
+            .chain(capability_ids.iter().copied())
+            .chain(interface_ids.iter().copied())
+            .chain(view_ids.iter().copied()),
+        Some(id),
+    );
+    let create_options = vec![
+        CreateOption::new(
+            "Équipe accountable",
+            "La nouvelle équipe devient responsable de ce produit.",
+            move || view! { <TeamCreate app=app product=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Application",
+            "Créée puis rattachée à ce produit comme relation d'usage.",
+            move || view! { <ApplicationCreate app=app product=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Capacité",
+            "Créée puis déclarée réalisée par ce produit.",
+            move || view! { <CapabilityCreate app=app product=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Value stream",
+            "Devient le périmètre principal de ce produit.",
+            move || view! { <ValueStreamCreate app=app product=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Interface",
+            "Déclarée comme port exposé par ce produit.",
+            move || {
+                view! {
+                    <InterfaceCreate app=app provider=id level=InterfaceLevel::Application />
+                }
+                .into_any()
+            },
+        ),
+        CreateOption::new(
+            "Business unit",
+            "Créée puis rattachée à ce produit.",
+            move || view! { <BusinessUnitCreate app=app product=id /> }.into_any(),
+        ),
+    ];
+    let context_card = focus_context_card_with(
         context_summary,
         context,
         Some((product_map_href.clone(), "Carte L2".into())),
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
     );
 
     view! {
@@ -783,46 +844,10 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                 {context_card}
 
                 <aside class="entity-rail entity-rail-right" aria-label="Applications, capacités et interfaces">
-                    <CreateMenu>
-                        <CreateSection
-                            title="Équipe accountable".to_string()
-                            description="La nouvelle équipe devient responsable de ce produit.".to_string()
-                        >
-                            <TeamCreate app=app product=id />
-                        </CreateSection>
-                        <CreateSection
-                            title="Application".to_string()
-                            description="L'application est créée puis rattachée à ce produit comme relation d'usage.".to_string()
-                        >
-                            <ApplicationCreate app=app product=id />
-                        </CreateSection>
-                        <CreateSection
-                            title="Capacité".to_string()
-                            description="La capacité est créée puis déclarée réalisée par ce produit.".to_string()
-                        >
-                            <CapabilityCreate app=app product=id />
-                        </CreateSection>
-                        <CreateSection
-                            title="Value stream".to_string()
-                            description="Le value stream devient le périmètre principal de ce produit.".to_string()
-                        >
-                            <ValueStreamCreate app=app product=id />
-                        </CreateSection>
-                        <CreateSection
-                            title="Interface".to_string()
-                            description="L'interface est déclarée comme port exposé par ce produit.".to_string()
-                        >
-                            <InterfaceCreate app=app provider=id level=InterfaceLevel::Application />
-                        </CreateSection>
-                        <CreateSection
-                            title="Business unit".to_string()
-                            description="La business unit (unité d'organisation) est créée puis rattachée à ce produit.".to_string()
-                        >
-                            <BusinessUnitCreate app=app product=id />
-                        </CreateSection>
-                    </CreateMenu>
-
-                    <section class="card">
+                    <section
+                        class="card"
+                        class:filtered-out=hidden_by_type(&filter, app_ids.clone())
+                    >
                         <header class="card-head">
                             <h2 class="card-title">
                                 <span class="card-icon tone-orange" aria-hidden="true">
@@ -832,24 +857,18 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                             </h2>
                         </header>
                         <div class="card-body">
-                            {if app_links.is_empty() {
-                                view! {
-                                    <p class="empty">
-                                        "Un produit en découverte peut ne pas encore avoir d'application."
-                                    </p>
-                                }.into_any()
-                            } else {
-                                view! {
-                                    <ul class="detail-list">
-                                        {app_links.into_iter().map(|(app_id, name, kind, lifecycle)| view! {
-                                            <li>
-                                                <a href=format!("#/applications/{app_id}")>{name}</a>
-                                                <span class="muted small">{format!("{kind} · {lifecycle}")}</span>
-                                            </li>
-                                        }).collect_view()}
-                                    </ul>
-                                }.into_any()
-                            }}
+                            {items_list(
+                                &filter,
+                                "Un produit en découverte peut ne pas encore avoir d'application.",
+                                app_links,
+                                |row| row.0,
+                                |(app_id, name, kind, lifecycle)| view! {
+                                    <li>
+                                        <a href=format!("#/applications/{app_id}")>{name}</a>
+                                        <span class="muted small">{format!("{kind} · {lifecycle}")}</span>
+                                    </li>
+                                }.into_any(),
+                            )}
                             {(!no_available_apps).then(|| view! {
                                 <AddApplication app=app product=id available=available_apps />
                             })}
@@ -864,7 +883,10 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                         </div>
                     </section>
 
-                    <section class="card">
+                    <section
+                        class="card"
+                        class:filtered-out=hidden_by_type(&filter, capability_ids.clone())
+                    >
                         <header class="card-head">
                             <h2 class="card-title">
                                 <span class="card-icon tone-blue" aria-hidden="true">
@@ -874,29 +896,28 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                             </h2>
                         </header>
                         <div class="card-body">
-                            {if capability_rows.is_empty() {
-                                view! {
-                                    <p class="empty">"Aucune capacité réalisée pour l'instant."</p>
-                                }.into_any()
-                            } else {
-                                view! {
-                                    <ul class="detail-list">
-                                        {capability_rows.into_iter().map(|(capability_id, name, criticality)| view! {
-                                            <li>
-                                                <a href=format!("#/capabilities/{capability_id}")>{name}</a>
-                                                <span class="muted small">{criticality}</span>
-                                            </li>
-                                        }).collect_view()}
-                                    </ul>
-                                }.into_any()
-                            }}
+                            {items_list(
+                                &filter,
+                                "Aucune capacité réalisée pour l'instant.",
+                                capability_rows,
+                                |row| row.0,
+                                |(capability_id, name, criticality)| view! {
+                                    <li>
+                                        <a href=format!("#/capabilities/{capability_id}")>{name}</a>
+                                        <span class="muted small">{criticality}</span>
+                                    </li>
+                                }.into_any(),
+                            )}
                             {(!no_available_capabilities).then(|| view! {
                                 <CapabilityAttach app=app product=id options=available_capabilities />
                             })}
                         </div>
                     </section>
 
-                    <section class="card">
+                    <section
+                        class="card"
+                        class:filtered-out=hidden_by_type(&filter, interface_ids.clone())
+                    >
                         <header class="card-head">
                             <h2 class="card-title">
                                 <span class="card-icon tone-orange" aria-hidden="true">
@@ -906,30 +927,31 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                             </h2>
                         </header>
                         <div class="card-body">
-                            {if interface_rows.is_empty() {
-                                view! { <p class="empty">"Aucune interface exposée."</p> }.into_any()
-                            } else {
-                                view! {
-                                    <ul class="detail-list">
-                                        {interface_rows.into_iter().map(|(interface_id, name, detail, version, consumers)| view! {
-                                            <li>
-                                                <a href=format!("#/interfaces/{interface_id}")>{name}</a>
-                                                <span class="muted small">{detail}</span>
-                                                <span class="badge">
-                                                    {version.unwrap_or_else(|| "sans version".into())}
-                                                </span>
-                                                <span class="muted small">
-                                                    {plural(consumers, "consommateur", "consommateurs")}
-                                                </span>
-                                            </li>
-                                        }).collect_view()}
-                                    </ul>
-                                }.into_any()
-                            }}
+                            {items_list(
+                                &filter,
+                                "Aucune interface exposée.",
+                                interface_rows,
+                                |row| row.0,
+                                |(interface_id, name, detail, version, consumers)| view! {
+                                    <li>
+                                        <a href=format!("#/interfaces/{interface_id}")>{name}</a>
+                                        <span class="muted small">{detail}</span>
+                                        <span class="badge">
+                                            {version.unwrap_or_else(|| "sans version".into())}
+                                        </span>
+                                        <span class="muted small">
+                                            {plural(consumers, "consommateur", "consommateurs")}
+                                        </span>
+                                    </li>
+                                }.into_any(),
+                            )}
                         </div>
                     </section>
 
-                    <section class="card">
+                    <section
+                        class="card"
+                        class:filtered-out=hidden_by_type(&filter, view_ids.clone())
+                    >
                         <header class="card-head">
                             <h2 class="card-title">
                                 <span class="card-icon tone-violet" aria-hidden="true">
@@ -939,20 +961,18 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                             </h2>
                         </header>
                         <div class="card-body">
-                            {if authored_views.is_empty() {
-                                view! { <p class="empty">{t("map.views.empty")}</p> }.into_any()
-                            } else {
-                                view! {
-                                    <ul class="detail-list">
-                                        {authored_views.into_iter().map(|(view_id, title, intent)| view! {
-                                            <li>
-                                                <a href=format!("#/design/{view_id}")>{title}</a>
-                                                <span class="muted small">{intent}</span>
-                                            </li>
-                                        }).collect_view()}
-                                    </ul>
-                                }.into_any()
-                            }}
+                            {items_list(
+                                &filter,
+                                t("map.views.empty"),
+                                authored_views,
+                                |row| row.0,
+                                |(view_id, title, intent)| view! {
+                                    <li>
+                                        <a href=format!("#/design/{view_id}")>{title}</a>
+                                        <span class="muted small">{intent}</span>
+                                    </li>
+                                }.into_any(),
+                            )}
                             <a class="btn small" href=new_view_href>{t("map.views.create")}</a>
                         </div>
                     </section>
@@ -1234,6 +1254,20 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
             "interfaces"
         )
     );
+    let product_row_ids: Vec<ObjectId> = product_rows.iter().map(|row| row.0).collect();
+    let app_row_ids: Vec<ObjectId> = app_rows.iter().map(|row| row.0).collect();
+    let provided_ids: Vec<ObjectId> = provided_rows.iter().map(|row| row.0).collect();
+    let consumed_ids: Vec<ObjectId> = consumed_rows.iter().map(|row| row.0).collect();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(product_row_ids.iter().copied())
+            .chain(app_row_ids.iter().copied())
+            .chain(provided_ids.iter().copied())
+            .chain(consumed_ids.iter().copied()),
+        Some(id),
+    );
 
     let left_panels = vec![
         panel(
@@ -1264,117 +1298,118 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
             }
             .into_any(),
         ),
-        panel(
+        panel_visible(
             "Produits possédés",
-            if product_rows.is_empty() {
-                view! {
-                    <p class="empty">"Aucun produit possédé."</p>
+            &filter,
+            product_row_ids,
+            view! {
+                {items_list(
+                    &filter,
+                    "Aucun produit possédé.",
+                    product_rows,
+                    |row| row.0,
+                    |(product_id, name, detail)| view! {
+                        <li>
+                            <a href=format!("#/products/{product_id}")>{name}</a>
+                            <span class="muted small">{detail}</span>
+                        </li>
+                    }.into_any(),
+                )}
+                {(product_count == 0).then(|| view! {
                     <a class="btn small" href="#/products">"Créer un produit"</a>
-                }
-                .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {product_rows.into_iter().map(|(product_id, name, detail)| view! {
-                            <li>
-                                <a href=format!("#/products/{product_id}")>{name}</a>
-                                <span class="muted small">{detail}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                })}
+            }
+            .into_any(),
         ),
     ];
 
     let right_panels = vec![
-        panel(
-            "Membres",
-            team_members_panel(app, id),
-        ),
-        panel(
+        panel("Membres", team_members_panel(app, id)),
+        panel_visible(
             "Applications opérées",
-            if app_rows.is_empty() {
-                view! { <p class="empty">"Aucune application opérée."</p> }.into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {app_rows.into_iter().map(|(app_id, name, detail)| view! {
-                            <li>
-                                <a href=format!("#/applications/{app_id}")>{name}</a>
-                                <span class="muted small">{detail}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+            &filter,
+            app_row_ids,
+            items_list(
+                &filter,
+                "Aucune application opérée.",
+                app_rows,
+                |row| row.0,
+                |(app_id, name, detail)| {
+                    view! {
+                        <li>
+                            <a href=format!("#/applications/{app_id}")>{name}</a>
+                            <span class="muted small">{detail}</span>
+                        </li>
+                    }
+                    .into_any()
+                },
+            ),
         ),
-        panel(
+        panel_visible(
             "Interfaces fournies",
-            if provided_rows.is_empty() {
-                view! { <p class="empty">"Cette équipe ne fournit encore aucune interface."</p> }
+            &filter,
+            provided_ids,
+            items_list(
+                &filter,
+                "Cette équipe ne fournit encore aucune interface.",
+                provided_rows,
+                |row| row.0,
+                |(interface_id, name)| {
+                    view! {
+                        <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
+                    }
                     .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {provided_rows.into_iter().map(|(interface_id, name)| view! {
-                            <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                },
+            ),
         ),
-        panel(
+        panel_visible(
             "Interfaces consommées",
-            if consumed_rows.is_empty() {
-                view! { <p class="empty">"Cette équipe ne consomme encore aucune interface."</p> }
+            &filter,
+            consumed_ids,
+            items_list(
+                &filter,
+                "Cette équipe ne consomme encore aucune interface.",
+                consumed_rows,
+                |row| row.0,
+                |(interface_id, name)| {
+                    view! {
+                        <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
+                    }
                     .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {consumed_rows.into_iter().map(|(interface_id, name)| view! {
-                            <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                },
+            ),
         ),
-        view! {
-            <CreateMenu>
-                <CreateSection
-                    title="Produit".to_string()
-                    description="Le produit est créé avec cette équipe comme équipe accountable.".to_string()
-                >
-                    <ProductCreate app=app team=id />
-                </CreateSection>
-                <CreateSection
-                    title="Value stream".to_string()
-                    description="Le value stream est créé avec cette équipe comme propriétaire.".to_string()
-                >
-                    <ValueStreamCreate app=app team=id />
-                </CreateSection>
-                <CreateSection
-                    title="Application".to_string()
-                    description="L'application est créée avec cette équipe comme équipe opératrice.".to_string()
-                >
-                    <ApplicationCreate app=app team=id />
-                </CreateSection>
-                <CreateSection
-                    title="Nœud d'infrastructure".to_string()
-                    description="Le nœud est créé avec cette équipe comme fournisseur.".to_string()
-                >
-                    <NodeCreate app=app team=id />
-                </CreateSection>
-            </CreateMenu>
-        }
-        .into_any(),
     ];
 
-    let context_card = focus_context_card(context_summary, context, None);
+    let create_options = vec![
+        CreateOption::new(
+            "Produit",
+            "Créé avec cette équipe comme équipe accountable.",
+            move || view! { <ProductCreate app=app team=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Value stream",
+            "Créé avec cette équipe comme propriétaire.",
+            move || view! { <ValueStreamCreate app=app team=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Application",
+            "Créée avec cette équipe comme équipe opératrice.",
+            move || view! { <ApplicationCreate app=app team=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Nœud d'infrastructure",
+            "Créé avec cette équipe comme fournisseur.",
+            move || view! { <NodeCreate app=app team=id /> }.into_any(),
+        ),
+    ];
+    let context_card = focus_context_card_with(
+        context_summary,
+        context,
+        None,
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
+    );
 
     view! {
         <main class="page entity-page entity-focus-page">
@@ -1724,6 +1759,20 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
         subject: Some(id),
     }
     .to_hash();
+    let stage_ids: Vec<ObjectId> = stage_rows.iter().map(|row| row.0).collect();
+    let product_row_ids: Vec<ObjectId> = product_rows.iter().map(|row| row.0).collect();
+    let capability_row_ids: Vec<ObjectId> = capability_rows.iter().map(|row| row.0).collect();
+    let view_ids: Vec<ObjectId> = authored_views.iter().map(|row| row.0).collect();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(stage_ids.iter().copied())
+            .chain(product_row_ids.iter().copied())
+            .chain(capability_row_ids.iter().copied())
+            .chain(view_ids.iter().copied()),
+        Some(id),
+    );
 
     let left_panels = vec![panel(
         "Proposition de valeur",
@@ -1740,52 +1789,52 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
     )];
 
     let right_panels = vec![
-        panel(
+        panel_visible(
             "Produits contributeurs",
-            if product_rows.is_empty() {
-                view! { <p class="empty">"Aucun produit rattaché à ce value stream."</p> }
-                    .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {product_rows.into_iter().map(|(product_id, name, detail)| view! {
-                            <li>
-                                <a href=format!("#/products/{product_id}")>{name}</a>
-                                <span class="muted small">{detail}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+            &filter,
+            product_row_ids,
+            items_list(
+                &filter,
+                "Aucun produit rattaché à ce value stream.",
+                product_rows,
+                |row| row.0,
+                |(product_id, name, detail)| view! {
+                    <li>
+                        <a href=format!("#/products/{product_id}")>{name}</a>
+                        <span class="muted small">{detail}</span>
+                    </li>
+                }.into_any(),
+            ),
         ),
-        panel(
+        panel_visible(
             "Capacités habilitantes",
-            if capability_rows.is_empty() {
-                view! { <p class="empty">"Aucune capacité habilitante sur ce value stream."</p> }
-                    .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {capability_rows.into_iter().map(|(capability_id, name, detail)| view! {
-                            <li>
-                                <a href=format!("#/capabilities/{capability_id}")>{name}</a>
-                                <span class="muted small">{detail}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+            &filter,
+            capability_row_ids,
+            items_list(
+                &filter,
+                "Aucune capacité habilitante sur ce value stream.",
+                capability_rows,
+                |row| row.0,
+                |(capability_id, name, detail)| view! {
+                    <li>
+                        <a href=format!("#/capabilities/{capability_id}")>{name}</a>
+                        <span class="muted small">{detail}</span>
+                    </li>
+                }.into_any(),
+            ),
         ),
-        panel(
+        panel_visible(
             "Étapes ordonnées",
-            if stage_rows.is_empty() {
-                view! { <p class="empty">"Ce value stream n'a pas encore d'étape."</p> }.into_any()
-            } else {
-                view! {
-                    <ol class="stage-list">
-                        {stage_rows.into_iter().map(|(stage_id, name, order, value, stage_products, stage_capabilities)| view! {
+            &filter,
+            stage_ids,
+            view! {
+                <ol class="stage-list">
+                    {visible_rows(
+                        &filter,
+                        "Ce value stream n'a pas encore d'étape.",
+                        stage_rows,
+                        |row| row.0,
+                        move |(stage_id, name, order, value, stage_products, stage_capabilities)| view! {
                             <li>
                                 <a class="stage-name" href=format!("#/value-streams/{id}/stages/{stage_id}")>
                                     <span class="stage-order">{order.to_string()}</span>
@@ -1797,68 +1846,63 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
                                     {stage_capabilities.into_iter().map(|capability| view! { <span class="badge cat">{capability}</span> }).collect_view()}
                                 </div>
                             </li>
-                        }).collect_view()}
-                    </ol>
-                }
-                .into_any()
-            },
+                        }.into_any(),
+                    )}
+                </ol>
+            }
+            .into_any(),
         ),
-        panel(
+        panel_visible(
             &t("map.views.title"),
+            &filter,
+            view_ids,
             view! {
-                {if authored_views.is_empty() {
-                    view! { <p class="empty">{t("map.views.empty")}</p> }.into_any()
-                } else {
-                    view! {
-                        <ul class="detail-list">
-                            {authored_views.into_iter().map(|(view_id, title, intent)| view! {
-                                <li>
-                                    <a href=format!("#/design/{view_id}")>{title}</a>
-                                    <span class="muted small">{intent}</span>
-                                </li>
-                            }).collect_view()}
-                        </ul>
-                    }.into_any()
-                }}
+                {items_list(
+                    &filter,
+                    t("map.views.empty"),
+                    authored_views,
+                    |row| row.0,
+                    |(view_id, title, intent)| view! {
+                        <li>
+                            <a href=format!("#/design/{view_id}")>{title}</a>
+                            <span class="muted small">{intent}</span>
+                        </li>
+                    }.into_any(),
+                )}
                 <a class="btn small" href=new_view_href>{t("map.views.create")}</a>
             }
             .into_any(),
         ),
-        view! {
-            <CreateMenu>
-                <CreateSection
-                    title="Produit".to_string()
-                    description="Le produit est créé avec ce value stream comme périmètre principal.".to_string()
-                >
-                    <ProductCreate app=app value_stream=id />
-                </CreateSection>
-                <CreateSection
-                    title="Étape".to_string()
-                    description="L'étape est ajoutée à la fin de ce value stream.".to_string()
-                >
-                    <StageCreate app=app value_stream=id />
-                </CreateSection>
-                <CreateSection
-                    title="Capacité".to_string()
-                    description="La capacité est créée puis rattachée à une étape de ce value stream.".to_string()
-                >
-                    <CapabilityCreate app=app value_stream=id />
-                </CreateSection>
-                <CreateSection
-                    title="Équipe propriétaire".to_string()
-                    description="L'équipe créée devient propriétaire de ce value stream.".to_string()
-                >
-                    <TeamCreate app=app value_stream=id />
-                </CreateSection>
-            </CreateMenu>
-        }
-        .into_any(),
     ];
 
-    let context_card = focus_context_card(
+    let create_options = vec![
+        CreateOption::new(
+            "Produit",
+            "Créé avec ce value stream comme périmètre principal.",
+            move || view! { <ProductCreate app=app value_stream=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Étape",
+            "Ajoutée à la fin de ce value stream.",
+            move || view! { <StageCreate app=app value_stream=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Capacité",
+            "Créée puis rattachée à une étape de ce value stream.",
+            move || view! { <CapabilityCreate app=app value_stream=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Équipe propriétaire",
+            "L'équipe créée devient propriétaire de ce value stream.",
+            move || view! { <TeamCreate app=app value_stream=id /> }.into_any(),
+        ),
+    ];
+    let context_card = focus_context_card_with(
         context_summary,
         context,
         Some((stream_map_href.clone(), "Voir le quartier L1".into())),
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
     );
 
     view! {
@@ -1988,79 +2032,95 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
         plural(capability_count, "capacité", "capacités"),
         plural(process_count, "processus BPMN", "processus BPMN")
     );
+    let product_ids: Vec<ObjectId> = products.iter().map(|row| row.0).collect();
+    let capability_ids: Vec<ObjectId> = capabilities.iter().map(|row| row.0).collect();
+    let process_ids: Vec<ObjectId> = stage.process_ids.clone();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(product_ids.iter().copied())
+            .chain(capability_ids.iter().copied())
+            .chain(process_ids.iter().copied()),
+        Some(stage.id),
+    );
     let stream_href = format!("#/value-streams/{value_stream}");
 
-    let left_panels = vec![panel(
+    let left_panels = vec![panel_visible(
         "Produits contributeurs",
-        if products.is_empty() {
-            view! { <p class="empty">"Aucun produit ne contribue à cette étape."</p> }.into_any()
-        } else {
-            view! {
-                <ul class="detail-list">
-                    {products.into_iter().map(|(product_id, name)| view! {
-                        <li><a href=format!("#/products/{product_id}")>{name}</a></li>
-                    }).collect_view()}
-                </ul>
-            }
-            .into_any()
-        },
+        &filter,
+        product_ids,
+        items_list(
+            &filter,
+            "Aucun produit ne contribue à cette étape.",
+            products,
+            |row| row.0,
+            |(product_id, name)| {
+                view! {
+                    <li><a href=format!("#/products/{product_id}")>{name}</a></li>
+                }
+                .into_any()
+            },
+        ),
     )];
 
     let right_panels = vec![
-        panel(
+        panel_visible(
             "Capacités",
-            if capabilities.is_empty() {
-                view! { <p class="empty">"Aucune capacité habilitante."</p> }.into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {capabilities.into_iter().map(|(capability_id, name)| view! {
-                            <li><a href=format!("#/capabilities/{capability_id}")>{name}</a></li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
-        ),
-        view! {
-            <CreateMenu>
-                <CreateSection
-                    title="Produit".to_string()
-                    description="Le produit est créé dans ce value stream et rattaché à cette étape.".to_string()
-                >
-                    <ProductCreate app=app value_stream=value_stream stage=stage.id />
-                </CreateSection>
-                <CreateSection
-                    title="Capacité".to_string()
-                    description="La capacité est créée puis rattachée à cette étape.".to_string()
-                >
-                    <CapabilityCreate app=app stage=stage.id />
-                </CreateSection>
-            </CreateMenu>
-        }
-        .into_any(),
-        panel(
-            "Traçabilité BPMN",
-            if stage.process_ids.is_empty() {
-                view! { <p class="empty">"Aucun processus BPMN n'est rattaché à cette étape."</p> }
+            &filter,
+            capability_ids,
+            items_list(
+                &filter,
+                "Aucune capacité habilitante.",
+                capabilities,
+                |row| row.0,
+                |(capability_id, name)| {
+                    view! {
+                        <li><a href=format!("#/capabilities/{capability_id}")>{name}</a></li>
+                    }
                     .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {stage.process_ids.into_iter().map(|process_id| view! {
-                            <li><a href=format!("#/view/elements/{process_id}")>"Ouvrir le processus BPMN"</a></li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                },
+            ),
+        ),
+        panel_visible(
+            "Traçabilité BPMN",
+            &filter,
+            process_ids,
+            items_list(
+                &filter,
+                "Aucun processus BPMN n'est rattaché à cette étape.",
+                stage.process_ids.clone(),
+                |id| *id,
+                |process_id| {
+                    view! {
+                    <li><a href=format!("#/view/elements/{process_id}")>"Ouvrir le processus BPMN"</a></li>
+                }.into_any()
+                },
+            ),
         ),
     ];
 
-    let context_card = focus_context_card(
+    let create_options = vec![
+        CreateOption::new(
+            "Produit",
+            "Créé dans ce value stream et rattaché à cette étape.",
+            move || {
+                view! { <ProductCreate app=app value_stream=value_stream stage=stage.id /> }
+                    .into_any()
+            },
+        ),
+        CreateOption::new(
+            "Capacité",
+            "Créée puis rattachée à cette étape.",
+            move || view! { <CapabilityCreate app=app stage=stage.id /> }.into_any(),
+        ),
+    ];
+    let context_card = focus_context_card_with(
         context_summary,
         context,
         Some((stream_href.clone(), "Voir le value stream".into())),
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
     );
 
     view! {
@@ -2306,6 +2366,20 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
         plural(application_count, "application", "applications"),
         plural(stage_count, "étape", "étapes")
     );
+    let product_row_ids: Vec<ObjectId> = product_rows.iter().map(|row| row.0).collect();
+    let application_row_ids: Vec<ObjectId> = application_rows.iter().map(|row| row.0).collect();
+    let stage_ids: Vec<ObjectId> = stage_rows.iter().map(|row| row.1).collect();
+    let view_ids: Vec<ObjectId> = authored_views.iter().map(|row| row.0).collect();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(product_row_ids.iter().copied())
+            .chain(application_row_ids.iter().copied())
+            .chain(stage_ids.iter().copied())
+            .chain(view_ids.iter().copied()),
+        Some(id),
+    );
 
     let left_panels = vec![
         panel(
@@ -2345,97 +2419,103 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
             }
             .into_any(),
         ),
-        panel(
+        panel_visible(
             "Réalisée par",
-            if product_rows.is_empty() {
-                view! { <p class="empty">"Aucun produit réalisateur."</p> }.into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {product_rows.into_iter().map(|(product_id, name)| view! {
-                            <li><a href=format!("#/products/{product_id}")>{name}</a></li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+            &filter,
+            product_row_ids,
+            items_list(
+                &filter,
+                "Aucun produit réalisateur.",
+                product_rows,
+                |row| row.0,
+                |(product_id, name)| {
+                    view! {
+                        <li><a href=format!("#/products/{product_id}")>{name}</a></li>
+                    }
+                    .into_any()
+                },
+            ),
         ),
-        panel(
+        panel_visible(
             "Étapes de value stream",
-            if stage_rows.is_empty() {
-                view! { <p class="empty">"Aucune étape ne mobilise cette capacité."</p> }.into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {stage_rows.into_iter().map(|(value_stream_id, stage_id, name)| view! {
-                            <li>
-                                <a href=format!("#/value-streams/{value_stream_id}/stages/{stage_id}")>{name}</a>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+            &filter,
+            stage_ids,
+            items_list(
+                &filter,
+                "Aucune étape ne mobilise cette capacité.",
+                stage_rows,
+                |row| row.1,
+                |(value_stream_id, stage_id, name)| {
+                    view! {
+                    <li>
+                        <a href=format!("#/value-streams/{value_stream_id}/stages/{stage_id}")>{name}</a>
+                    </li>
+                }.into_any()
+                },
+            ),
         ),
     ];
 
     let right_panels = vec![
-        panel(
+        panel_visible(
             "Supportée par",
-        if application_rows.is_empty() {
-            view! { <p class="empty">"Aucune application de support."</p> }.into_any()
-        } else {
-            view! {
-                <ul class="detail-list">
-                    {application_rows.into_iter().map(|(application_id, name)| view! {
-                        <li><a href=format!("#/applications/{application_id}")>{name}</a></li>
-                    }).collect_view()}
-                </ul>
-            }
-            .into_any()
-        },
-    ),
-        panel(
-            &t("map.views.title"),
-            view! {
-                {if authored_views.is_empty() {
-                    view! { <p class="empty">{t("map.views.empty")}</p> }.into_any()
-                } else {
+            &filter,
+            application_row_ids,
+            items_list(
+                &filter,
+                "Aucune application de support.",
+                application_rows,
+                |row| row.0,
+                |(application_id, name)| {
                     view! {
-                        <ul class="detail-list">
-                            {authored_views.into_iter().map(|(view_id, title, intent)| view! {
-                                <li>
-                                    <a href=format!("#/design/{view_id}")>{title}</a>
-                                    <span class="muted small">{intent}</span>
-                                </li>
-                            }).collect_view()}
-                        </ul>
-                    }.into_any()
-                }}
+                        <li><a href=format!("#/applications/{application_id}")>{name}</a></li>
+                    }
+                    .into_any()
+                },
+            ),
+        ),
+        panel_visible(
+            &t("map.views.title"),
+            &filter,
+            view_ids,
+            view! {
+                {items_list(
+                    &filter,
+                    t("map.views.empty"),
+                    authored_views,
+                    |row| row.0,
+                    |(view_id, title, intent)| view! {
+                        <li>
+                            <a href=format!("#/design/{view_id}")>{title}</a>
+                            <span class="muted small">{intent}</span>
+                        </li>
+                    }.into_any(),
+                )}
                 <a class="btn small" href=new_view_href>{t("map.views.create")}</a>
             }
             .into_any(),
         ),
-        view! {
-            <CreateMenu>
-                <CreateSection
-                    title="Produit".to_string()
-                    description="Le produit est créé puis déclare réaliser cette capacité.".to_string()
-                >
-                    <ProductCreate app=app capability=id />
-                </CreateSection>
-                <CreateSection
-                    title="Capacité enfant".to_string()
-                    description="La capacité est créée au niveau suivant, sous cette capacité.".to_string()
-                >
-                    <CapabilityCreate app=app parent=id />
-                </CreateSection>
-            </CreateMenu>
-        }
-        .into_any(),
     ];
 
-    let context_card = focus_context_card(context_summary, context, None);
+    let create_options = vec![
+        CreateOption::new(
+            "Produit",
+            "Créé puis déclaré réaliser cette capacité.",
+            move || view! { <ProductCreate app=app capability=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Capacité enfant",
+            "Créée au niveau suivant, sous cette capacité.",
+            move || view! { <CapabilityCreate app=app parent=id /> }.into_any(),
+        ),
+    ];
+    let context_card = focus_context_card_with(
+        context_summary,
+        context,
+        None,
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
+    );
 
     view! {
         <main class="page entity-page entity-focus-page">
@@ -2701,6 +2781,20 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
         plural(product_rows.len(), "produit servi", "produits servis"),
         plural(interfaces.len(), "interface fournie", "interfaces fournies")
     );
+    let product_row_ids: Vec<ObjectId> = product_rows.iter().map(|row| row.0).collect();
+    let component_ids: Vec<ObjectId> = component_rows.iter().map(|row| row.0).collect();
+    let interface_ids: Vec<ObjectId> = interfaces.iter().map(|interface| interface.id).collect();
+    let node_ids: Vec<ObjectId> = nodes.iter().map(|node| node.id).collect();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(product_row_ids.iter().copied())
+            .chain(component_ids.iter().copied())
+            .chain(interface_ids.iter().copied())
+            .chain(node_ids.iter().copied()),
+        Some(id),
+    );
     let application_map_href = map_href(MapScope::application(id), MapLevel::Application);
 
     let left_panels = vec![
@@ -2715,24 +2809,25 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
             }
             .into_any(),
         ),
-        panel(
+        panel_visible(
             "Produits servis",
-            if product_rows.is_empty() {
-                view! { <p class="empty">"Aucun produit n'utilise encore cette application."</p> }
+            &filter,
+            product_row_ids,
+            items_list(
+                &filter,
+                "Aucun produit n'utilise encore cette application.",
+                product_rows,
+                |row| row.0,
+                |(product_id, name, detail)| {
+                    view! {
+                        <li>
+                            <a href=format!("#/products/{product_id}")>{name}</a>
+                            <span class="muted small">{detail}</span>
+                        </li>
+                    }
                     .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {product_rows.into_iter().map(|(product_id, name, detail)| view! {
-                            <li>
-                                <a href=format!("#/products/{product_id}")>{name}</a>
-                                <span class="muted small">{detail}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                },
+            ),
         ),
         panel(
             "Signaux",
@@ -2755,108 +2850,63 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
     ];
 
     let right_panels = vec![
-        view! {
-            <CreateMenu>
-                <CreateSection
-                    title="Composant".to_string()
-                    description="Le composant est ajouté à la frontière de cette application.".to_string()
-                >
-                    <ComponentCreate app=app application=id />
-                </CreateSection>
-                <CreateSection
-                    title="Interface".to_string()
-                    description="L'interface est déclarée comme port fourni par cette application.".to_string()
-                >
-                    <InterfaceCreate app=app provider=id level=InterfaceLevel::Application />
-                </CreateSection>
-                <CreateSection
-                    title="Produit".to_string()
-                    description="Le produit est créé puis rattaché à cette application comme relation d'usage.".to_string()
-                >
-                    <ProductCreate app=app application=id />
-                </CreateSection>
-                <CreateSection
-                    title="Nœud de déploiement".to_string()
-                    description="Le nœud est créé puis cette application y est déployée.".to_string()
-                >
-                    <NodeCreate app=app application=id />
-                </CreateSection>
-                <CreateSection
-                    title="Équipe opératrice".to_string()
-                    description="L'équipe créée devient immédiatement opératrice de cette application.".to_string()
-                >
-                    <TeamCreate app=app application=id />
-                </CreateSection>
-            </CreateMenu>
-        }
-        .into_any(),
-        panel(
+        panel_visible(
             "Composants",
-            view! {
-                {if component_rows.is_empty() {
-                    let message = if is_leaf_application {
-                        "Application feuille assumée : aucun composant n'est attendu à ce niveau."
-                    } else {
-                        "Cette application n'a pas encore de composant. Ajoutez le premier, ou déclarez-la comme application feuille."
-                    };
-                    view! { <p class="empty">{message}</p> }.into_any()
+            &filter,
+            component_ids,
+            items_list(
+                &filter,
+                if is_leaf_application {
+                    "Application feuille assumée : aucun composant n'est attendu à ce niveau."
                 } else {
-                    view! {
-                        <ul class="detail-list">
-                            {component_rows.into_iter().map(|(component_id, name, kind)| view! {
-                                <li>
-                                    <a href=format!("#/applications/{id}/components/{component_id}")>{name}</a>
-                                    <span class="muted small">{kind}</span>
-                                </li>
-                            }).collect_view()}
-                        </ul>
-                    }.into_any()
-                }}
-            }
-            .into_any(),
+                    "Cette application n'a pas encore de composant. Ajoutez le premier, ou déclarez-la comme application feuille."
+                },
+                component_rows,
+                |row| row.0,
+                move |(component_id, name, kind)| view! {
+                    <li>
+                        <a href=format!("#/applications/{id}/components/{component_id}")>{name}</a>
+                        <span class="muted small">{kind}</span>
+                    </li>
+                }.into_any(),
+            ),
         ),
-        panel(
+        panel_visible(
             "Interfaces fournies",
-            if interfaces.is_empty() {
-                view! {
-                    <p class="empty">
-                        "Cette application ne fournit encore aucune interface. Déclarez-la comme application feuille ou exposez une interface."
-                    </p>
-                }
-                .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {interfaces.into_iter().map(|interface| view! {
-                            <li>
-                                <a href=format!("#/interfaces/{}", interface.id)>{interface.name.clone()}</a>
-                                <span class="muted small">
-                                    {format!("{} · {}", interface.level.label(), interface.exposure.label())}
-                                </span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+            &filter,
+            interface_ids,
+            items_list(
+                &filter,
+                "Cette application ne fournit encore aucune interface. Déclarez-la comme application feuille ou exposez une interface.",
+                interfaces,
+                |interface| interface.id,
+                |interface| view! {
+                    <li>
+                        <a href=format!("#/interfaces/{}", interface.id)>{interface.name.clone()}</a>
+                        <span class="muted small">
+                            {format!("{} · {}", interface.level.label(), interface.exposure.label())}
+                        </span>
+                    </li>
+                }.into_any(),
+            ),
         ),
-        panel(
+        panel_visible(
             "Déploiement",
+            &filter,
+            node_ids,
             view! {
-                {if nodes.is_empty() {
-                    view! { <p class="empty">"Aucun nœud de déploiement."</p> }.into_any()
-                } else {
-                    view! {
-                        <ul class="detail-list">
-                            {nodes.into_iter().map(|node| view! {
-                                <li>
-                                    <a href=format!("#/infrastructure/{}", node.id)>{node.name.clone()}</a>
-                                    <span class="muted small">{node.kind.label()}</span>
-                                </li>
-                            }).collect_view()}
-                        </ul>
-                    }.into_any()
-                }}
+                {items_list(
+                    &filter,
+                    "Aucun nœud de déploiement.",
+                    nodes,
+                    |node| node.id,
+                    |node| view! {
+                        <li>
+                            <a href=format!("#/infrastructure/{}", node.id)>{node.name.clone()}</a>
+                            <span class="muted small">{node.kind.label()}</span>
+                        </li>
+                    }.into_any(),
+                )}
                 {(!available_nodes.is_empty()).then(|| view! {
                     <DeployApp app=app application=id nodes=available_nodes />
                 })}
@@ -2865,10 +2915,44 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
         ),
     ];
 
-    let context_card = focus_context_card(
+    let create_options = vec![
+        CreateOption::new(
+            "Composant",
+            "Ajouté à la frontière de cette application.",
+            move || view! { <ComponentCreate app=app application=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Interface",
+            "Déclarée comme port fourni par cette application.",
+            move || {
+                view! {
+                    <InterfaceCreate app=app provider=id level=InterfaceLevel::Application />
+                }
+                .into_any()
+            },
+        ),
+        CreateOption::new(
+            "Produit",
+            "Créé puis rattaché à cette application comme relation d'usage.",
+            move || view! { <ProductCreate app=app application=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Nœud de déploiement",
+            "Créé puis cette application y est déployée.",
+            move || view! { <NodeCreate app=app application=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Équipe opératrice",
+            "L'équipe créée devient immédiatement opératrice de cette application.",
+            move || view! { <TeamCreate app=app application=id /> }.into_any(),
+        ),
+    ];
+    let context_card = focus_context_card_with(
         context_summary,
         context,
         Some((application_map_href.clone(), "Carte L3".into())),
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
     );
 
     view! {
@@ -3027,6 +3111,18 @@ pub fn ComponentPage(app: App, application: ObjectId, component: ObjectId) -> im
         plural(product_rows.len(), "produit servi", "produits servis"),
         plural(node_rows.len(), "nœud", "nœuds")
     );
+    let product_row_ids: Vec<ObjectId> = product_rows.iter().map(|row| row.0).collect();
+    let interface_ids: Vec<ObjectId> = interfaces.iter().map(|interface| interface.id).collect();
+    let node_row_ids: Vec<ObjectId> = node_rows.iter().map(|row| row.0).collect();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(product_row_ids.iter().copied())
+            .chain(interface_ids.iter().copied())
+            .chain(node_row_ids.iter().copied()),
+        Some(component.id),
+    );
 
     let left_panels = vec![
         panel(
@@ -3043,101 +3139,104 @@ pub fn ComponentPage(app: App, application: ObjectId, component: ObjectId) -> im
             }
             .into_any(),
         ),
-        panel(
+        panel_visible(
             "Produits servis",
-            if product_rows.is_empty() {
-                view! { <p class="empty">"Aucun produit n'utilise cette application."</p> }
+            &filter,
+            product_row_ids,
+            items_list(
+                &filter,
+                "Aucun produit n'utilise cette application.",
+                product_rows,
+                |row| row.0,
+                |(product_id, name, detail)| {
+                    view! {
+                        <li>
+                            <a href=format!("#/products/{product_id}")>{name}</a>
+                            <span class="muted small">{detail}</span>
+                        </li>
+                    }
                     .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {product_rows.into_iter().map(|(product_id, name, detail)| view! {
-                            <li>
-                                <a href=format!("#/products/{product_id}")>{name}</a>
-                                <span class="muted small">{detail}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                },
+            ),
         ),
     ];
 
     let right_panels = vec![
-        panel(
+        panel_visible(
             "Interfaces fournies",
-            if interface_rows.is_empty() {
-                view! { <p class="empty">"Ce composant ne fournit aucune interface."</p> }
+            &filter,
+            interface_ids,
+            items_list(
+                &filter,
+                "Ce composant ne fournit aucune interface.",
+                interface_rows,
+                |row| row.0,
+                |(interface_id, name, detail)| {
+                    view! {
+                        <li>
+                            <a href=format!("#/interfaces/{interface_id}")>{name}</a>
+                            <span class="muted small">{detail}</span>
+                        </li>
+                    }
                     .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {interface_rows.into_iter().map(|(interface_id, name, detail)| view! {
-                            <li>
-                                <a href=format!("#/interfaces/{interface_id}")>{name}</a>
-                                <span class="muted small">{detail}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                },
+            ),
         ),
-        panel(
+        panel_visible(
             "Déploiement",
-            if node_rows.is_empty() {
-                view! { <p class="empty">"Aucun nœud de déploiement pour l'application."</p> }
+            &filter,
+            node_row_ids,
+            items_list(
+                &filter,
+                "Aucun nœud de déploiement pour l'application.",
+                node_rows,
+                |row| row.0,
+                |(node_id, name, detail)| {
+                    view! {
+                        <li>
+                            <a href=format!("#/infrastructure/{node_id}")>{name}</a>
+                            <span class="muted small">{detail}</span>
+                        </li>
+                    }
                     .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {node_rows.into_iter().map(|(node_id, name, detail)| view! {
-                            <li>
-                                <a href=format!("#/infrastructure/{node_id}")>{name}</a>
-                                <span class="muted small">{detail}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                },
+            ),
         ),
-        view! {
-            <CreateMenu>
-                <CreateSection
-                    title="Interface".to_string()
-                    description="L'interface est déclarée comme port fourni par ce composant.".to_string()
-                >
-                    <InterfaceCreate app=app provider=component.id level=InterfaceLevel::Application />
-                </CreateSection>
-                <CreateSection
-                    title="Composant voisin".to_string()
-                    description="Le composant est créé dans la même application que celui-ci.".to_string()
-                >
-                    <ComponentCreate app=app application=application.id />
-                </CreateSection>
-                <CreateSection
-                    title="Produit".to_string()
-                    description="Le produit est créé puis rattaché à l'application qui porte ce composant.".to_string()
-                >
-                    <ProductCreate app=app application=application.id />
-                </CreateSection>
-                <CreateSection
-                    title="Nœud de déploiement".to_string()
-                    description="Le nœud est créé puis l'application qui porte ce composant y est déployée.".to_string()
-                >
-                    <NodeCreate app=app application=application.id />
-                </CreateSection>
-            </CreateMenu>
-        }
-        .into_any(),
     ];
 
-    let context_card = focus_context_card(
+    let create_options = vec![
+        CreateOption::new(
+            "Interface",
+            "Déclarée comme port fourni par ce composant.",
+            move || {
+                view! {
+                    <InterfaceCreate app=app provider=component.id level=InterfaceLevel::Application />
+                }
+                .into_any()
+            },
+        ),
+        CreateOption::new(
+            "Composant voisin",
+            "Créé dans la même application que celui-ci.",
+            move || view! { <ComponentCreate app=app application=application.id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Produit",
+            "Créé puis rattaché à l'application qui porte ce composant.",
+            move || view! { <ProductCreate app=app application=application.id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Nœud de déploiement",
+            "Créé puis l'application qui porte ce composant y est déployée.",
+            move || view! { <NodeCreate app=app application=application.id /> }.into_any(),
+        ),
+    ];
+    let context_card = focus_context_card_with(
         context_summary,
         context,
         Some((application_map_href.clone(), "Carte L3".into())),
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
     );
 
     view! {
@@ -3257,13 +3356,14 @@ pub fn MapInterfacePage(app: App, id: ObjectId) -> impl IntoView {
             candidates.push((node.id.to_string(), format!("Nœud · {}", node.name)));
         }
     }
-    let consumers: Vec<(String, String, String)> = consumptions
+    let consumers: Vec<(ObjectId, String, String, String)> = consumptions
         .iter()
         .map(|consumption| {
             let (kind, label) = data
                 .object_label(consumption.consumer_object_id)
                 .unwrap_or((MapObjectKind::Product, "Consommateur inconnu".into()));
             (
+                consumption.consumer_object_id,
                 label,
                 kind.label().to_string(),
                 consumption.criticality.label().to_string(),
@@ -3343,6 +3443,14 @@ pub fn MapInterfacePage(app: App, id: ObjectId) -> impl IntoView {
         plural(consumer_count, "consommateur", "consommateurs"),
         contract
     );
+    let consumer_ids: Vec<ObjectId> = consumers.iter().map(|row| row.0).collect();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(consumer_ids.iter().copied()),
+        Some(id),
+    );
 
     let left_panels = vec![
         panel(
@@ -3391,23 +3499,23 @@ pub fn MapInterfacePage(app: App, id: ObjectId) -> impl IntoView {
         ),
     ];
 
-    let right_panels = vec![panel(
+    let right_panels = vec![panel_visible(
         "Consommateurs",
+        &filter,
+        consumer_ids,
         view! {
-            {if consumers.is_empty() {
-                view! { <p class="empty">"Aucun consommateur versionné."</p> }.into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {consumers.into_iter().map(|(label, kind, criticality)| view! {
-                            <li>
-                                <strong>{label}</strong>
-                                <span class="muted small">{format!("{kind} · {criticality}")}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }.into_any()
-            }}
+            {items_list(
+                &filter,
+                "Aucun consommateur versionné.",
+                consumers,
+                |row| row.0,
+                |(_consumer_id, label, kind, criticality)| view! {
+                    <li>
+                        <strong>{label}</strong>
+                        <span class="muted small">{format!("{kind} · {criticality}")}</span>
+                    </li>
+                }.into_any(),
+            )}
             {if let Some(version) = latest_version {
                 if !candidates.is_empty() {
                     view! {
@@ -3430,55 +3538,57 @@ pub fn MapInterfacePage(app: App, id: ObjectId) -> impl IntoView {
             </p>
         }
         .into_any(),
-    ),
-    view! {
-        <CreateMenu>
-            <CreateSection
-                title="Produit consommateur".to_string()
-                description="Le produit est créé puis rattaché à la dernière version de cette interface.".to_string()
-            >
-                {consumer_version
-                    .map(|version| view! { <ProductCreate app=app consume_version=version /> }.into_any())
-                    .unwrap_or_else(|| view! {
-                        <p class="empty">"Publiez une version avant de créer un consommateur."</p>
-                    }.into_any())}
-            </CreateSection>
-            <CreateSection
-                title="Application consommatrice".to_string()
-                description="L'application est créée puis rattachée à la dernière version de cette interface.".to_string()
-            >
-                {consumer_version
-                    .map(|version| view! { <ApplicationCreate app=app consume_version=version /> }.into_any())
-                    .unwrap_or_else(|| view! {
-                        <p class="empty">"Publiez une version avant de créer un consommateur."</p>
-                    }.into_any())}
-            </CreateSection>
-            <CreateSection
-                title="Composant consommateur".to_string()
-                description="Le composant est créé puis rattaché à la dernière version de cette interface.".to_string()
-            >
-                {consumer_version
-                    .map(|version| view! { <ComponentCreate app=app consume_version=version /> }.into_any())
-                    .unwrap_or_else(|| view! {
-                        <p class="empty">"Publiez une version avant de créer un consommateur."</p>
-                    }.into_any())}
-            </CreateSection>
-            <CreateSection
-                title="Nœud consommateur".to_string()
-                description="Le nœud est créé puis rattaché à la dernière version de cette interface.".to_string()
-            >
-                {consumer_version
-                    .map(|version| view! { <NodeCreate app=app consume_version=version /> }.into_any())
-                    .unwrap_or_else(|| view! {
-                        <p class="empty">"Publiez une version avant de créer un consommateur."</p>
-                    }.into_any())}
-            </CreateSection>
-        </CreateMenu>
-    }
-    .into_any(),
-    ];
+    )];
 
-    let context_card = focus_context_card(context_summary, context, None);
+    let create_options = vec![
+        CreateOption::new(
+            "Produit consommateur",
+            "Créé puis rattaché à la dernière version de cette interface.",
+            move || match consumer_version {
+                Some(version) => {
+                    view! { <ProductCreate app=app consume_version=version /> }.into_any()
+                }
+                None => publish_first_notice(),
+            },
+        ),
+        CreateOption::new(
+            "Application consommatrice",
+            "Créée puis rattachée à la dernière version de cette interface.",
+            move || match consumer_version {
+                Some(version) => {
+                    view! { <ApplicationCreate app=app consume_version=version /> }.into_any()
+                }
+                None => publish_first_notice(),
+            },
+        ),
+        CreateOption::new(
+            "Composant consommateur",
+            "Créé puis rattaché à la dernière version de cette interface.",
+            move || match consumer_version {
+                Some(version) => {
+                    view! { <ComponentCreate app=app consume_version=version /> }.into_any()
+                }
+                None => publish_first_notice(),
+            },
+        ),
+        CreateOption::new(
+            "Nœud consommateur",
+            "Créé puis rattaché à la dernière version de cette interface.",
+            move || match consumer_version {
+                Some(version) => {
+                    view! { <NodeCreate app=app consume_version=version /> }.into_any()
+                }
+                None => publish_first_notice(),
+            },
+        ),
+    ];
+    let context_card = focus_context_card_with(
+        context_summary,
+        context,
+        None,
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
+    );
 
     view! {
         <main class="page entity-page entity-focus-page">
@@ -3724,6 +3834,16 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
             .map(|value| value.label().to_string())
             .unwrap_or_else(|| "sans environnement".into())
     );
+    let application_row_ids: Vec<ObjectId> = application_rows.iter().map(|row| row.0).collect();
+    let interface_row_ids: Vec<ObjectId> = interface_rows.iter().map(|row| row.0).collect();
+    let filter = PageFilter::new(
+        context
+            .all_ids()
+            .into_iter()
+            .chain(application_row_ids.iter().copied())
+            .chain(interface_row_ids.iter().copied()),
+        Some(id),
+    );
     let node_map_href = map_href(MapScope::node(id), MapLevel::Infrastructure);
 
     let left_panels = vec![
@@ -3738,21 +3858,22 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
             }
             .into_any(),
         ),
-        panel(
+        panel_visible(
             "Interfaces techniques",
-            if interface_rows.is_empty() {
-                view! { <p class="empty">"Aucune interface technique exposée par ce nœud."</p> }
+            &filter,
+            interface_row_ids,
+            items_list(
+                &filter,
+                "Aucune interface technique exposée par ce nœud.",
+                interface_rows,
+                |row| row.0,
+                |(interface_id, name)| {
+                    view! {
+                        <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
+                    }
                     .into_any()
-            } else {
-                view! {
-                    <ul class="detail-list">
-                        {interface_rows.into_iter().map(|(interface_id, name)| view! {
-                            <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
+                },
+            ),
         ),
         panel(
             "Géographie du déploiement",
@@ -3775,54 +3896,59 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
         ),
     ];
 
-    let right_panels = vec![
-        panel(
-            "Applications déployées",
-            if application_rows.is_empty() {
-                view! { <p class="empty">"Aucune application déployée sur ce nœud."</p> }.into_any()
-            } else {
+    let right_panels = vec![panel_visible(
+        "Applications déployées",
+        &filter,
+        application_row_ids,
+        items_list(
+            &filter,
+            "Aucune application déployée sur ce nœud.",
+            application_rows,
+            |row| row.0,
+            |(application_id, name, kind)| {
                 view! {
-                    <ul class="detail-list">
-                        {application_rows.into_iter().map(|(application_id, name, kind)| view! {
-                            <li>
-                                <a href=format!("#/applications/{application_id}")>{name}</a>
-                                <span class="muted small">{kind}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
+                    <li>
+                        <a href=format!("#/applications/{application_id}")>{name}</a>
+                        <span class="muted small">{kind}</span>
+                    </li>
                 }
                 .into_any()
             },
         ),
-        view! {
-            <CreateMenu>
-                <CreateSection
-                    title="Équipe fournisseur".to_string()
-                    description="L'équipe créée devient fournisseur de ce nœud.".to_string()
-                >
-                    <TeamCreate app=app node=id />
-                </CreateSection>
-                <CreateSection
-                    title="Application déployée".to_string()
-                    description="L'application est créée puis déployée sur ce nœud.".to_string()
-                >
-                    <ApplicationCreate app=app node=id />
-                </CreateSection>
-                <CreateSection
-                    title="Interface technique".to_string()
-                    description="L'interface est déclarée comme port d'infrastructure exposé par ce nœud.".to_string()
-                >
-                    <InterfaceCreate app=app provider=id level=InterfaceLevel::Infrastructure />
-                </CreateSection>
-            </CreateMenu>
-        }
-        .into_any(),
-    ];
+    )];
 
-    let context_card = focus_context_card(
+    let create_options = vec![
+        CreateOption::new(
+            "Équipe fournisseur",
+            "L'équipe créée devient fournisseur de ce nœud.",
+            move || view! { <TeamCreate app=app node=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Application déployée",
+            "Créée puis déployée sur ce nœud.",
+            move || view! { <ApplicationCreate app=app node=id /> }.into_any(),
+        ),
+        CreateOption::new(
+            "Interface technique",
+            "Déclarée comme port d'infrastructure exposé par ce nœud.",
+            move || {
+                view! {
+                    <InterfaceCreate
+                        app=app
+                        provider=id
+                        level=InterfaceLevel::Infrastructure
+                    />
+                }
+                .into_any()
+            },
+        ),
+    ];
+    let context_card = focus_context_card_with(
         context_summary,
         context,
         Some((node_map_href.clone(), "Carte L4".into())),
+        filter.clone(),
+        Some(view! { <CreateDock app=app options=create_options /> }.into_any()),
     );
 
     view! {

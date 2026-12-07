@@ -5,8 +5,8 @@
 //! local, jamais une commande de vue.
 
 use crate::design::commands::{interface_type_key, NodeFacts};
-use crate::i18n::{t, tf};
-use crate::state::{is_checked, repo};
+use crate::i18n::t;
+use crate::state::repo;
 use archifier_core::{DiagramLayout, ObjectId};
 use leptos::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -21,26 +21,73 @@ pub struct TypeOption {
     pub locked: bool,
 }
 
-/// Clé stable d'un objet, alignée sur `NodeFacts::type_key`.
-pub fn object_type_key(id: ObjectId) -> Option<String> {
+/// Type lisible d'un objet, avec la même clé que le contexte de fiche.
+///
+/// L'ordre suit celui de `focus::object_type` : un objet de la carte est
+/// d'abord reconnu comme objet natif, puis comme élément authored. Les clés
+/// restent ainsi identiques entre les puces de filtre et les listes filtrées.
+pub fn object_type(id: ObjectId) -> Option<(String, String)> {
     let repository = repo();
+    let map_data = repository.map_data();
+    if let Some((kind, _)) = map_data.object_label(id) {
+        return Some((
+            format!("map:{}", kind.as_str().to_lowercase()),
+            kind.label().to_string(),
+        ));
+    }
     if let Some(element) = repository.element(id) {
-        return Some(format!(
-            "element:{}:{}",
-            element.notation.as_str(),
-            element.metaclass
+        let label = repository
+            .metamodel()
+            .profile_for(element.notation)
+            .and_then(|profile| profile.element_by_metaclass(&element.metaclass))
+            .map(|definition| definition.label.clone())
+            .unwrap_or_else(|| element.metaclass.clone());
+        return Some((
+            format!(
+                "element:{}:{}",
+                element.notation.as_str(),
+                element.metaclass
+            ),
+            label,
         ));
     }
     if let Some(interface) = repository.interface_detail(id) {
-        return Some(interface_type_key(interface.interface.category));
+        return Some((
+            interface_type_key(interface.interface.category),
+            format!("Interface {}", interface.interface.category.label()),
+        ));
     }
     if repository.diagram_detail(id).is_some() {
-        return Some("diagram".to_string());
+        return Some(("diagram".to_string(), "Vue".to_string()));
     }
-    repository
-        .map_data()
-        .object_label(id)
-        .map(|(kind, _)| format!("map:{}", kind.as_str()))
+    repository.object_ref(id).map(|reference| {
+        (
+            format!("object:{}", reference.object_type.as_str()),
+            reference.object_type.label().to_string(),
+        )
+    })
+}
+
+/// Clé stable d'un objet, alignée sur `NodeFacts::type_key`.
+pub fn object_type_key(id: ObjectId) -> Option<String> {
+    object_type(id).map(|(key, _)| key)
+}
+
+/// Options de filtre construites sur tous les objets d'une page.
+///
+/// Les identifiants sont dédupliqués : un objet présent à la fois dans le
+/// schéma et dans une liste ne compte qu'une fois.
+pub fn page_type_options<I>(ids: I, subject_id: Option<ObjectId>) -> Vec<TypeOption>
+where
+    I: IntoIterator<Item = ObjectId>,
+{
+    let mut seen = HashSet::new();
+    let entries = ids
+        .into_iter()
+        .filter(|id| seen.insert(*id))
+        .filter_map(object_type);
+    let subject_key = subject_id.and_then(object_type_key);
+    group_type_options(entries, subject_key.as_deref())
 }
 
 /// Type verrouillé du schéma : celui de son objet principal.
@@ -124,24 +171,6 @@ pub fn DiagramTypeFilter(
     #[prop(optional)] on_fit: Option<Callback<()>>,
     #[prop(optional, into)] class: String,
 ) -> AnyView {
-    let hidden_count = move || {
-        let hidden = hidden.get();
-        options
-            .get()
-            .iter()
-            .filter(|option| hidden.contains(&option.key))
-            .map(|option| option.count)
-            .sum::<usize>()
-    };
-    let summary_label = move || {
-        let count = hidden_count();
-        if count == 0 {
-            t("diagram.filters")
-        } else {
-            tf("diagram.filters.active", &[("count", count.to_string())])
-        }
-    };
-    let reset = move |_| hidden.set(HashSet::new());
     let fit_view = on_fit.map(|fit| {
         view! {
             <button
@@ -155,64 +184,65 @@ pub fn DiagramTypeFilter(
     });
 
     view! {
-        <details
+        <div
             class=format!("diagram-filters {class}")
             class:is-empty=move || options.get().is_empty()
             data-popover="true"
             on:click=move |ev| ev.stop_propagation()
         >
-            <summary class="btn ghost small" aria-label=t("diagram.filters")>
-                {summary_label}
-            </summary>
-            <div class="diagram-filter-menu" role="group" aria-label=t("diagram.filters")>
-                <p class="muted small">{t("diagram.filters.hint")}</p>
+            <div class="diagram-filter-chips" role="group" aria-label=t("diagram.filters")>
                 {move || {
                     let hidden_now = hidden.get();
                     options.get().into_iter().map(|option| {
-                        let key_for_checked = option.key.clone();
-                        let key_for_change = option.key.clone();
-                        let checked = !hidden_now.contains(&key_for_checked);
+                        let key = option.key.clone();
+                        let hidden_type = hidden_now.contains(&option.key);
                         let locked = option.locked;
+                        let title = if locked {
+                            t("diagram.filters.subject")
+                        } else if hidden_type {
+                            format!("Afficher {}", option.label)
+                        } else {
+                            format!("Masquer {}", option.label)
+                        };
                         view! {
-                            <label class="diagram-filter-option" class:locked=locked>
-                                <input
-                                    type="checkbox"
-                                    prop:checked=checked
-                                    disabled=locked
-                                    on:change=move |ev| {
-                                        if is_checked(&ev) {
-                                            hidden.update(|set| {
-                                                set.remove(&key_for_change);
-                                            });
-                                        } else {
-                                            hidden.update(|set| {
-                                                set.insert(key_for_change.clone());
-                                            });
-                                        }
+                            <button
+                                type="button"
+                                class="diagram-filter-chip"
+                                class:off=hidden_type
+                                class:locked=locked
+                                aria-pressed=(!hidden_type).to_string()
+                                data-type-key=option.key.clone()
+                                disabled=locked
+                                title=title
+                                on:click=move |_| {
+                                    if locked {
+                                        return;
                                     }
-                                />
-                                <span class="diagram-filter-label">{option.label}</span>
-                                <span class="diagram-filter-count">{option.count}</span>
-                                {locked.then(|| view! {
-                                    <span class="badge ghost">{t("diagram.filters.subject")}</span>
-                                })}
-                            </label>
+                                    hidden.update(|set| {
+                                        if !set.remove(&key) {
+                                            set.insert(key.clone());
+                                        }
+                                    });
+                                }
+                            >
+                                <span class="diagram-filter-chip-label">{option.label.clone()}</span>
+                                <span class="diagram-filter-chip-count">{option.count}</span>
+                            </button>
                         }
                     }).collect_view()
                 }}
-                <div class="diagram-filter-actions">
+                {move || (!hidden.get().is_empty()).then(|| view! {
                     <button
                         type="button"
                         class="btn ghost small"
-                        disabled=move || hidden.get().is_empty()
-                        on:click=reset
+                        on:click=move |_| hidden.set(HashSet::new())
                     >
                         {t("diagram.filters.reset")}
                     </button>
-                    {fit_view}
-                </div>
+                })}
+                {fit_view}
             </div>
-        </details>
+        </div>
     }
     .into_any()
 }

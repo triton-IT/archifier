@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod components;
 pub mod design;
 pub mod design_system;
+pub mod diagram_drag;
 pub mod diagram_filter;
 pub mod domain_hub;
 pub mod entity_help;

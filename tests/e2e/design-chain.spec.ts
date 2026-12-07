@@ -106,6 +106,74 @@ test("la palette et les croquis affichent les icônes de type", async ({ page })
   await expect(page.locator(".draft-icon").first()).toBeVisible();
 });
 
+test("le pincement du pavé tactile zoome le schéma, pas la page", async ({ page }) => {
+  await page.getByRole("button", { name: /Paysage applicatif/ }).click();
+  await page.getByRole("button", { name: "Créer cette vue" }).click();
+  const canvas = page.locator("svg.canvas");
+  await expect(canvas).toBeVisible();
+  const stage = canvas.locator("g").first();
+  const before = await stage.getAttribute("transform");
+
+  const prevented = await canvas.evaluate((element) => {
+    const event = new WheelEvent("wheel", {
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      deltaY: -10,
+    });
+    return !element.dispatchEvent(event);
+  });
+
+  expect(prevented).toBe(true);
+  expect(await stage.getAttribute("transform")).not.toBe(before);
+});
+
+test("un glisser déplace un nœud du schéma et persiste sa position", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: /Paysage applicatif/ }).click();
+  await page.getByRole("button", { name: "Créer cette vue" }).click();
+  await page
+    .locator(".palette-entry", { hasText: "Composant applicatif" })
+    .first()
+    .click();
+  const name = page.locator(".inspector input").first();
+  await name.fill("Pricing");
+  await name.press("Enter");
+  await page.getByRole("button", { name: "Formaliser" }).click();
+
+  const canvas = page.locator("svg.canvas");
+  await expect(canvas).toBeVisible();
+  const node = canvas.locator(".node").first();
+  await expect(node).toBeVisible();
+  const before = await node.getAttribute("transform");
+  const box = await node.boundingBox();
+  if (!box) throw new Error("nœud sans boîte");
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2 + 80,
+    box.y + box.height / 2 + 40,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+
+  const moved = await node.getAttribute("transform");
+  expect(moved).not.toBe(before);
+  expect(
+    await page.evaluate(() => window.getSelection()?.toString() ?? ""),
+  ).toBe("");
+
+  // Le déplacement est commité par le bus de commandes puis sauvegardé.
+  await expect(page.getByText(/Enregistré · révision/)).toBeVisible();
+  await page.reload();
+  await expect(page.locator("svg.canvas .node").first()).toHaveAttribute(
+    "transform",
+    moved!,
+  );
+});
+
 test("DSG-001 : formaliser sans type est refusé et laisse le croquis", async ({ page }) => {
   await page.getByRole("button", { name: "Créer cette vue" }).click();
   await page.locator(".palette-entry", { hasText: "Composant applicatif" }).first().click();

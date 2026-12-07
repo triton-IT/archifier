@@ -96,6 +96,19 @@ pub fn resize_group(app: App, id: ObjectId, bounds: MapGroupBounds) {
     }
 }
 
+/// Active ou désactive l'affichage des liaisons portées par les objets du
+/// groupe. Par défaut, le cadre porte les liaisons et masque celles qui sont
+/// internes au groupe.
+pub fn set_group_child_links(app: App, id: ObjectId, show: bool) {
+    match repo().map_set_group_child_links(id, show) {
+        Ok(()) => {
+            app.refresh();
+            app.publish_write();
+        }
+        Err(error) => app.fail(&error),
+    }
+}
+
 pub fn reset_group_size(app: App, id: ObjectId) {
     match repo().map_clear_group_bounds(id) {
         Ok(()) => {

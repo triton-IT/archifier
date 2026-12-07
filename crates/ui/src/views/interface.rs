@@ -7,7 +7,8 @@ use crate::components::{
 };
 use crate::entity_help::{EntityHelp, EntityHelpTopic};
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, FocusGraph, FocusLink, FocusNode,
+    build_focus_context, focus_context_card, focus_layout, items_list, panel_visible, FocusGraph,
+    FocusLink, FocusNode, PageFilter,
 };
 use crate::state::{download_text, fmt_date, input_value, is_checked, parse_date, repo, App};
 use archifier_core::{ContractDiff, ContractType, InterfaceCategory, ObjectId, TemporalStatus};
@@ -321,10 +322,29 @@ pub fn InterfaceView(app: App, id: ObjectId, selected_version: Option<ObjectId>)
                     let view_count = view_model.diagrams.len();
                     let context_summary =
                         format!("{version_label} · {consumer_label} · {view_count} vue(s)");
+                    let consumer_ids: Vec<_> = view_model
+                        .consumers
+                        .iter()
+                        .map(|consumer| consumer.id)
+                        .collect();
+                    let diagram_ids: Vec<_> = view_model
+                        .diagrams
+                        .iter()
+                        .map(|diagram| diagram.id)
+                        .collect();
+                    let filter = PageFilter::new(
+                        context
+                            .all_ids()
+                            .into_iter()
+                            .chain(consumer_ids.iter().copied())
+                            .chain(diagram_ids.iter().copied()),
+                        Some(object.id),
+                    );
                     let context_card = focus_context_card(
                         context_summary,
                         context,
                         Some((format!("#/graph/{}", object.id), "Graphe de dépendances".into())),
+                        filter.clone(),
                     );
 
                     let new_version_panel = view! {
@@ -527,39 +547,41 @@ pub fn InterfaceView(app: App, id: ObjectId, selected_version: Option<ObjectId>)
                         .into_any(),
                     ];
 
+                    let consumers_filter = filter.clone();
+                    let consumers_list = items_list(
+                        &consumers_filter,
+                        "Aucune consommation déclarée.",
+                        view_model.consumers.clone(),
+                        |consumer| consumer.id,
+                        |consumer| view! {
+                            <li><a href=consumer.href>{consumer.name.clone()}</a></li>
+                        }.into_any(),
+                    );
+                    let diagrams_filter = filter.clone();
+                    let diagrams_list = items_list(
+                        &diagrams_filter,
+                        "Aucune vue.",
+                        view_model.diagrams.clone(),
+                        |diagram| diagram.id,
+                        |diagram| view! {
+                            <li><a href=diagram.href>{diagram.name.clone()}</a></li>
+                        }.into_any(),
+                    );
+                    let consumers_panel = panel_visible(
+                        "Consommateurs",
+                        &filter,
+                        consumer_ids,
+                        consumers_list,
+                    );
+                    let diagrams_panel = panel_visible(
+                        "Vues qui la représentent",
+                        &filter,
+                        diagram_ids,
+                        diagrams_list,
+                    );
                     let right_panels = vec![
-                        view! {
-                            <Card title="Consommateurs".into()>
-                                {if view_model.consumers.is_empty() {
-                                    view! { <Empty text="Aucune consommation déclarée.".into() /> }.into_any()
-                                } else {
-                                    view! {
-                                        <ul class="link-list">
-                                            {view_model.consumers.clone().into_iter().map(|consumer| view! {
-                                                <li><a href=consumer.href>{consumer.name.clone()}</a></li>
-                                            }).collect_view()}
-                                        </ul>
-                                    }.into_any()
-                                }}
-                            </Card>
-                        }
-                        .into_any(),
-                        view! {
-                            <Card title="Vues qui la représentent".into()>
-                                {if view_model.diagrams.is_empty() {
-                                    view! { <Empty text="Aucune vue.".into() /> }.into_any()
-                                } else {
-                                    view! {
-                                        <ul class="link-list">
-                                            {view_model.diagrams.clone().into_iter().map(|diagram| view! {
-                                                <li><a href=diagram.href>{diagram.name.clone()}</a></li>
-                                            }).collect_view()}
-                                        </ul>
-                                    }.into_any()
-                                }}
-                            </Card>
-                        }
-                        .into_any(),
+                        consumers_panel,
+                        diagrams_panel,
                         view! {
                             <Card title="Documentation".into()>
                                 <Markdown markdown=view_model.documentation.clone() />

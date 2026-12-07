@@ -3322,6 +3322,12 @@ La création depuis la carte s'ouvre dans un panneau du flux (`CreateTray`), san
 `<dialog>`, sans changement de route imposé. Les commandes sont validées par le dépôt
 (PRD-001, PRD-009, PRD-024/025/026) avant toute écriture.
 
+**Amendement du 7 décembre 2026 — fiches d'objet.** La création liée d'une fiche ne vit
+plus dans la carte « Créer et lier » sous le schéma : un bouton **« + »** dans le schéma
+ouvre les types disponibles, puis le formulaire s'affiche dans une boîte `<dialog>`
+native. Une création réussie referme la boîte (`app.version`) et met à jour le schéma.
+La carte et l'Atelier conservent leur création inline non modale (`CreateTray`).
+
 ---
 
 ## D-038 — La preuve de porte est exécutable

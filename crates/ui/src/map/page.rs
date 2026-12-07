@@ -94,6 +94,7 @@ pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
             query.date = Some(reference);
         }
     }
+    let expanded_districts = RwSignal::new(query.expanded_districts.clone());
     let open = RwSignal::new(false);
     // L'accueil ouvre la création sur le produit (D-024) ; l'équipe
     // accountable reste une condition du produit, pas le point d'entrée.
@@ -127,7 +128,9 @@ pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
         <main class="page map-page">
             {move || {
                 let _ = app.version.get();
-                let projection = repo().map_projection(&route_query);
+                let mut projection_query = route_query.clone();
+                projection_query.expanded_districts = expanded_districts.get();
+                let projection = repo().map_projection(&projection_query);
                 let header = map_header(app, &projection, open, drawer, selected);
                 let workspace = map_workspace(
                     app,
@@ -141,6 +144,7 @@ pub fn MapPage(app: App, query: MapQuery) -> impl IntoView {
                     open,
                     kind,
                     create_bu,
+                    expanded_districts,
                 );
                 view! { {header} {workspace} }.into_any()
             }}
@@ -684,6 +688,17 @@ fn map_header(
                                                 let id = group.id;
                                                 let name = group.name.clone();
                                                 let manual_bounds = group.manual_bounds;
+                                                let show_child_links = group.show_child_links;
+                                                let toggle_label = if show_child_links {
+                                                    "Rattacher les liaisons au groupe"
+                                                } else {
+                                                    "Afficher les liaisons des enfants"
+                                                };
+                                                let toggle_class = if show_child_links {
+                                                    "icon-btn active"
+                                                } else {
+                                                    "icon-btn"
+                                                };
                                                 view! {
                                                     <li class="map-group-row">
                                                         <input
@@ -699,6 +714,20 @@ fn map_header(
                                                                 );
                                                             }
                                                         />
+                                                        <button
+                                                            class=toggle_class
+                                                            type="button"
+                                                            aria-label=toggle_label
+                                                            aria-pressed=show_child_links
+                                                            title=toggle_label
+                                                            on:click=move |_| commands::set_group_child_links(
+                                                                app,
+                                                                id,
+                                                                !show_child_links,
+                                                            )
+                                                        >
+                                                            {if show_child_links { "↰" } else { "↳" }}
+                                                        </button>
                                                         {manual_bounds.then(|| view! {
                                                             <button
                                                                 class="icon-btn"
@@ -816,6 +845,7 @@ fn map_workspace(
     open: RwSignal<bool>,
     kind: RwSignal<CreateKind>,
     business_unit: RwSignal<Option<ObjectId>>,
+    expanded_districts: RwSignal<Vec<String>>,
 ) -> AnyView {
     let repo_empty = repo().map_is_empty();
     let data = repo().map_data();
@@ -841,6 +871,7 @@ fn map_workspace(
         open,
         kind,
         business_unit,
+        expanded_districts,
     )
 }
 
@@ -857,6 +888,7 @@ fn map_stage(
     open: RwSignal<bool>,
     kind: RwSignal<CreateKind>,
     business_unit: RwSignal<Option<ObjectId>>,
+    expanded_districts: RwSignal<Vec<String>>,
 ) -> AnyView {
     let content = MapViewport::content(&projection);
     let crowded = projection
@@ -874,6 +906,7 @@ fn map_stage(
         drawer,
         linking,
         focus_title,
+        expanded_districts,
     );
     let inspector = map_inspector(
         app,
@@ -1244,14 +1277,18 @@ fn edge_inspector(
     };
     let edge = edge.clone();
     let data = repo().map_data();
-    let source = projection
-        .node(&edge.source_node_id)
-        .map(|node| node.label.clone())
-        .unwrap_or_else(|| edge.source_node_id.clone());
-    let target = projection
-        .node(&edge.target_node_id)
-        .map(|node| node.label.clone())
-        .unwrap_or_else(|| edge.target_node_id.clone());
+    let source = edge_endpoint_label(
+        projection,
+        &edge.source_node_id,
+        edge.source_group_id,
+        edge.source_district_id.as_deref(),
+    );
+    let target = edge_endpoint_label(
+        projection,
+        &edge.target_node_id,
+        edge.target_group_id,
+        edge.target_district_id.as_deref(),
+    );
     let interfaces: Vec<MapInterface> = edge
         .interface_ids
         .iter()
@@ -1793,11 +1830,14 @@ fn map_canvas(
     drawer: RwSignal<Option<MapDrawer>>,
     linking: RwSignal<Option<MapLinkSource>>,
     focus_title: RwSignal<bool>,
+    expanded_districts: RwSignal<Vec<String>>,
 ) -> AnyView {
     let level = projection.query.level;
     let query = projection.query.clone();
     let districts = projection.districts.clone();
+    let edge_districts = projection.districts.clone();
     let groups = projection.groups.clone();
+    let edge_groups = projection.groups.clone();
     let edges = projection.edges.clone();
     let nodes = projection.nodes.clone();
     let lasso_mode = RwSignal::new(false);
@@ -1939,12 +1979,12 @@ fn map_canvas(
     };
 
     let on_wheel = move |ev: web_sys::WheelEvent| {
-        if ev.ctrl_key() || ev.meta_key() {
-            return;
-        }
         let Some(svg) = svg_from_target(ev.current_target()) else {
             return;
         };
+        // Un pincement sur le pavé tactile arrive comme un `wheel` avec
+        // `ctrlKey`. Il faut toujours l'intercepter : sinon le navigateur
+        // zoome la page entière au lieu de la carte.
         ev.prevent_default();
         let rect = svg.get_bounding_client_rect();
         let current = viewport.get_untracked();
@@ -1956,7 +1996,14 @@ fn map_canvas(
             rect.left(),
             rect.top(),
         );
-        let factor = if ev.delta_y() > 0.0 { 0.9 } else { 1.1 };
+        let delta = ev.delta_y();
+        let factor = if delta > 0.0 {
+            0.9
+        } else if delta < 0.0 {
+            1.1
+        } else {
+            1.0
+        };
         viewport.set(current.zoomed(factor, rel_x, rel_y));
     };
 
@@ -2221,13 +2268,13 @@ fn map_canvas(
                                     }
                                 }
                             >
-                                {district_shape(&district)}
+                                {district_shape(&district, expanded_districts)}
                             </g>
                         }.into_any()
                     } else {
                         view! {
                             <g class=classes>
-                                {district_shape(&district)}
+                                {district_shape(&district, expanded_districts)}
                             </g>
                         }.into_any()
                     }
@@ -2252,16 +2299,75 @@ fn map_canvas(
                         let handle_x = group.x + w;
                         let handle_y = group.y + h;
                         let name = group.name.clone();
+                        let show_child_links = group.show_child_links;
+                        let toggle_label = if show_child_links {
+                            "Rattacher les liaisons au groupe"
+                        } else {
+                            "Afficher les liaisons des enfants"
+                        };
+                        let toggle_icon = if show_child_links { "↰" } else { "↳" };
+                        let toggle_class = if show_child_links {
+                            "map-group-toggle active"
+                        } else {
+                            "map-group-toggle"
+                        };
                         view! {
-                            <g class="map-group" aria-hidden="true">
+                            <g class="map-group">
                                 <rect
                                     x=group.x
                                     y=group.y
                                     width=w
                                     height=h
                                     rx="16"
+                                    aria-hidden="true"
                                 ></rect>
-                                <text x=group.x + 12.0 y=group.y + 18.0>{name}</text>
+                                <text
+                                    x=group.x + 12.0
+                                    y=group.y + 18.0
+                                    aria-hidden="true"
+                                >{name}</text>
+                                <g
+                                    class=toggle_class
+                                    role="button"
+                                    tabindex="0"
+                                    aria-label=toggle_label
+                                    aria-pressed=show_child_links
+                                    on:pointerdown=move |ev: web_sys::PointerEvent| {
+                                        ev.stop_propagation();
+                                    }
+                                    on:click=move |ev: web_sys::MouseEvent| {
+                                        ev.stop_propagation();
+                                        commands::set_group_child_links(
+                                            app,
+                                            group_id,
+                                            !show_child_links,
+                                        );
+                                    }
+                                    on:keydown=move |ev: web_sys::KeyboardEvent| {
+                                        if ev.key() == "Enter" || ev.key() == " " {
+                                            ev.prevent_default();
+                                            commands::set_group_child_links(
+                                                app,
+                                                group_id,
+                                                !show_child_links,
+                                            );
+                                        }
+                                    }
+                                >
+                                    <rect
+                                        x=group.x + w - 26.0
+                                        y=group.y + 6.0
+                                        width="18"
+                                        height="18"
+                                        rx="4"
+                                    ></rect>
+                                    <text
+                                        x=group.x + w - 17.0
+                                        y=group.y + 19.0
+                                        text-anchor="middle"
+                                    >{toggle_icon}</text>
+                                    <title>{toggle_label}</title>
+                                </g>
                                 <circle
                                     class="map-group-resize"
                                     cx=handle_x
@@ -2317,7 +2423,14 @@ fn map_canvas(
                     }
                     view! {
                         {edges.iter().cloned().map(|edge| {
-                            map_edge_view(&current_nodes, edge, selected, drawer)
+                            map_edge_view(
+                                &current_nodes,
+                                &edge_groups,
+                                &edge_districts,
+                                edge,
+                                selected,
+                                drawer,
+                            )
                         }).collect_view()}
                         {current_nodes.into_iter().map(|node| {
                             map_node_view(app, node, level, selected, gesture, viewport, drawer, linking)
@@ -2702,23 +2815,99 @@ fn default_create_kind(level: MapLevel, data: &MapDataset) -> Option<CreateKind>
     }
 }
 
+fn edge_endpoint_label(
+    projection: &MapProjection,
+    node_id: &str,
+    group_id: Option<ObjectId>,
+    district_id: Option<&str>,
+) -> String {
+    if let Some(district_id) = district_id {
+        if let Some(district) = projection
+            .districts
+            .iter()
+            .find(|district| district.id == district_id)
+        {
+            return district.label.clone();
+        }
+    }
+    if let Some(group_id) = group_id {
+        if let Some(group) = projection.groups.iter().find(|group| group.id == group_id) {
+            return group.name.clone();
+        }
+    }
+    projection
+        .node(node_id)
+        .map(|node| node.label.clone())
+        .unwrap_or_else(|| node_id.to_string())
+}
+
+fn edge_endpoint_box(
+    nodes: &[MapNode],
+    groups: &[MapGroupView],
+    districts: &[MapDistrict],
+    node_id: &str,
+    group_id: Option<ObjectId>,
+    district_id: Option<&str>,
+) -> Option<(f64, f64, f64, f64, String)> {
+    if let Some(district_id) = district_id {
+        return districts
+            .iter()
+            .find(|district| district.id == district_id)
+            .map(|district| {
+                (
+                    district.x,
+                    district.y,
+                    district.w,
+                    district.h,
+                    district.label.clone(),
+                )
+            });
+    }
+    if let Some(group_id) = group_id {
+        return groups
+            .iter()
+            .find(|group| group.id == group_id)
+            .map(|group| (group.x, group.y, group.w, group.h, group.name.clone()));
+    }
+    nodes
+        .iter()
+        .find(|node| node.id == node_id)
+        .map(|node| (node.x, node.y, node.w, node.h, node.label.clone()))
+}
+
 fn map_edge_view(
     nodes: &[MapNode],
+    groups: &[MapGroupView],
+    districts: &[MapDistrict],
     edge: MapEdge,
     selected: RwSignal<Option<MapSelection>>,
     drawer: RwSignal<Option<MapDrawer>>,
 ) -> AnyView {
-    let Some(source) = nodes.iter().find(|node| node.id == edge.source_node_id) else {
+    let Some((source_x, source_y, source_w, source_h, source_label)) = edge_endpoint_box(
+        nodes,
+        groups,
+        districts,
+        &edge.source_node_id,
+        edge.source_group_id,
+        edge.source_district_id.as_deref(),
+    ) else {
         return ().into_any();
     };
-    let Some(target) = nodes.iter().find(|node| node.id == edge.target_node_id) else {
+    let Some((target_x, target_y, _target_w, target_h, target_label)) = edge_endpoint_box(
+        nodes,
+        groups,
+        districts,
+        &edge.target_node_id,
+        edge.target_group_id,
+        edge.target_district_id.as_deref(),
+    ) else {
         return ().into_any();
     };
 
-    let sx = source.x + source.w;
-    let sy = source.y + source.h / 2.0;
-    let tx = target.x;
-    let ty = target.y + target.h / 2.0;
+    let sx = source_x + source_w;
+    let sy = source_y + source_h / 2.0;
+    let tx = target_x;
+    let ty = target_y + target_h / 2.0;
     let mx = (sx + tx) / 2.0;
     let path = format!("M {sx} {sy} C {mx} {sy}, {mx} {ty}, {tx} {ty}");
 
@@ -2762,8 +2951,8 @@ fn map_edge_view(
         } else {
             "l'interface"
         },
-        source.label,
-        target.label
+        source_label,
+        target_label
     );
 
     let on_down = move |ev: web_sys::PointerEvent| {
@@ -2875,10 +3064,72 @@ fn district_route(district: &MapDistrict, level: MapLevel) -> Option<String> {
     }
 }
 
-fn district_shape(district: &MapDistrict) -> AnyView {
+fn set_district_child_links(expanded: RwSignal<Vec<String>>, district_id: &str, show: bool) {
+    expanded.update(|ids| {
+        if show {
+            if !ids.iter().any(|id| id == district_id) {
+                ids.push(district_id.to_string());
+            }
+        } else {
+            ids.retain(|id| id != district_id);
+        }
+    });
+}
+
+fn district_shape(district: &MapDistrict, expanded: RwSignal<Vec<String>>) -> AnyView {
+    let district_id = district.id.clone();
+    let show_child_links = district.show_child_links;
+    let toggle_label = if show_child_links {
+        "Rattacher les liaisons au quartier"
+    } else {
+        "Afficher les liaisons des enfants"
+    };
+    let toggle_class = if show_child_links {
+        "map-district-toggle active"
+    } else {
+        "map-district-toggle"
+    };
+    let key_id = district.id.clone();
     view! {
         <rect x=district.x y=district.y width=district.w height=district.h rx="14"></rect>
         <text x=district.x + 20.0 y=district.y + 24.0 class="map-district-label">{district.label.clone()}</text>
+        <g
+            class=toggle_class
+            role="button"
+            tabindex="0"
+            aria-label=toggle_label
+            aria-pressed=show_child_links
+            on:pointerdown=move |ev: web_sys::PointerEvent| {
+                ev.stop_propagation();
+            }
+            on:click=move |ev: web_sys::MouseEvent| {
+                ev.stop_propagation();
+                set_district_child_links(expanded, &district_id, !show_child_links);
+            }
+            on:keydown=move |ev: web_sys::KeyboardEvent| {
+                if ev.key() == "Enter" || ev.key() == " " {
+                    ev.prevent_default();
+                    ev.stop_propagation();
+                    set_district_child_links(expanded, &key_id, !show_child_links);
+                }
+            }
+        >
+            <rect
+                x=district.x + district.w - 46.0
+                y=district.y + 7.0
+                width="18"
+                height="18"
+                rx="4"
+            ></rect>
+            <text
+                x=district.x + district.w - 37.0
+                y=district.y + 20.0
+                text-anchor="middle"
+            >
+                {if show_child_links { "↰" } else { "↳" }}
+            </text>
+            <title>{toggle_label}</title>
+        </g>
         <text x=district.x + district.w - 20.0 y=district.y + 24.0 class="map-district-count" text-anchor="end">
             {format!("{}", district.node_ids.len())}
         </text>

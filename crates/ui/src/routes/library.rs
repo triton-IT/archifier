@@ -1,7 +1,8 @@
 //! `/library` et `/library/domains/:id` — espace secondaire (VD-15).
 
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, panel, FocusGraph, FocusLink, FocusNode,
+    build_focus_context, focus_context_card, focus_layout, items_list, panel, panel_visible,
+    FocusGraph, FocusLink, FocusNode, PageFilter,
 };
 use crate::i18n::t;
 use crate::router::{LibraryTab, Route};
@@ -648,26 +649,43 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
                 consumed_rows.len(),
                 overview.published_diagrams.len()
             );
-            let context_card = focus_context_card(context_summary, context, None);
+            let exposed_ids: Vec<_> = exposed_rows.iter().map(|row| row.id).collect();
+            let consumed_ids: Vec<_> = consumed_rows.iter().map(|row| row.id).collect();
+            let view_ids: Vec<_> = overview
+                .published_diagrams
+                .iter()
+                .map(|diagram| diagram.id)
+                .collect();
+            let filter = PageFilter::new(
+                context
+                    .all_ids()
+                    .into_iter()
+                    .chain(exposed_ids.iter().copied())
+                    .chain(consumed_ids.iter().copied())
+                    .chain(view_ids.iter().copied()),
+                Some(id),
+            );
+            let context_card = focus_context_card(context_summary, context, None, filter.clone());
 
             let left_panels = vec![
-                panel(
+                panel_visible(
                     "Exposition",
-                    if exposed_rows.is_empty() {
-                        view! { <p class="empty">{t("library.domain.exposed")}</p> }.into_any()
-                    } else {
-                        view! {
-                            <ul class="detail-list">
-                                {exposed_rows.into_iter().map(|row| view! {
-                                    <li>
-                                        <a href=format!("#/view/interfaces/{}", row.id)>{row.name.clone()}</a>
-                                        <span class="muted small">{row.category.label()}</span>
-                                    </li>
-                                }).collect_view()}
-                            </ul>
-                        }
-                        .into_any()
-                    },
+                    &filter,
+                    exposed_ids,
+                    items_list(
+                        &filter,
+                        t("library.domain.exposed"),
+                        exposed_rows,
+                        |row| row.id,
+                        |row| {
+                            view! {
+                            <li>
+                                <a href=format!("#/view/interfaces/{}", row.id)>{row.name.clone()}</a>
+                                <span class="muted small">{row.category.label()}</span>
+                            </li>
+                        }.into_any()
+                        },
+                    ),
                 ),
                 panel(
                     "Dépendances entrantes",
@@ -690,38 +708,40 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
             ];
 
             let right_panels = vec![
-                panel(
+                panel_visible(
                     "Consommation",
-                    if consumed_rows.is_empty() {
-                        view! { <p class="empty">{t("library.domain.consumed")}</p> }.into_any()
-                    } else {
-                        view! {
-                            <ul class="detail-list">
-                                {consumed_rows.into_iter().map(|row| view! {
-                                    <li>
-                                        <a href=format!("#/view/interfaces/{}", row.id)>{row.name.clone()}</a>
-                                        <span class="muted small">{row.category.label()}</span>
-                                    </li>
-                                }).collect_view()}
-                            </ul>
-                        }
-                        .into_any()
-                    },
+                    &filter,
+                    consumed_ids,
+                    items_list(
+                        &filter,
+                        t("library.domain.consumed"),
+                        consumed_rows,
+                        |row| row.id,
+                        |row| {
+                            view! {
+                            <li>
+                                <a href=format!("#/view/interfaces/{}", row.id)>{row.name.clone()}</a>
+                                <span class="muted small">{row.category.label()}</span>
+                            </li>
+                        }.into_any()
+                        },
+                    ),
                 ),
-                panel(
+                panel_visible(
                     "Vues publiées",
-                    if overview.published_diagrams.is_empty() {
-                        view! { <p class="empty">"Aucune vue publiée."</p> }.into_any()
-                    } else {
-                        view! {
-                            <ul class="detail-list">
-                                {overview.published_diagrams.into_iter().map(|item| view! {
-                                    <li><a href=format!("#/design/{}", item.id)>{item.name.clone()}</a></li>
-                                }).collect_view()}
-                            </ul>
-                        }
-                        .into_any()
-                    },
+                    &filter,
+                    view_ids,
+                    items_list(
+                        &filter,
+                        "Aucune vue publiée.",
+                        overview.published_diagrams,
+                        |item| item.id,
+                        |item| {
+                            view! {
+                            <li><a href=format!("#/design/{}", item.id)>{item.name.clone()}</a></li>
+                        }.into_any()
+                        },
+                    ),
                 ),
                 panel(
                     "Dépendances sortantes",

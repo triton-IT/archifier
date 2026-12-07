@@ -86,3 +86,28 @@ test("la fiche équipe permet de rattacher un membre", async ({ page }) => {
   await add.getByRole("button", { name: "Ajouter" }).click();
   await expect(page.locator(".team-member-list")).toContainText("Samir Benali");
 });
+
+test("un filtre de type de fiche masque le schéma et les conteneurs", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/products");
+  await page.locator('a[href^="#/products/"]').first().click();
+  await expect(page.locator(".entity-context-svg .context-node").first()).toBeVisible();
+
+  const chip = page.locator(
+    '.diagram-filter-chip[data-type-key="map:application"]',
+  );
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  const nodesBefore = await page.locator(".entity-context-svg .context-node").count();
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(async () => page.locator(".entity-context-svg .context-node").count())
+    .toBeLessThan(nodesBefore);
+
+  const panel = page
+    .locator(".entity-rail .card")
+    .filter({ has: page.getByRole("heading", { name: "Applications utilisées" }) });
+  await expect(panel).toBeHidden();
+});

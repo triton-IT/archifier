@@ -5,7 +5,8 @@
 
 use crate::components::glyph_icon;
 use crate::design::commands::{edge_lines, node_facts, EdgeLine, NodeFacts};
-use crate::design::{Designer, Selection};
+use crate::design::{Designer, Selection, Tool};
+use crate::diagram_drag::{capture_pointer, release_pointer};
 use crate::diagram_filter::{subject_type_key, type_options, visible_node_ids, DiagramTypeFilter};
 use crate::i18n::t;
 use archifier_core::{BoundarySide, DiagramLayout, DraftShape, TemporalStatus};
@@ -28,6 +29,7 @@ struct Drag {
     dx: f64,
     dy: f64,
     zoom: f64,
+    moved: bool,
 }
 
 #[component]
@@ -69,7 +71,9 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
 
     let designer_commit = designer.clone();
     let commit_move = move |state: Drag| {
-        if state.dx.abs() > 0.5 || state.dy.abs() > 0.5 {
+        // Un clic (même avec un léger tremblement) ne déplace jamais un nœud :
+        // seul un geste qui a dépassé le seuil écran est commité.
+        if state.moved {
             let _ = designer_commit.apply(archifier_core::ViewCommandBody::MoveNode {
                 node_id: state.id.clone(),
                 delta: archifier_core::Point {
@@ -94,20 +98,37 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
                 state.start_x = cx;
                 state.start_y = cy;
             } else {
-                state.dx = (cx - state.start_x) / state.zoom;
-                state.dy = (cy - state.start_y) / state.zoom;
+                let screen_dx = cx - state.start_x;
+                let screen_dy = cy - state.start_y;
+                if !state.moved {
+                    if screen_dx.hypot(screen_dy) <= 3.0 {
+                        return;
+                    }
+                    // La capture n'arrive qu'au vrai départ du glissement :
+                    // sinon le clic et le double-clic du nœud sont perdus.
+                    state.moved = true;
+                    capture_pointer(svg_ref, ev.pointer_id());
+                }
+                state.dx = screen_dx / state.zoom;
+                state.dy = screen_dy / state.zoom;
             }
             drag.set(Some(state));
         }
     };
 
-    let on_up = move |_ev: web_sys::PointerEvent| {
+    let on_up = move |ev: web_sys::PointerEvent| {
         if let Some(state) = drag.get_untracked() {
             if !state.pan {
                 commit_move(state);
             }
         }
         drag.set(None);
+        release_pointer(svg_ref, ev.pointer_id());
+    };
+
+    let on_cancel = move |ev: web_sys::PointerEvent| {
+        drag.set(None);
+        release_pointer(svg_ref, ev.pointer_id());
     };
 
     let designer_bg = designer.clone();
@@ -124,24 +145,28 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
             dx: 0.0,
             dy: 0.0,
             zoom,
+            moved: false,
         }));
+        capture_pointer(svg_ref, ev.pointer_id());
         designer_bg.selection.set(Selection::None);
         designer_bg.focus_name.set(false);
     };
 
     let on_wheel = move |ev: web_sys::WheelEvent| {
-        if ev.ctrl_key() || ev.meta_key() {
-            return;
-        }
+        // Un pincement sur le pavé tactile arrive comme un `wheel` avec
+        // `ctrlKey`. Il faut toujours l'intercepter : sinon le navigateur
+        // zoome la page entière au lieu du schéma.
         ev.prevent_default();
         let delta = ev.delta_y();
         view.update(|v| {
-            let next = if delta > 0.0 {
-                v.zoom * 0.9
+            let factor = if delta > 0.0 {
+                0.9
+            } else if delta < 0.0 {
+                1.1
             } else {
-                v.zoom / 0.9
+                1.0
             };
-            v.zoom = next.clamp(0.25, 4.0);
+            v.zoom = (v.zoom * factor).clamp(0.25, 4.0);
         });
     };
 
@@ -249,7 +274,7 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
                 node_ref=svg_ref
                 on:pointermove=on_move
                 on:pointerup=on_up
-                on:pointerleave=move |_| drag.set(None)
+                on:pointercancel=on_cancel
                 on:wheel=on_wheel
                 on:pointerdown=background_down
             >
@@ -257,7 +282,7 @@ pub fn Canvas(designer: Designer) -> impl IntoView {
                     {move || render_layers(&designer_layers.layout.get(), detail(), aggregate())}
                     {move || render_zones(designer_zones.clone())}
                     {move || render_edges(edges.get(), &visible.get())}
-                    {move || render_nodes(designer_nodes.clone(), facts.get(), drag.get(), detail(), &visible.get())}
+                    {move || render_nodes(designer_nodes.clone(), facts.get(), drag, view, detail(), &visible.get())}
                     {move || render_drafts(designer_drafts.clone())}
                 </g>
                 <defs>
@@ -395,12 +420,14 @@ fn render_edges(lines: Vec<EdgeLine>, visible: &HashSet<String>) -> AnyView {
 fn render_nodes(
     designer: Designer,
     facts: HashMap<String, NodeFacts>,
-    drag_state: Option<Drag>,
+    drag: RwSignal<Option<Drag>>,
+    view: RwSignal<View>,
     detail: bool,
     visible: &HashSet<String>,
 ) -> AnyView {
     let layout = designer.layout.get();
     let selection = designer.selection.get();
+    let drag_state = drag.get();
     layout
         .nodes
         .into_iter()
@@ -451,6 +478,21 @@ fn render_nodes(
                         ev.stop_propagation();
                         designer_down.selection.set(Selection::Node(node_down.clone()));
                         designer_down.focus_name.set(false);
+                        if ev.button() != 0
+                            || designer_down.tool.get_untracked() == Tool::Relation
+                        {
+                            return;
+                        }
+                        drag.set(Some(Drag {
+                            id: node_down.clone(),
+                            pan: false,
+                            start_x: ev.client_x() as f64,
+                            start_y: ev.client_y() as f64,
+                            dx: 0.0,
+                            dy: 0.0,
+                            zoom: view.get_untracked().zoom,
+                            moved: false,
+                        }));
                     }
                     on:click=move |ev: web_sys::MouseEvent| {
                         ev.stop_propagation();

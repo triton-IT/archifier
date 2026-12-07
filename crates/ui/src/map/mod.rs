@@ -2,6 +2,7 @@
 
 pub mod commands;
 pub mod create;
+pub mod create_dock;
 pub mod page;
 pub mod pages;
 pub mod palette;
