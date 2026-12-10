@@ -742,14 +742,25 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
 - Chaque anomalie porte une **décision de traitement** : `Ouverte`, `Acquittée` ou
   `Dérogée`. Le bandeau résume les trois compteurs et deux filtres permettent de masquer
   les acquittées ou les dérogées. Un détail replié permet d’éditer le propriétaire, la
-  note et l’**échéance de revue** d’une dérogation (proposée selon l’intervalle configuré,
+  note et l'**échéance de revue** d’une dérogation (proposée selon l’intervalle configuré,
   90 jours par défaut, avec planification rapide +30/+90/+180 jours), puis d’enregistrer,
-  et affiche l’historique des changements. Une dérogation dont l’échéance
+  et affiche l’historique des changements avec leur acteur. Une dérogation dont l’échéance
   est passée porte le badge « Dérogation à revoir » et un bouton « Reporter de 90 jours ».
   L’onglet Décisions propose une **relance groupée** de toutes les dérogations échues, avec
   une synthèse des statuts en tête de journal. La décision est persistée dans le snapshot avec propriétaire
   et date ; elle ne supprime jamais l'anomalie. Le filtre « Seulement les dérogations à
   revoir » isole les échéances dépassées, et le bandeau du Contrôle en affiche le nombre.
+- **Gouvernance des décisions** : rôles `Lecteur` (consultation), `Contributeur`
+  (acquittement, réouverture), `Approbateur` (dérogation, report) et `Administrateur`
+  (politique et rôles). Une dérogation exige une **échéance valide** et un **propriétaire
+  distinct du valideur** : l'auto-validation est refusée avec un message explicite.
+  Chaque changement est signé et inscrit dans le **journal d'audit du dépôt**, consultable
+  en bas du journal des décisions. Les rôles se gèrent dans les Réglages système.
+- Une **sélection multiple** dans le journal permet d'**acquitter**, **déroger** ou
+  **rouvrir** plusieurs décisions en une fois ; le bilan distingue les lignes appliquées
+  et les refus motivés (rôle, propriétaire, échéance).
+- Les **revues à venir** sont rappelées dans une fenêtre configurable (7 jours par défaut) :
+  liste dédiée dans le journal, compteur du bandeau global et carte Qualité du portail.
 - L'onglet **Exports** conserve un **historique local des exports qualité** : type de
   rapport, nom du fichier et horodatage. L'historique peut être exporté en CSV ou purgé.
 - L'onglet **Décisions** est le journal de ces décisions : code de l'anomalie, objet,
@@ -762,13 +773,14 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   ainsi que l'historique des relances, et exporte le journal en **CSV**, **TSV** ou
   **Markdown** daté (échéances et
   dérogations à revoir incluses).
-- L'**intervalle de revue par défaut** est réglable dans le journal (30, 60, 90 ou 180
-  jours) ; il pilote l'échéance proposée et la relance groupée.
+- L'**intervalle de revue par défaut** (30, 60, 90 ou 180 jours) et la **fenêtre de
+  rappel** (3, 7, 14 ou 30 jours) sont réglables dans le journal, réservés aux
+  administrateurs ; ils pilotent l'échéance proposée, la relance groupée et les rappels.
 - Un **badge discret** dans le menu secondaire (entrée « Contrôle ») affiche le nombre de
-  dérogations à revoir. Un **bandeau global dismissible** le reprend sous la barre
-  supérieure. Le portail Vue d'ensemble expose une carte **Qualité** avec les compteurs de
-  décisions et un lien vers le journal (ou vers `?overdue=1` si des dérogations sont
-  échues). Ce sont des signaux, pas un tableau de bord.
+  dérogations à revoir. Un **bandeau global dismissible** reprend les dérogations à revoir
+  et les revues à venir. Le portail Vue d'ensemble expose une carte **Qualité** avec les
+  compteurs de décisions et un lien vers le journal (ou vers `?overdue=1` si des
+  dérogations sont échues). Ce sont des signaux, pas un tableau de bord.
 - Aucun bouton de création d'objet hors carte/Atelier.
 - **Analyse** (`#/analysis`) : couverture capacitaire, maturité, écarts et capacités
   partagées. C'est une lecture de décision, pas un contrôle de conformité. Le périmètre

@@ -529,6 +529,8 @@ fn quality_decision_is_persisted_updated_and_exported() {
     assert_eq!(reloaded.note, "Arbitrage en cours");
     assert_eq!(reloaded.review_due_at.as_deref(), Some("2027-01-31"));
 
+    // La session n'est pas persistée : on reprend l'identité de démonstration.
+    loaded.set_current_user("u1");
     let reopened = loaded
         .set_quality_decision(code, object, QualityStatus::Open, None, String::new(), None)
         .expect("decision rouverte");
@@ -582,16 +584,180 @@ fn overdue_quality_waivers_are_rescheduled_with_history() {
 fn quality_policy_is_persisted_and_bounded() {
     let repo = repo();
     assert_eq!(repo.quality_policy().waiver_review_days, 90);
-    let policy = repo.set_quality_policy(30).expect("politique mise a jour");
+    assert_eq!(repo.quality_policy().reminder_days, 7);
+    let policy = repo
+        .set_quality_policy(30, 14)
+        .expect("politique mise a jour");
     assert_eq!(policy.waiver_review_days, 30);
+    assert_eq!(policy.reminder_days, 14);
 
     let json = repo.export_json();
     let loaded = Repository::from_json(Rc::new(MemoryStore::new()), &json, NOW_MS, 42)
         .expect("snapshot relu");
     assert_eq!(loaded.quality_policy().waiver_review_days, 30);
+    assert_eq!(loaded.quality_policy().reminder_days, 14);
 
-    loaded.set_quality_policy(0).expect("borne basse");
+    loaded.set_quality_policy(0, 0).expect("borne basse");
     assert_eq!(loaded.quality_policy().waiver_review_days, 1);
-    loaded.set_quality_policy(10_000).expect("borne haute");
+    assert_eq!(loaded.quality_policy().reminder_days, 1);
+    loaded
+        .set_quality_policy(10_000, 10_000)
+        .expect("borne haute");
     assert_eq!(loaded.quality_policy().waiver_review_days, 3650);
+    assert_eq!(loaded.quality_policy().reminder_days, 90);
+}
+
+#[test]
+fn quality_governance_applies_roles_due_dates_and_separation_of_duties() {
+    use archifier_core::QualityRole;
+
+    let repo = seeded();
+    let object = repo
+        .map_data()
+        .capabilities
+        .first()
+        .map(|capability| capability.id);
+    let code = "PRD-018";
+
+    // Le contributeur acquitte mais ne peut pas déroger.
+    repo.set_current_user("u3");
+    repo.set_quality_decision(
+        code,
+        object,
+        QualityStatus::Acknowledged,
+        None,
+        String::new(),
+        None,
+    )
+    .expect("acquittement autorise");
+    let denied = repo
+        .set_quality_decision(
+            code,
+            object,
+            QualityStatus::Waived,
+            Some("Julia Rossi".into()),
+            String::new(),
+            Some("2027-01-31".into()),
+        )
+        .expect_err("derogation refusee au contributeur");
+    assert_eq!(denied.code, "QUAL-001");
+
+    // L'approbateur exige une échéance et un propriétaire distinct.
+    repo.set_current_user("u2");
+    let missing_due = repo
+        .set_quality_decision(
+            "PRD-101",
+            None,
+            QualityStatus::Waived,
+            Some("Julia Rossi".into()),
+            String::new(),
+            None,
+        )
+        .expect_err("echeance obligatoire");
+    assert_eq!(missing_due.code, "QUAL-002");
+    let missing_owner = repo
+        .set_quality_decision(
+            "PRD-102",
+            None,
+            QualityStatus::Waived,
+            None,
+            String::new(),
+            Some("2027-01-31".into()),
+        )
+        .expect_err("proprietaire obligatoire");
+    assert_eq!(missing_owner.code, "QUAL-004");
+    let self_validation = repo
+        .set_quality_decision(
+            "PRD-103",
+            None,
+            QualityStatus::Waived,
+            Some("Samir Benali".into()),
+            String::new(),
+            Some("2027-01-31".into()),
+        )
+        .expect_err("auto-validation interdite");
+    assert_eq!(self_validation.code, "QUAL-003");
+
+    let waived = repo
+        .set_quality_decision(
+            code,
+            object,
+            QualityStatus::Waived,
+            Some("Julia Rossi".into()),
+            "Dérogation encadrée".into(),
+            Some("2027-01-31".into()),
+        )
+        .expect("derogation validee par un tiers");
+    assert_eq!(waived.decided_by.as_deref(), Some("u2"));
+    assert_eq!(waived.history.last().unwrap().actor.as_deref(), Some("u2"));
+
+    // Le journal d'audit du dépôt conserve chaque changement.
+    let audit = repo.audit(50);
+    assert!(audit
+        .iter()
+        .any(|event| event.operation == "QUALITY_DECISION" && event.actor_id == "u2"));
+
+    // Seul un administrateur modifie la politique et les rôles.
+    repo.set_current_user("u3");
+    assert_eq!(
+        repo.set_quality_policy(30, 7)
+            .expect_err("politique protegee")
+            .code,
+        "QUAL-006"
+    );
+    repo.set_current_user("u1");
+    repo.set_quality_role("u3", QualityRole::Approver)
+        .expect("role attribue");
+    assert_eq!(repo.quality_role("u3"), QualityRole::Approver);
+}
+
+#[test]
+fn quality_bulk_actions_and_upcoming_reviews() {
+    let repo = seeded();
+    repo.set_current_user("u2");
+    let rows = vec![("PRD-018".to_string(), None), ("PRD-019".to_string(), None)];
+    let acknowledged = repo
+        .set_quality_decisions_bulk(
+            &rows,
+            QualityStatus::Acknowledged,
+            None,
+            String::new(),
+            None,
+        )
+        .expect("acquittement groupe");
+    assert_eq!(acknowledged.applied, 2);
+    assert!(acknowledged.errors.is_empty());
+
+    let refused = repo
+        .set_quality_decisions_bulk(
+            &rows,
+            QualityStatus::Waived,
+            None,
+            String::new(),
+            Some("2026-10-05".into()),
+        )
+        .expect("selection partielle");
+    assert_eq!(refused.applied, 0);
+    assert_eq!(refused.errors.len(), 2);
+
+    let waived = repo
+        .set_quality_decisions_bulk(
+            &rows,
+            QualityStatus::Waived,
+            Some("Julia Rossi".into()),
+            String::new(),
+            Some("2026-10-05".into()),
+        )
+        .expect("derogation groupee");
+    assert_eq!(waived.applied, 2);
+
+    let upcoming = repo.quality_upcoming_reviews("2026-10-01");
+    assert_eq!(upcoming.len(), 2);
+    assert_eq!(upcoming[0].review_due_at.as_deref(), Some("2026-10-05"));
+
+    let reopened = repo
+        .set_quality_decisions_bulk(&rows, QualityStatus::Open, None, String::new(), None)
+        .expect("reouverture groupee");
+    assert_eq!(reopened.applied, 2);
+    assert!(repo.quality_upcoming_reviews("2026-10-01").is_empty());
 }

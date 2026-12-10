@@ -1031,6 +1031,9 @@ pub struct QualityDecision {
     pub owner: Option<String>,
     #[serde(default)]
     pub note: String,
+    /// Dernier utilisateur ayant enregistré la décision.
+    #[serde(default)]
+    pub decided_by: Option<String>,
     #[serde(default)]
     pub updated_at: String,
     /// Échéance de revue d'une dérogation, au format ISO `AAAA-MM-JJ`.
@@ -1049,6 +1052,9 @@ pub struct QualityDecisionEvent {
     pub to: QualityStatus,
     #[serde(default)]
     pub owner: Option<String>,
+    /// Utilisateur à l'origine de l'événement.
+    #[serde(default)]
+    pub actor: Option<String>,
     #[serde(default)]
     pub note: String,
     #[serde(default)]
@@ -1093,23 +1099,95 @@ impl QualityStatus {
     }
 }
 
+/// Rôle d'un utilisateur dans la gouvernance du contrôle qualité.
+///
+/// - `Reader` consulte uniquement ;
+/// - `Contributor` acquitte et rouvre une anomalie ;
+/// - `Approver` peut en plus déroger et planifier la revue ;
+/// - `Admin` gère la politique, les rôles et toutes les décisions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, PartialOrd, Ord)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum QualityRole {
+    Reader,
+    #[default]
+    Contributor,
+    Approver,
+    Admin,
+}
+
+impl QualityRole {
+    pub const ALL: &'static [Self] =
+        &[Self::Reader, Self::Contributor, Self::Approver, Self::Admin];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Reader => "READER",
+            Self::Contributor => "CONTRIBUTOR",
+            Self::Approver => "APPROVER",
+            Self::Admin => "ADMIN",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "READER" | "LECTEUR" | "LECTRICE" => Some(Self::Reader),
+            "CONTRIBUTOR" | "CONTRIBUTEUR" | "CONTRIBUTRICE" => Some(Self::Contributor),
+            "APPROVER" | "APPROBATEUR" | "APPROBATRICE" | "VALIDATEUR" => Some(Self::Approver),
+            "ADMIN" | "ADMINISTRATEUR" | "ADMINISTRATRICE" => Some(Self::Admin),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Reader => "Lecteur",
+            Self::Contributor => "Contributeur",
+            Self::Approver => "Approbateur",
+            Self::Admin => "Administrateur",
+        }
+    }
+
+    /// Peut acquitter, rouvrir ou supprimer une décision.
+    pub fn can_acknowledge(self) -> bool {
+        self >= Self::Contributor
+    }
+
+    /// Peut accorder ou reporter une dérogation.
+    pub fn can_waive(self) -> bool {
+        self >= Self::Approver
+    }
+
+    /// Peut modifier la politique qualité et les rôles.
+    pub fn can_admin(self) -> bool {
+        self >= Self::Admin
+    }
+}
+
 /// Politique qualité persistée dans le snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QualityPolicy {
     #[serde(default = "default_waiver_review_days")]
     pub waiver_review_days: u32,
+    /// Délai d'anticipation du rappel de revue, en jours.
+    #[serde(default = "default_reminder_days")]
+    pub reminder_days: u32,
 }
 
 impl Default for QualityPolicy {
     fn default() -> Self {
         Self {
             waiver_review_days: default_waiver_review_days(),
+            reminder_days: default_reminder_days(),
         }
     }
 }
 
 fn default_waiver_review_days() -> u32 {
     90
+}
+
+fn default_reminder_days() -> u32 {
+    7
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1119,6 +1197,9 @@ pub struct User {
     pub display_name: String,
     #[serde(default)]
     pub initials: String,
+    /// Rôle dans la gouvernance du contrôle qualité.
+    #[serde(default)]
+    pub quality_role: QualityRole,
 }
 
 /// Résumé d'objet pour les listes et la recherche.

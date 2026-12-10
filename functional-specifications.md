@@ -568,7 +568,10 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-089 | Exporter la liste courante des **anomalies de contrôle** en CSV, TSV ou Markdown daté, avec code, message, caractère bloquant, complétude, objet, décision, propriétaire, note, échéance et historique. |
 | FR-090 | Produire un **rapport qualité consolidé** en Markdown, CSV ou TSV daté : périmètre, synthèse des décisions, répartition par business unit/équipe, journal des décisions (avec historique détaillé en Markdown) et liste des anomalies. |
 | FR-091 | Conserver un **historique local des exports qualité** (type, fichier, horodatage), l’afficher dans l’onglet Exports, l’exporter en CSV et permettre sa purge. |
-| FR-092 | Filtrer les **anomalies de contrôle** par équipe propriétaire de l’objet, en conservant le contexte dans l’URL (`?team=<id>`). |
+| FR-092 | Filtrer les **anomalies de contrôle** par équipe propriétaire de l'objet, en conservant le contexte dans l'URL (`?team=<id>`). |
+| FR-093 | Appliquer une **gouvernance des décisions qualité** au niveau du dépôt : rôles `Lecteur`, `Contributeur`, `Approbateur` et `Administrateur` ; le lecteur consulte, le contributeur acquitte ou rouvre, l'approbateur déroge et reporte, l'administrateur gère la politique et les rôles. Une dérogation exige une **échéance de revue valide** et un **propriétaire distinct du valideur** (auto-validation interdite). Chaque changement est daté, signé par son acteur et inscrit dans le **journal d'audit du dépôt**. |
+| FR-094 | Rappeler les **revues à venir** selon une fenêtre configurable (7 jours par défaut), en complément des dérogations échues : compteur dans le bandeau global, carte Qualité du portail et liste « revues à venir » dans le journal des décisions. |
+| FR-095 | Permettre des **actions groupées** sur une sélection de décisions : acquittement, dérogation et réouverture, avec bilan des lignes appliquées et des refus motivés. |
 
 > **Statut IA.** Les FR-022 à FR-025 décrivent la cible IA (lecture en langage naturel, analyse d'impact, propositions, ChangeSet). Elles ne sont **pas livrées en v0.4** (D-013) : le mode local reste la référence, et aucun panneau IA génératif n'est requis pour l'acceptation.
 

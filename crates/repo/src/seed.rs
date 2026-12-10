@@ -7,8 +7,8 @@
 
 use crate::{RepoResult, Repository};
 use archifier_core::{
-    Chapter, Dataset, DiagramNotation, InterfaceCategory, Notation, ObjectId, StoryBlock,
-    StoryStructure,
+    Chapter, Dataset, DiagramNotation, InterfaceCategory, Notation, ObjectId, QualityRole,
+    StoryBlock, StoryStructure,
 };
 use serde_json::Map;
 use time::Duration;
@@ -23,6 +23,9 @@ pub fn seed_demo(repo: &Repository) -> RepoResult<()> {
     repo.add_user("u2", "samir.benali@example.org", "Samir Benali")?;
     repo.add_user("u3", "julia.rossi@example.org", "Julia Rossi")?;
     repo.set_current_user("u1");
+    repo.set_quality_role("u1", QualityRole::Admin)?;
+    repo.set_quality_role("u2", QualityRole::Approver)?;
+    repo.set_quality_role("u3", QualityRole::Contributor)?;
     let design = repo.create_domain(
         "Conception Pneu",
         "Conçoit l'architecture, le profil et la performance du pneu. Fournit les interfaces de conception aux équipes d'industrialisation.",

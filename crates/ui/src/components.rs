@@ -38,6 +38,12 @@ pub fn quality_overdue_count() -> usize {
         .count()
 }
 
+/// Nombre de dérogations dont la revue approche, dans la fenêtre de rappel.
+pub fn quality_upcoming_count() -> usize {
+    let today = today_iso();
+    repo().quality_upcoming_reviews(&today).len()
+}
+
 /// Résumé qualité local d'un objet.
 ///
 /// Une page de lecture n'affiche pas la liste des anomalies : elle montre un
@@ -126,6 +132,10 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
     let overdue_count = move || {
         let _ = app.version.get();
         quality_overdue_count()
+    };
+    let upcoming_count = move || {
+        let _ = app.version.get();
+        quality_upcoming_count()
     };
     let quality_banner_dismissed = RwSignal::new(false);
 
@@ -249,11 +259,26 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
             <Banners app=app />
             <ExternalNotice app=app />
             {move || {
-                let count = overdue_count();
-                (count > 0 && !quality_banner_dismissed.get()).then(|| view! {
+                let overdue = overdue_count();
+                let upcoming = upcoming_count();
+                (overdue + upcoming > 0 && !quality_banner_dismissed.get()).then(|| view! {
                     <div class="quality-banner" role="status">
-                        <strong>"Qualité : " {count.to_string()} " dérogation(s) à revoir."</strong>
-                        <a href="#/control/decisions?overdue=1">"Ouvrir le journal"</a>
+                        <strong>
+                            "Qualité : "
+                            {if overdue > 0 {
+                                format!("{overdue} dérogation(s) à revoir")
+                            } else {
+                                String::new()
+                            }}
+                            {if overdue > 0 && upcoming > 0 { " · " } else { "" }}
+                            {if upcoming > 0 {
+                                format!("{upcoming} revue(s) à venir")
+                            } else {
+                                String::new()
+                            }}
+                            "."
+                        </strong>
+                        <a href="#/control/decisions">"Ouvrir le journal"</a>
                         <button
                             class="icon-btn"
                             type="button"

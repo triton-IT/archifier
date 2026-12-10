@@ -5,6 +5,7 @@
 
 use crate::components::{Card, PageHeader};
 use crate::state::{download_text, input_value, repo, storage_label, App};
+use archifier_core::QualityRole;
 use leptos::prelude::*;
 
 #[component]
@@ -100,6 +101,63 @@ pub fn Settings(app: App) -> impl IntoView {
                     })}
                 </Card>
             </div>
+
+            <Card title="Gouvernance qualité".into()>
+                <p class="muted small">
+                    "Les rôles qualité sont administrés au niveau système. Un lecteur consulte, un contributeur acquitte, un approbateur déroge, un administrateur gère la politique et les rôles."
+                </p>
+                {move || {
+                    let _ = app.version.get();
+                    let current = repo().current_quality_role();
+                    let can_admin = current.can_admin();
+                    let users = repo().users();
+                    view! {
+                        <p class="muted small">
+                            {format!("Rôle courant : {}. ", current.label())}
+                            {if can_admin {
+                                "Modification autorisée."
+                            } else {
+                                "Modification réservée aux administrateurs."
+                            }}
+                        </p>
+                        <table class="table">
+                            <thead>
+                                <tr><th>"Utilisateur"</th><th>"Rôle qualité"</th></tr>
+                            </thead>
+                            <tbody>
+                                {users.into_iter().map(|user| {
+                                    let user_id = user.id.clone();
+                                    let display_name = user.display_name.clone();
+                                    let aria = format!("Rôle qualité de {display_name}");
+                                    view! {
+                                        <tr>
+                                            <td>{user.display_name.clone()}</td>
+                                            <td>
+                                                <select
+                                                    aria-label=aria
+                                                    disabled=!can_admin
+                                                    prop:value=user.quality_role.as_str()
+                                                    on:change=move |ev| {
+                                                        if let Some(role) =
+                                                            QualityRole::parse(&input_value(&ev))
+                                                        {
+                                                            app.run(repo().set_quality_role(&user_id, role));
+                                                        }
+                                                    }
+                                                >
+                                                    {QualityRole::ALL.iter().map(|role| view! {
+                                                        <option value=role.as_str()>{role.label()}</option>
+                                                    }).collect_view()}
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    }
+                                }).collect_view()}
+                            </tbody>
+                        </table>
+                    }
+                }}
+            </Card>
 
             <Card title="Contenu du référentiel".into()>
                 <div class="stat-strip">

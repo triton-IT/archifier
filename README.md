@@ -253,10 +253,10 @@ Décisions et écarts : `docs/technical-specifications-decisions.md` (D-023 à D
   conformité des métamodèles, exports. Les fiches n'affichent qu'un résumé qualité et un
   lien filtré (`?object=<id>`) ; le Contrôle accepte aussi `?bu=<id>` et `?vs=<id>` pour
   conserver le périmètre. Chaque anomalie peut être **acquittée** ou **dérogée** : la
-  décision est persistée dans le snapshot avec propriétaire, note, date et historique,
-  éditable depuis la ligne du Contrôle, avec filtres de visibilité, échéance de revue des
-  dérogations (intervalle de revue configurable, planification +30/+90/+180, relance
-  individuelle ou groupée), compteur des dérogations
+  décision est persistée dans le snapshot avec propriétaire, note, date, valideur et
+  historique, éditable depuis la ligne du Contrôle, avec filtres de visibilité, échéance de
+  revue des dérogations (intervalle de revue configurable, planification +30/+90/+180,
+  relance individuelle ou groupée), compteur des dérogations
   à revoir, badge discret dans le menu secondaire, bandeau global dismissible et carte
   Qualité sur le portail, un onglet
   **Décisions** dédié, filtrable par code, statut, propriétaire, business unit, équipe,
@@ -269,6 +269,10 @@ Décisions et écarts : `docs/technical-specifications-decisions.md` (D-023 à D
   ou TSV/Markdown daté, avec un **rapport qualité consolidé** Markdown, CSV ou TSV (synthèse,
   répartition par business unit/équipe, décisions + historique détaillé + anomalies), et
   un historique local des exports qualité exportable en CSV et purgeable.
+  La gouvernance applique des **rôles** (lecteur, contributeur, approbateur, administrateur),
+  une **échéance obligatoire** et un **propriétaire distinct du valideur** pour toute
+  dérogation, des **actions groupées** (acquitter, déroger, rouvrir) et un **journal
+  d'audit** du dépôt ; les revues à venir sont rappelées selon une fenêtre configurable.
 - **Analyse** (`#/analysis`) : couverture capacitaire, maturité, écarts et capacités
   partagées, avec filtre value stream. La heatmap complète n'est plus rendue dans les
   fiches value stream ou capacité.

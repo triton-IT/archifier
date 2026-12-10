@@ -743,6 +743,15 @@ fn demo_can_be_left_for_a_blank_repository() {
     assert!(repo.load_demo_map().unwrap());
     assert!(repo.map_is_demo());
     assert!(!repo.map_is_empty());
+    assert_eq!(repo.quality_role("u1"), archifier_core::QualityRole::Admin);
+    assert_eq!(
+        repo.quality_role("u2"),
+        archifier_core::QualityRole::Approver
+    );
+    assert_eq!(
+        repo.quality_role("u3"),
+        archifier_core::QualityRole::Contributor
+    );
 
     assert!(repo.exit_demo_map().unwrap());
     assert!(!repo.map_is_demo());

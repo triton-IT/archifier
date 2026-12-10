@@ -319,6 +319,7 @@ test("une dérogation échue est signalée", async ({ page }) => {
 
   const editor = page.locator(".quality-editor").first();
   await editor.locator("summary").click();
+  await editor.getByLabel("Propriétaire").fill("Julia Rossi");
   const dueInput = editor.getByLabel(/Échéance de revue/);
   await expect(dueInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   await expect(editor.getByRole("button", { name: "+30 j" })).toBeVisible();
@@ -567,4 +568,37 @@ test("un produit expose son analyse d'impact", async ({ page }) => {
   await expect(impact).toBeVisible();
   await impact.click();
   await expect(page.getByText(/Impact au/)).toBeVisible();
+});
+
+test("la gouvernance qualité applique les rôles, les actions groupées et l'audit", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/control");
+  const firstDecision = page.locator(".quality-decision").first();
+  await expect(firstDecision).toBeVisible();
+  await firstDecision.selectOption("ACKNOWLEDGED");
+  await expect(firstDecision).toHaveValue("ACKNOWLEDGED");
+
+  await page.goto(BASE + "/#/control/decisions");
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+
+  const row = page.locator(".decisions-table tbody tr").first();
+  await row.locator('input[type="checkbox"]').check();
+  await page
+    .getByRole("button", { name: "Rouvrir la sélection" })
+    .click();
+  await expect(page.locator(".quality-decision").first()).toHaveValue("OPEN");
+  await expect(page.getByText(/passée\(s\) en « Ouverte »/)).toBeVisible();
+
+  const audit = page.locator(".quality-audit");
+  await audit.locator("summary").click();
+  await expect(audit.locator("li").first()).toBeVisible();
+
+  await page.locator(".user-select").selectOption("u3");
+  await page.goto(BASE + "/#/control");
+  const decision = page.locator(".quality-decision").first();
+  await expect(decision).toBeVisible();
+  await expect(decision.locator('option[value="WAIVED"]')).toBeDisabled();
+  await expect(decision.locator('option[value="ACKNOWLEDGED"]')).toBeEnabled();
 });

@@ -6,8 +6,8 @@ use super::ownership::decision_ownership;
 use super::scope::ContextSets;
 use crate::prefs;
 use crate::state::{
-    download_text, input_value, is_checked, iso_date_in_days, repo, today_iso, waiver_default_due,
-    App,
+    download_text, fmt_date, input_value, is_checked, iso_date_in_days, repo, today_iso,
+    waiver_default_due, App,
 };
 use archifier_core::map::MapDataset;
 use archifier_core::{ObjectId, QualityDecision, QualityStatus};
@@ -222,6 +222,18 @@ pub(crate) fn Decisions(
     let data = repo().map_data();
     let inventory = repo().map_inventory();
     let today = today_iso();
+    let role = repo().current_quality_role();
+    let can_acknowledge = role.can_acknowledge();
+    let can_waive = role.can_waive();
+    let can_admin = role.can_admin();
+    let upcoming = repo().quality_upcoming_reviews(&today);
+    let audit_events: Vec<_> = repo()
+        .audit(100)
+        .into_iter()
+        .filter(|event| event.operation.starts_with("QUALITY_"))
+        .take(15)
+        .collect();
+    let selected = RwSignal::new(BTreeSet::<(String, Option<ObjectId>)>::new());
     let only_overdue = RwSignal::new(overdue);
     let status_filter = RwSignal::new(None::<QualityStatus>);
     let code_filter = RwSignal::new(String::new());
@@ -267,8 +279,35 @@ pub(crate) fn Decisions(
     let units: BTreeSet<String> = initial_stats.units.keys().cloned().collect();
     let teams: BTreeSet<String> = initial_stats.teams.keys().cloned().collect();
     let waiver_days = repo().quality_policy().waiver_review_days;
+    let reminder_days = repo().quality_policy().reminder_days;
     let reschedule_today = today.clone();
     let reschedule_due = waiver_default_due();
+    let bulk_action = Callback::new(move |status: QualityStatus| {
+        let rows: Vec<(String, Option<ObjectId>)> = selected.get().into_iter().collect();
+        if rows.is_empty() {
+            return;
+        }
+        let due = (status == QualityStatus::Waived).then(waiver_default_due);
+        if let Some(outcome) =
+            app.run(repo().set_quality_decisions_bulk(&rows, status, None, String::new(), due))
+        {
+            selected.set(BTreeSet::new());
+            if outcome.errors.is_empty() {
+                app.notify(format!(
+                    "{} décision(s) passée(s) en « {} ».",
+                    outcome.applied,
+                    status.label()
+                ));
+            } else {
+                app.notify(format!(
+                    "{} appliquée(s), {} refusée(s) : {}",
+                    outcome.applied,
+                    outcome.errors.len(),
+                    outcome.errors.join(" · ")
+                ));
+            }
+        }
+    });
     let object_label = |id: Option<ObjectId>| -> (String, Option<String>) {
         let Some(id) = id else {
             return ("—".into(), None);
@@ -508,22 +547,50 @@ pub(crate) fn Decisions(
                             stats.total, stats.open, stats.acknowledged, stats.waived, stats.overdue
                         )}
                     </p>
-                    <label class="field inline quality-policy">
-                        <span>"Intervalle de revue par défaut (jours)"</span>
-                        <select
-                            aria-label="Intervalle de revue par défaut"
-                            prop:value=waiver_days.to_string()
-                            on:change=move |ev| {
-                                if let Ok(days) = input_value(&ev).parse::<u32>() {
-                                    app.run(repo().set_quality_policy(days));
+                    <div class="quality-policy">
+                        <label class="field inline">
+                            <span>"Intervalle de revue par défaut (jours)"</span>
+                            <select
+                                aria-label="Intervalle de revue par défaut"
+                                disabled=!can_admin
+                                prop:value=waiver_days.to_string()
+                                on:change=move |ev| {
+                                    if let Ok(days) = input_value(&ev).parse::<u32>() {
+                                        app.run(repo().set_quality_policy(days, reminder_days));
+                                    }
                                 }
-                            }
-                        >
-                            {[30_u32, 60, 90, 180].into_iter().map(|days| view! {
-                                <option value=days.to_string()>{format!("{days} jours")}</option>
-                            }).collect_view()}
-                        </select>
-                    </label>
+                            >
+                                {[30_u32, 60, 90, 180].into_iter().map(|days| view! {
+                                    <option value=days.to_string()>{format!("{days} jours")}</option>
+                                }).collect_view()}
+                            </select>
+                        </label>
+                        <label class="field inline">
+                            <span>"Rappel avant revue (jours)"</span>
+                            <select
+                                aria-label="Rappel avant revue"
+                                disabled=!can_admin
+                                prop:value=reminder_days.to_string()
+                                on:change=move |ev| {
+                                    if let Ok(days) = input_value(&ev).parse::<u32>() {
+                                        app.run(repo().set_quality_policy(waiver_days, days));
+                                    }
+                                }
+                            >
+                                {[3_u32, 7, 14, 30].into_iter().map(|days| view! {
+                                    <option value=days.to_string()>{format!("{days} jours")}</option>
+                                }).collect_view()}
+                            </select>
+                        </label>
+                        <span class="muted small">
+                            {format!("Rôle courant : {} · ", role.label())}
+                            {if can_admin {
+                                "politique modifiable"
+                            } else {
+                                "politique réservée aux administrateurs"
+                            }}
+                        </span>
+                    </div>
                     <details class="quality-owners">
                         <summary>"Charge par propriétaire"</summary>
                         <ul>
@@ -570,6 +637,35 @@ pub(crate) fn Decisions(
                     </details>
                 }
             }}
+            {(!upcoming.is_empty()).then(|| view! {
+                <details class="quality-owners quality-upcoming" open=true>
+                    <summary>
+                        {format!(
+                            "{} revue(s) à venir sous {} jours",
+                            upcoming.len(),
+                            reminder_days
+                        )}
+                    </summary>
+                    <ul>
+                        {upcoming.into_iter().map(|decision| view! {
+                            <li>
+                                <span>{format!(
+                                    "{} · {}",
+                                    decision.code,
+                                    decision.owner.clone().unwrap_or_else(|| "sans propriétaire".into())
+                                )}</span>
+                                <span class="muted small">
+                                    {format!(
+                                        "revue {} · validée par {}",
+                                        decision.review_due_at.clone().unwrap_or_default(),
+                                        decision.decided_by.clone().unwrap_or_else(|| "—".into())
+                                    )}
+                                </span>
+                            </li>
+                        }).collect_view()}
+                    </ul>
+                </details>
+            })}
             {(!relances.is_empty()).then(|| view! {
                 <details class="quality-owners quality-relances">
                     <summary>"Historique des relances"</summary>
@@ -589,7 +685,7 @@ pub(crate) fn Decisions(
                 <button
                     class="btn small"
                     type="button"
-                    disabled=move || stats.get().overdue == 0
+                    disabled=move || stats.get().overdue == 0 || !can_waive
                     on:click=move |_| {
                         app.run(repo().reschedule_overdue_waivers(
                             &reschedule_today,
@@ -836,6 +932,42 @@ pub(crate) fn Decisions(
                             "Réinitialiser les filtres"
                         </button>
                     </div>
+                    <div class="actions quality-bulk-actions">
+                        <button
+                            class="btn small"
+                            type="button"
+                            disabled=move || selected.get().is_empty() || !can_acknowledge
+                            on:click=move |_| bulk_action.run(QualityStatus::Acknowledged)
+                        >
+                            "Acquitter la sélection"
+                        </button>
+                        <button
+                            class="btn small"
+                            type="button"
+                            disabled=move || selected.get().is_empty() || !can_waive
+                            on:click=move |_| bulk_action.run(QualityStatus::Waived)
+                        >
+                            "Déroger la sélection"
+                        </button>
+                        <button
+                            class="btn small ghost"
+                            type="button"
+                            disabled=move || selected.get().is_empty() || !can_acknowledge
+                            on:click=move |_| bulk_action.run(QualityStatus::Open)
+                        >
+                            "Rouvrir la sélection"
+                        </button>
+                        <span class="muted small">
+                            {move || {
+                                let count = selected.get().len();
+                                if count == 0 {
+                                    "Aucune ligne sélectionnée.".to_string()
+                                } else {
+                                    format!("{count} ligne(s) sélectionnée(s).")
+                                }
+                            }}
+                        </span>
+                    </div>
                     {move || {
                         view! {
                             <p class="muted small">
@@ -858,6 +990,36 @@ pub(crate) fn Decisions(
                     >
                         <thead>
                             <tr>
+                                <th class="selection-col">
+                                    <input
+                                        type="checkbox"
+                                        aria-label="Sélectionner toutes les lignes affichées"
+                                        prop:checked=move || {
+                                            let rows = visible.get();
+                                            !rows.is_empty()
+                                                && rows.iter().all(|decision| {
+                                                    selected.get().contains(&(
+                                                        decision.code.clone(),
+                                                        decision.object_id,
+                                                    ))
+                                                })
+                                        }
+                                        on:change=move |ev| {
+                                            let checked = is_checked(&ev);
+                                            selected.update(|selection| {
+                                                for decision in visible.get() {
+                                                    let key =
+                                                        (decision.code.clone(), decision.object_id);
+                                                    if checked {
+                                                        selection.insert(key);
+                                                    } else {
+                                                        selection.remove(&key);
+                                                    }
+                                                }
+                                            });
+                                        }
+                                    />
+                                </th>
                                 <th>"Anomalie"</th>
                                 <th>"Objet"</th>
                                 <th>"Dernière mise à jour / échéance"</th>
@@ -889,6 +1051,8 @@ pub(crate) fn Decisions(
                                         };
                                         let code = decision.code.clone();
                                         let object_id = decision.object_id;
+                                        let key = (code.clone(), object_id);
+                                        let key_for_check = key.clone();
                                         let updated_at = decision.updated_at.clone();
                                         let due =
                                             decision.review_due_at.clone().unwrap_or_default();
@@ -910,6 +1074,24 @@ pub(crate) fn Decisions(
                                         });
                                         view! {
                                             <tr class=class>
+                                                <td class="selection-col">
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label=format!("Sélectionner {code}")
+                                                        prop:checked=move || selected.get().contains(&key_for_check)
+                                                        on:change=move |ev| {
+                                                            let checked = is_checked(&ev);
+                                                            let key = key.clone();
+                                                            selected.update(|selection| {
+                                                                if checked {
+                                                                    selection.insert(key.clone());
+                                                                } else {
+                                                                    selection.remove(&key);
+                                                                }
+                                                            });
+                                                        }
+                                                    />
+                                                </td>
                                                 <td><code>{code.clone()}</code></td>
                                                 <td>{target}</td>
                                                 <td class="muted small">
@@ -931,6 +1113,29 @@ pub(crate) fn Decisions(
                             }}
                         </tbody>
                     </table>
+                    {(!audit_events.is_empty()).then(|| view! {
+                        <details class="quality-owners quality-audit">
+                            <summary>"Journal d'audit qualité du dépôt"</summary>
+                            <ul>
+                                {audit_events.into_iter().map(|event| {
+                                    let code = event
+                                        .metadata
+                                        .get("code")
+                                        .and_then(|value| value.as_str())
+                                        .unwrap_or("")
+                                        .to_string();
+                                    view! {
+                                        <li>
+                                            <span>{format!("{} · {}", fmt_date(event.created_at), event.actor_id)}</span>
+                                            <span class="muted small">
+                                                {format!("{} · {}", event.operation, code)}
+                                            </span>
+                                        </li>
+                                    }
+                                }).collect_view()}
+                            </ul>
+                        </details>
+                    })}
                 }.into_any()
             }}
         </section>

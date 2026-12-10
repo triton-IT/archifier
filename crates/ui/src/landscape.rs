@@ -80,11 +80,12 @@ pub fn LandscapePage(app: App) -> impl IntoView {
         .filter(|decision| decision.status == archifier_core::QualityStatus::Waived)
         .count();
     let quality_overdue = crate::components::quality_overdue_count();
+    let quality_upcoming = crate::components::quality_upcoming_count();
     let quality_meta = if quality.is_empty() {
         "Aucune décision".to_string()
-    } else if quality_overdue > 0 {
+    } else if quality_overdue > 0 || quality_upcoming > 0 {
         format!(
-            "{quality_open} ouvertes · {quality_acknowledged} acquittées · {quality_waived} dérogées · {quality_overdue} à revoir"
+            "{quality_open} ouvertes · {quality_acknowledged} acquittées · {quality_waived} dérogées · {quality_overdue} à revoir · {quality_upcoming} à venir"
         )
     } else {
         format!(

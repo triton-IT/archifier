@@ -33,6 +33,9 @@ pub(crate) fn QualityDecisionEditor(
     );
     let today = today_iso();
     let today_for_relance = today.clone();
+    let role = repo().current_quality_role();
+    let can_acknowledge = role.can_acknowledge();
+    let can_waive = role.can_waive();
     let history = decision
         .as_ref()
         .map(|d| d.history.clone())
@@ -76,6 +79,7 @@ pub(crate) fn QualityDecisionEditor(
         <select
             class="quality-decision"
             aria-label=format!("Statut de l'anomalie {code_label}")
+            disabled=!can_acknowledge
             prop:value=move || current_status.get().as_str()
             on:change=move |ev| {
                 if let Some(next) = QualityStatus::parse(&input_value(&ev)) {
@@ -89,10 +93,18 @@ pub(crate) fn QualityDecisionEditor(
                 }
             }
         >
-            {QualityStatus::ALL.iter().map(|value| view! {
-                <option value=value.as_str()>{value.label()}</option>
+            {QualityStatus::ALL.iter().map(|value| {
+                let is_waived = *value == QualityStatus::Waived;
+                view! {
+                    <option value=value.as_str() disabled=is_waived && !can_waive>{value.label()}</option>
+                }
             }).collect_view()}
         </select>
+        {(!can_acknowledge).then(|| view! {
+            <span class="muted small" title="Rôle lecteur">
+                "Lecture seule"
+            </span>
+        })}
         {move || {
             let due = review_due.get();
             let overdue = current_status.get() == QualityStatus::Waived
@@ -109,6 +121,7 @@ pub(crate) fn QualityDecisionEditor(
                 <button
                     class="btn small"
                     type="button"
+                    disabled=!can_waive
                     on:click=move |_| {
                         review_due.set(waiver_default_due());
                         persist.run(QualityStatus::Waived);
@@ -142,12 +155,12 @@ pub(crate) fn QualityDecisionEditor(
                 <span>"Échéance de revue (dérogation, +90 j par défaut)"</span>
                 <input
                     type="date"
-                    disabled=move || current_status.get() != QualityStatus::Waived
+                    disabled=move || current_status.get() != QualityStatus::Waived || !can_waive
                     prop:value=move || review_due.get()
                     on:input=move |ev| review_due.set(input_value(&ev))
                 />
             </label>
-            {move || (current_status.get() == QualityStatus::Waived).then(|| view! {
+            {move || (can_waive && current_status.get() == QualityStatus::Waived).then(|| view! {
                 <div class="quality-schedule">
                     <span class="muted small">"Planifier :"</span>
                     {[30_i64, 90, 180].into_iter().map(|days| view! {
@@ -164,9 +177,16 @@ pub(crate) fn QualityDecisionEditor(
                     }).collect_view()}
                 </div>
             })}
+            <p class="muted small">
+                "Une dérogation exige une échéance de revue et un propriétaire distinct du valideur."
+            </p>
             <button
                 class="btn small"
                 type="button"
+                disabled=move || {
+                    !can_acknowledge
+                        || (!can_waive && current_status.get() == QualityStatus::Waived)
+                }
                 on:click=move |_| persist.run(current_status.get())
             >
                 "Enregistrer la décision"
@@ -178,12 +198,17 @@ pub(crate) fn QualityDecisionEditor(
                             .owner
                             .clone()
                             .unwrap_or_else(|| "sans propriétaire".into());
+                        let actor = event
+                            .actor
+                            .clone()
+                            .unwrap_or_else(|| "acteur inconnu".into());
                         let note = event.note.clone();
                         let due = event.review_due_at.clone().unwrap_or_default();
                         view! {
                             <li>
                                 <span class="badge ghost">{event.to.label()}</span>
                                 <span class="muted small">{owner}</span>
+                                <span class="muted small">{format!("par {actor}")}</span>
                                 <span class="muted small">{event.at}</span>
                                 {(!due.is_empty()).then(|| view! {
                                     <span class="badge ghost">{format!("revue {due}")}</span>

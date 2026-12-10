@@ -1826,6 +1826,9 @@ impl Repository {
         if self.users().iter().any(|user| user.id == "u1") {
             self.set_current_user("u1");
         }
+        self.set_quality_role("u1", archifier_core::QualityRole::Admin)?;
+        self.set_quality_role("u2", archifier_core::QualityRole::Approver)?;
+        self.set_quality_role("u3", archifier_core::QualityRole::Contributor)?;
         let dataset = self.demo_dataset();
         self.mutate(|inner| {
             inner.data.map = dataset;

@@ -1799,14 +1799,23 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
   padding: 2px 0;
 }
 .decisions-table td { vertical-align: top; }
+.decisions-table .selection-col { width: 32px; text-align: center; }
 .decisions-table .quality-editor { margin-left: 0; }
 .decisions-table.only-overdue tbody tr:not(.quality-overdue) { display: none; }
 .decisions-table.filter-open tbody tr:not(.quality-open) { display: none; }
 .decisions-table.filter-acknowledged tbody tr:not(.quality-acknowledged) { display: none; }
 .decisions-table.filter-waived tbody tr:not(.quality-waived) { display: none; }
 .quality-policy {
-  max-width: 260px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
   margin: var(--space-2) 0;
+}
+.quality-bulk-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 .quality-owners {
   margin: var(--space-2) 0;

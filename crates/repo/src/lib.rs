@@ -698,6 +698,13 @@ impl Repository {
     ) -> RepoResult<Self> {
         let repo = Self::new(store, now_ms, seed);
         repo.load_json(json)?;
+        // La session n'est pas persistée : on reprend le premier utilisateur
+        // connu du snapshot plutôt que de rester sur une identité anonyme.
+        if repo.current_user() == "Utilisateur" {
+            if let Some(user) = repo.inner.borrow().data.users.first() {
+                repo.set_current_user(user.id.clone());
+            }
+        }
         Ok(repo)
     }
 
@@ -1882,7 +1889,10 @@ impl Repository {
     pub fn audit(&self, limit: usize) -> Vec<AuditEvent> {
         let inner = self.inner.borrow();
         let mut events: Vec<AuditEvent> = inner.data.audit.clone();
-        events.sort_by_key(|e| std::cmp::Reverse(e.created_at));
+        // Tri croissant puis inversion : à horodatage égal, l'événement le
+        // plus récemment inséré reste en tête.
+        events.sort_by_key(|e| e.created_at);
+        events.reverse();
         events.truncate(limit);
         events
     }
@@ -1916,6 +1926,7 @@ impl Repository {
                 email: email.to_string(),
                 display_name: display_name.to_string(),
                 initials,
+                quality_role: archifier_core::QualityRole::default(),
             };
             match inner.data.users.iter_mut().find(|u| u.id == id) {
                 Some(existing) => *existing = user,
