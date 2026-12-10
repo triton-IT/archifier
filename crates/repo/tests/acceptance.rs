@@ -2,7 +2,8 @@
 //! (Gherkin de `functional-specifications.md`) et exécutés sans navigateur.
 
 use archifier_core::{
-    ChangeOperation, DiagramNotation, InterfaceCategory, Notation, ObjectId, TemporalStatus,
+    ChangeOperation, DiagramNotation, InterfaceCategory, Notation, ObjectId, QualityStatus,
+    TemporalStatus,
 };
 use archifier_repo::types::{Direction, InterfaceFilter, ObjectRef};
 use archifier_repo::{MemoryStore, RepoResult, Repository};
@@ -466,4 +467,131 @@ fn timeline_is_computed_for_an_arbitrary_date() {
         .count();
     assert_eq!(active, 2, "v1 et v2 actives pendant la migration");
     assert_eq!(detail.versions.len(), 2);
+}
+
+#[test]
+fn quality_decision_is_persisted_updated_and_exported() {
+    let repo = seeded();
+    let code = "PRD-018";
+    let object = repo
+        .map_data()
+        .capabilities
+        .first()
+        .map(|capability| capability.id);
+
+    let decision = repo
+        .set_quality_decision(
+            code,
+            object,
+            QualityStatus::Acknowledged,
+            Some("Architecte".into()),
+            "Arbitrage en cours".into(),
+            None,
+        )
+        .expect("decision enregistree");
+    assert_eq!(decision.status, QualityStatus::Acknowledged);
+    assert_eq!(decision.owner.as_deref(), Some("Architecte"));
+    assert_eq!(decision.history.len(), 1);
+    assert_eq!(decision.history[0].from, None);
+    assert_eq!(decision.history[0].to, QualityStatus::Acknowledged);
+    assert_eq!(repo.quality_decisions().len(), 1);
+
+    let updated = repo
+        .set_quality_decision(
+            code,
+            object,
+            QualityStatus::Waived,
+            None,
+            String::new(),
+            Some("2027-01-31".into()),
+        )
+        .expect("decision mise a jour");
+    assert_eq!(updated.status, QualityStatus::Waived);
+    assert_eq!(updated.owner.as_deref(), Some("Architecte"));
+    assert_eq!(updated.note, "Arbitrage en cours");
+    assert_eq!(updated.history.len(), 2);
+    assert_eq!(updated.history[1].from, Some(QualityStatus::Acknowledged));
+    assert_eq!(updated.history[1].to, QualityStatus::Waived);
+    assert_eq!(updated.review_due_at.as_deref(), Some("2027-01-31"));
+    assert_eq!(
+        updated.history[1].review_due_at.as_deref(),
+        Some("2027-01-31")
+    );
+
+    let json = repo.export_json();
+    let loaded = Repository::from_json(Rc::new(MemoryStore::new()), &json, NOW_MS, 42)
+        .expect("snapshot relu");
+    let reloaded = loaded
+        .quality_decision(code, object)
+        .expect("decision exportee");
+    assert_eq!(reloaded.status, QualityStatus::Waived);
+    assert_eq!(reloaded.owner.as_deref(), Some("Architecte"));
+    assert_eq!(reloaded.note, "Arbitrage en cours");
+    assert_eq!(reloaded.review_due_at.as_deref(), Some("2027-01-31"));
+
+    let reopened = loaded
+        .set_quality_decision(code, object, QualityStatus::Open, None, String::new(), None)
+        .expect("decision rouverte");
+    assert!(reopened.review_due_at.is_none());
+
+    loaded
+        .clear_quality_decision(code, object)
+        .expect("decision effacee");
+    assert!(loaded.quality_decision(code, object).is_none());
+}
+
+#[test]
+fn overdue_quality_waivers_are_rescheduled_with_history() {
+    let repo = seeded();
+    let code = "PRD-018";
+    let object = repo
+        .map_data()
+        .capabilities
+        .first()
+        .map(|capability| capability.id);
+    repo.set_quality_decision(
+        code,
+        object,
+        QualityStatus::Waived,
+        Some("Architecte".into()),
+        "Derogation initiale".into(),
+        Some("2020-01-01".into()),
+    )
+    .expect("derogation creee");
+
+    let count = repo
+        .reschedule_overdue_waivers("2026-10-01", "2027-01-01")
+        .expect("report effectue");
+    assert_eq!(count, 1);
+
+    let decision = repo
+        .quality_decision(code, object)
+        .expect("decision conservee");
+    assert_eq!(decision.status, QualityStatus::Waived);
+    assert_eq!(decision.review_due_at.as_deref(), Some("2027-01-01"));
+    assert_eq!(decision.history.len(), 2);
+    assert_eq!(decision.history[1].from, Some(QualityStatus::Waived));
+    assert_eq!(decision.history[1].to, QualityStatus::Waived);
+    assert_eq!(
+        decision.history[1].review_due_at.as_deref(),
+        Some("2027-01-01")
+    );
+}
+
+#[test]
+fn quality_policy_is_persisted_and_bounded() {
+    let repo = repo();
+    assert_eq!(repo.quality_policy().waiver_review_days, 90);
+    let policy = repo.set_quality_policy(30).expect("politique mise a jour");
+    assert_eq!(policy.waiver_review_days, 30);
+
+    let json = repo.export_json();
+    let loaded = Repository::from_json(Rc::new(MemoryStore::new()), &json, NOW_MS, 42)
+        .expect("snapshot relu");
+    assert_eq!(loaded.quality_policy().waiver_review_days, 30);
+
+    loaded.set_quality_policy(0).expect("borne basse");
+    assert_eq!(loaded.quality_policy().waiver_review_days, 1);
+    loaded.set_quality_policy(10_000).expect("borne haute");
+    assert_eq!(loaded.quality_policy().waiver_review_days, 3650);
 }

@@ -1704,9 +1704,12 @@ Dans la coque historique du MVP3, l’application s’ouvrait sur l’**Atelier 
 |---|---|---|
 | **Atelier** | Concevoir, lire et partager des vues ; créer et éditer tous les objets depuis le canevas | `/atelier` (dernière vue ou nouvelle vue) |
 | **Bibliothèque** | Retrouver une vue, un domaine, un objet, une interface, une Story, une Revue | `/library` |
-| **Contrôle** | Inventaires, anomalies, couverture des métamodèles, exports, réglages | `/control` |
+| **Contrôle** | Inventaires, anomalies, liens invalides, conformité des métamodèles, exports | `/control` |
+| **Analyse** | Couverture capacitaire, maturité, écarts, capacités partagées | `/analysis` |
 
 Un objet reste consultable et éditable dans une **fiche** (`/view/elements/:id`, …), mais cette fiche est atteinte depuis une vue, la Bibliothèque, la recherche ou un lien `arch://`. Elle n’est jamais le point de départ imposé.
+
+> **Avenant séparation Qualité / Analyse (9/12/2026).** Le Contrôle ne porte plus la couverture capacitaire. `/control` est l’unique registre des contrôles de conformité (anomalies, liens invalides, inventaire, conformité du métamodèle, exports) ; `/analysis` est l’espace de lecture de décision (couverture, maturité, écarts). Les pages de conception et de lecture n’affichent qu’un signal local et un lien ; les validations bloquantes restent au point d’action. Les Réglages se limitent à l’administration système.
 
 **Règle d’implémentation bloquante.** Aucun composant de création ne DOIT exiger une navigation hors de la carte (`/map`), de l'Explorer (`#/explore`, vue Produits `#/products`) ou de l'Atelier (`/atelier`, `/design/:id`, `/view/diagrams/:id`) pour produire un objet. Les formulaires de fiche sont des vues secondaires du même contrat de commande.
 
@@ -1821,8 +1824,16 @@ Contraintes DOIVENT :
 - Point d’entrée vers la synthèse d’un domaine : interfaces exposées/consommées, dépendances, vues publiées, Stories.
 
 **Contrôle (`/control`)**
-- Inventaire assumé, anomalies, échéances, liens cassés, couverture des métamodèles, exports.
+- Inventaire assumé, anomalies, liens invalides, conformité des métamodèles, exports.
 - Chaque anomalie est cliquable vers la vue ou la forme concernée. Aucun écran de contrôle ne propose de « créer » un objet hors vue.
+- Chaque anomalie porte une décision persistée (`Dataset::quality_decisions`) : `OPEN`, `ACKNOWLEDGED`, `WAIVED`, avec propriétaire, note, date, **échéance de revue** pour les dérogations et historique des changements. L'intervalle de revue par défaut est persisté dans `Dataset::quality_policy` (`waiver_review_days`, 90 par défaut). La décision suit le snapshot ; elle ne supprime pas l’anomalie. L’onglet `Décisions` expose le journal filtré par périmètre et signale les dérogations échues.
+- La couverture capacitaire n’y est pas rendue : elle appartient à `/analysis`.
+
+**Analyse (`/analysis`)**
+- Couverture capacitaire, maturité, écarts et capacités partagées.
+- Périmètre business unit global, filtre value stream (`?vs=<id>`) et mise en évidence d’une capacité (`?capability=<id>`).
+- Aucune anomalie, validation ou liste de liens : l’analyse ne corrige pas, elle éclaire une décision.
+- Les fiches value stream et capacité n’affichent qu’un résumé et un lien vers cet espace.
 
 **Canvas conception — détail d’interaction**
 - Palette groupée par couche, alimentée par le métamodèle (jamais codée en dur).
@@ -1867,8 +1878,9 @@ Ces règles sont **opposables en revue** : elles distinguent un outil d’archit
 |---|---|
 | **Une vue, une intention** | La palette, les bandes et le titre découlent de `intent`. Une vue sans intention est refusée à la création. |
 | **Le spatial porte du sens** | Les couches sont des bandes, les domaines des zones, les interfaces des ports sur frontière. Aucun de ces éléments n’est relégué dans un panneau de réglages. |
-| **Pas de tableau comme écran principal** | La Carte, la Bibliothèque et une vue n’affichent pas de table de données comme contenu dominant. Les tables appartiennent au Contrôle. |
-| **Pas de formulaire comme point d’entrée** | Tout formulaire est contextuel, atteint après un geste de vue, et non bloquant. |
+| **Pas de tableau comme écran principal** | La Carte, la Bibliothèque et une vue n'affichent pas de table de données comme contenu dominant. Les tables appartiennent au Contrôle. |
+| **Pas de contrôle dans les pages de lecture** | Une fiche n'affiche qu'un signal local et un lien ; les anomalies, liens et conformité du métamodèle vivent dans `/control` ; la couverture complète dans `/analysis`. |
+| **Pas de formulaire comme point d'entrée** | Tout formulaire est contextuel, atteint après un geste de vue, et non bloquant. |
 | **Hiérarchie typographique stable** | Nom (fort), type (moyen), domaine (discret), état temporel (badge + motif). Le même vocabulaire sur tous les écrans. |
 | **Densité progressive** | À faible zoom, agrégats et étiquettes essentielles ; à zoom élevé, propriétés, ports et versions. Jamais tout au même niveau. |
 | **Vide = invitation** | Chaque état vide propose un modèle, un import ou un exemple cliquable, avec une phrase qui dit quoi faire. |
@@ -1880,7 +1892,9 @@ Ces règles sont **opposables en revue** : elles distinguent un outil d’archit
 2. Une création d’objet qui oblige à quitter la vue.
 3. Une vue qui ne se distingue d’une autre que par son titre.
 4. Une information critique uniquement dans une infobulle ou uniquement par la couleur.
-5. Un écran d’inventaire présenté comme le parcours naturel de l’architecte.
+5. Un écran d'inventaire présenté comme le parcours naturel de l'architecte.
+6. Une liste d'anomalies ou une heatmap de contrôle posée comme contenu principal d'une page de lecture ou de conception.
+7. Un compteur qualité sans destination contextuelle.
 
 ---
 

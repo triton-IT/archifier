@@ -139,9 +139,12 @@ const implementedRoutes = [
   "/view/domains/:id",
   "/search",
   "/control",
+  "/control/links",
+  "/control/decisions",
   "/control/inventory",
   "/control/coverage",
   "/control/exports",
+  "/analysis",
   "/view/elements/:id",
   "/view/relationships/:id",
   "/view/interfaces/:id",
@@ -190,6 +193,7 @@ const requiredRouteVariants = [
   "Version",
   "BusinessUnits",
   "Sites",
+  "Analysis",
 ];
 for (const variant of requiredRouteVariants) {
   if (!c06.includes(variant)) {

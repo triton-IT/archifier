@@ -3,14 +3,16 @@
 | | |
 |---|---|
 | **Réf.** | C-06 |
-| **Version** | 1.12 — 6/12/2026 (Option B livrée : `/explore` remplace Portefeuille comme destination ; `/products` est l'alias vue Produits) |
+| **Version** | 1.13 — 9/12/2026 (séparation Qualité / Analyse : `/analysis` et `/control/links`) |
 | **Propriétaire** | Dev « Navigation & espaces » — `crates/ui/src/router.rs` |
-| **Sources** | §15.2, §15.4 ; FR-040, FR-048, FR-051 ; VD-01, VD-13, VD-18, VD-19 ; D-012, D-026, D-027 |
+| **Sources** | §15.2, §15.4 ; FR-040, FR-048, FR-051, FR-068/069, FR-087 ; VD-01, VD-13, VD-18, VD-19 ; D-012, D-026, D-027 |
 | **Dépend de** | C-03 (`ViewIntent`), C-02 (`ViewFraming`) |
 
 > **Avenant D-023, D-024, D-025, D-027, D-028, D-042, D-043, D-044 et D-045.** Le chemin `/` est le **portail Vue d'ensemble** (D-028/D-043) ; la carte est sur `/map` avec `MapQuery::map_default()`. L'Atelier est une surface secondaire (`/atelier`, `/design/:id`, `/view/diagrams/:id`). **C-06 est l'unique registre des routes, alias et paramètres d'URL** ; C-10 définit les requêtes et la projection de carte, et renvoie ici. La page `/business-units` est l'espace **Organisation** (`?focus=<id>`, alias `#/organisation`) ; `/sites` gère les géographies. L'ancienne route `/domains` reste un alias. Aucune route existante n'est supprimée.
 >
 > **Avenant Option B (6/12/2026) — Explorer remplace Portefeuille comme destination.** La cible expose trois destinations de lecture : **Vue d'ensemble** (`/`), **Explorer** (`/explore`) et **Carte** (`/map`). L'Explorer est un **annuaire multi-objets** : le catalogue produit devient sa **vue Produits** (`type=product`), pas une destination. `#/explore` est la route canonique **implémentée** ; `#/products` reste valide et devient l'**alias** de `#/explore?type=product&…`, en conservant `ProductQuery`, ses filtres et ses liens profonds. `Route::Explore` et `Route::Products` coexistent : le second est conservé pour les liens existants et les tests D-025.
+>
+> **Avenant séparation Qualité / Analyse (9/12/2026).** Le contrôle qualité et l'analyse de couverture sont deux espaces secondaires distincts. `/control` reste l'unique registre des **contrôles de conformité** (anomalies, liens invalides, inventaire, conformité du métamodèle, exports) ; il expose désormais `/control/links` et accepte `?object=<id>`, `?bu=<id>` et `?vs=<id>` pour les liens profonds et le filtrage de périmètre. `/analysis` est l'espace de **lecture de décision** : couverture capacitaire, maturité, écarts et capacités partagées, avec `?vs=<id>` et `?capability=<id>` pour conserver le contexte. La couverture capacitaire n'est plus rendue comme un tableau de bord dans les fiches value stream ou capacité : ces fiches gardent un résumé et un lien vers `/analysis`. Aucune route existante n'est supprimée.
 
 ## 1. Décision de transport : routage par fragment (inchangé)
 
@@ -73,10 +75,13 @@ cibles non encore parsées sont listées séparément en §2.1.
 | `/library/domains/:id` | `#/library/domains/:id` | **alias** de `/business-units/:id` | — | §15.4 |
 | `/view/domains/:id` | `#/view/domains/:id` | **alias** de `/business-units/:id` | — | §15.2 |
 | `/search?q=` | `#/search?q=` | Recherche transversale | — | FR-016 |
-| `/control` | `#/control` | Contrôle, onglet Anomalies | — | VD-16 |
-| `/control/inventory` | `#/control/inventory` | Inventaire assumé | — | VD-16 |
-| `/control/coverage` | `#/control/coverage` | Couverture des métamodèles | — | VD-16 |
-| `/control/exports` | `#/control/exports` | Exports / imports | — | VD-16 |
+| `/control?object=&bu=&vs=&team=` | `#/control?object=<id>&bu=<id>&vs=<id>&team=<id>` | Contrôle, onglet Anomalies, filtré sur un objet, un périmètre ou une équipe | — | VD-16 |
+| `/control/links?object=&bu=&vs=` | `#/control/links?…` | Liens invalides et références archivées | — | VD-16 |
+| `/control/decisions?object=&bu=&vs=&overdue=` | `#/control/decisions?…&overdue=1` | Décisions de traitement ; `overdue=1` isole les dérogations à revoir | — | VD-16, FR-088 |
+| `/control/inventory?object=&bu=&vs=` | `#/control/inventory?…` | Inventaire assumé | — | VD-16 |
+| `/control/coverage?object=&bu=&vs=` | `#/control/coverage?…` | Conformité du métamodèle | — | VD-16 |
+| `/control/exports?object=&bu=&vs=` | `#/control/exports?…` | Exports / imports | — | VD-16 |
+| `/analysis` | `#/analysis?vs=<id>&capability=<id>` | **Analyse** — couverture capacitaire, maturité, écarts | lecture | VD-16, FR-060, FR-068/069 |
 | `/view/elements/:id` | `#/view/elements/:id` | Fiche d'élément | — | VD-19 |
 | `/view/relationships/:id` | `#/view/relationships/:id` | Fiche de relation (type, extrémités) | — | VD-19, `arch://` |
 | `/view/interfaces/:id` | `#/view/interfaces/:id` | Fiche d'interface | — | VD-19 |
@@ -141,7 +146,14 @@ pub enum Route {
     Library { tab: LibraryTab },
     DomainSummary { id: ObjectId },
     Search { q: String },
-    Control { tab: ControlTab },
+    Control {
+        tab: ControlTab,
+        query: ControlQuery,
+    },
+    Analysis {
+        value_stream: Option<ObjectId>,
+        capability: Option<ObjectId>,
+    },
     Element { id: ObjectId },
     Relationship { id: ObjectId },
     Interface { id: ObjectId, version: Option<ObjectId> },
@@ -152,6 +164,15 @@ pub enum Route {
     Graph { id: ObjectId },
     Settings,
     NotFound(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ControlQuery {
+    pub object: Option<ObjectId>,
+    pub business_unit: Option<ObjectId>,
+    pub value_stream: Option<ObjectId>,
+    pub team: Option<ObjectId>,
+    pub overdue: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -167,7 +188,7 @@ pub struct ViewLink {
 ```
 
 `LibraryTab` ∈ `Views | Products | Teams | ValueStreams | Capabilities | BusinessUnits | Objects | Interfaces | Stories | Reviews`.
-`ControlTab` ∈ `Anomalies | Inventory | Coverage | Exports`.
+`ControlTab` ∈ `Anomalies | Links | Decisions | Inventory | Coverage | Exports`.
 
 `ProductQuery` et `MapQuery` sont définis par C-10. `ExplorerQuery` est défini par C-10
 §6.5. `Route::Landscape` rend le portail Vue d'ensemble ; `Route::Explore` rend l'Explorer

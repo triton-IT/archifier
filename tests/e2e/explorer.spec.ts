@@ -111,3 +111,17 @@ test("un filtre de type de fiche masque le schéma et les conteneurs", async ({
     .filter({ has: page.getByRole("heading", { name: "Applications utilisées" }) });
   await expect(panel).toBeHidden();
 });
+
+test("la fiche produit renvoie au Contrôle filtré sans liste d'anomalies", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/products");
+  await page.locator('a[href^="#/products/"]').first().click();
+  await expect(page.getByRole("heading", { name: "Qualité" })).toBeVisible();
+  await expect(page.locator(".entity-page .anomaly-list")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Ouvrir dans le Contrôle" }).click();
+  await expect(page).toHaveURL(/#\/control\?object=/);
+  await expect(page.getByText(/Vue filtrée sur un objet/)).toBeVisible();
+});

@@ -272,6 +272,8 @@ Règles :
 | `PRD-034` | La couverture d'une capacité est calculée dans le périmètre de lecture (`businessUnitId`, `valueStreamId`) : le périmètre filtre les produits, applications et étapes pris en compte, jamais la définition de la capacité. Un produit appartient au périmètre value stream s'il en est le value stream principal ou s'il contribue à l'une de ses étapes. |
 | `PRD-035` | Une capacité non réalisée dans le périmètre demandé reste listée dans la capability map et signalée comme écart ; elle n'est jamais retirée de la hiérarchie. Les capacités habilitantes sans étape restent donc visibles. |
 
+> **Rendu de la couverture.** `PRD-034` et `PRD-035` sont rendus en entier dans l'espace **Analyse** (`/analysis?vs=<id>&capability=<id>`). Les fiches value stream et capacité ne montrent qu'un résumé et un lien ; elles ne portent pas la heatmap complète (voir C-06 §2 et `docs/ui-spec.md` §13.12.1).
+
 ### 4.5 `Application` et `ApplicationComponent`
 
 ```text

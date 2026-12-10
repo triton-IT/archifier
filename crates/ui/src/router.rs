@@ -31,9 +31,22 @@ pub enum LibraryTab {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ControlTab {
     Anomalies,
+    Links,
+    Decisions,
     Inventory,
     Coverage,
     Exports,
+}
+
+/// Contexte d'un lien profond vers le Contrôle.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ControlQuery {
+    pub object: Option<ObjectId>,
+    pub business_unit: Option<ObjectId>,
+    pub value_stream: Option<ObjectId>,
+    pub team: Option<ObjectId>,
+    /// Vue dédiée aux dérogations dont l'échéance de revue est passée.
+    pub overdue: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -199,6 +212,12 @@ pub enum Route {
     },
     Control {
         tab: ControlTab,
+        query: ControlQuery,
+    },
+    /// Analyse de couverture capacitaire, hors des surfaces de lecture.
+    Analysis {
+        value_stream: Option<ObjectId>,
+        capability: Option<ObjectId>,
     },
     Element {
         id: ObjectId,
@@ -394,15 +413,35 @@ pub fn parse_hash(hash: &str) -> Route {
         },
         ["control"] => Route::Control {
             tab: ControlTab::Anomalies,
+            query: control_query(&query),
+        },
+        ["control", "links"] => Route::Control {
+            tab: ControlTab::Links,
+            query: control_query(&query),
+        },
+        ["control", "decisions"] => Route::Control {
+            tab: ControlTab::Decisions,
+            query: control_query(&query),
         },
         ["control", "inventory"] => Route::Control {
             tab: ControlTab::Inventory,
+            query: control_query(&query),
         },
         ["control", "coverage"] => Route::Control {
             tab: ControlTab::Coverage,
+            query: control_query(&query),
         },
         ["control", "exports"] => Route::Control {
             tab: ControlTab::Exports,
+            query: control_query(&query),
+        },
+        ["analysis"] => Route::Analysis {
+            value_stream: query
+                .get("vs")
+                .and_then(|value| ObjectId::from_str(value).ok()),
+            capability: query
+                .get("capability")
+                .and_then(|value| ObjectId::from_str(value).ok()),
         },
         ["view", "elements", id] => parse_object(hash, id).map_or_else(
             || Route::NotFound(hash.to_string()),
@@ -450,6 +489,27 @@ pub fn parse_hash(hash: &str) -> Route {
 
 fn parse_object(_hash: &str, value: &str) -> Option<ObjectId> {
     ObjectId::from_str(value).ok()
+}
+
+/// Contexte d'un lien profond vers le Contrôle.
+fn control_query(query: &BTreeMap<String, String>) -> ControlQuery {
+    ControlQuery {
+        object: query
+            .get("object")
+            .and_then(|value| ObjectId::from_str(value).ok()),
+        business_unit: query
+            .get("bu")
+            .and_then(|value| ObjectId::from_str(value).ok()),
+        value_stream: query
+            .get("vs")
+            .and_then(|value| ObjectId::from_str(value).ok()),
+        team: query
+            .get("team")
+            .and_then(|value| ObjectId::from_str(value).ok()),
+        overdue: query
+            .get("overdue")
+            .is_some_and(|value| value == "1" || value == "true"),
+    }
 }
 
 fn product_query_from_params(query: &BTreeMap<String, String>) -> ProductQuery {
@@ -782,12 +842,54 @@ impl Route {
                     format!("#/search?q={}", encode(q))
                 }
             }
-            Self::Control { tab } => match tab {
-                ControlTab::Anomalies => "#/control".into(),
-                ControlTab::Inventory => "#/control/inventory".into(),
-                ControlTab::Coverage => "#/control/coverage".into(),
-                ControlTab::Exports => "#/control/exports".into(),
-            },
+            Self::Control { tab, query } => {
+                let path = match tab {
+                    ControlTab::Anomalies => "#/control".to_string(),
+                    ControlTab::Links => "#/control/links".to_string(),
+                    ControlTab::Decisions => "#/control/decisions".to_string(),
+                    ControlTab::Inventory => "#/control/inventory".to_string(),
+                    ControlTab::Coverage => "#/control/coverage".to_string(),
+                    ControlTab::Exports => "#/control/exports".to_string(),
+                };
+                let mut parts = Vec::new();
+                if let Some(object) = query.object {
+                    parts.push(format!("object={object}"));
+                }
+                if let Some(business_unit) = query.business_unit {
+                    parts.push(format!("bu={business_unit}"));
+                }
+                if let Some(value_stream) = query.value_stream {
+                    parts.push(format!("vs={value_stream}"));
+                }
+                if let Some(team) = query.team {
+                    parts.push(format!("team={team}"));
+                }
+                if query.overdue {
+                    parts.push("overdue=1".into());
+                }
+                if parts.is_empty() {
+                    path
+                } else {
+                    format!("{path}?{}", parts.join("&"))
+                }
+            }
+            Self::Analysis {
+                value_stream,
+                capability,
+            } => {
+                let mut parts = Vec::new();
+                if let Some(value_stream) = value_stream {
+                    parts.push(format!("vs={value_stream}"));
+                }
+                if let Some(capability) = capability {
+                    parts.push(format!("capability={capability}"));
+                }
+                if parts.is_empty() {
+                    "#/analysis".into()
+                } else {
+                    format!("#/analysis?{}", parts.join("&"))
+                }
+            }
             Self::Element { id } => format!("#/view/elements/{id}"),
             Self::Relationship { id } => format!("#/view/relationships/{id}"),
             Self::Interface { id, version } => match version {
@@ -876,6 +978,11 @@ impl Route {
                 | Self::Infrastructure { .. }
                 | Self::MapInterface { .. }
         )
+    }
+
+    /// Espace secondaire d'analyse : couverture capacitaire, maturité, écarts.
+    pub fn is_analysis(&self) -> bool {
+        matches!(self, Self::Analysis { .. })
     }
 }
 
@@ -1222,7 +1329,70 @@ mod tests {
         assert_eq!(
             parse_hash("#/control/coverage"),
             Route::Control {
-                tab: ControlTab::Coverage
+                tab: ControlTab::Coverage,
+                query: ControlQuery::default(),
+            }
+        );
+        assert_eq!(
+            parse_hash("#/control/links"),
+            Route::Control {
+                tab: ControlTab::Links,
+                query: ControlQuery::default(),
+            }
+        );
+        assert_eq!(
+            parse_hash("#/control/decisions"),
+            Route::Control {
+                tab: ControlTab::Decisions,
+                query: ControlQuery::default(),
+            }
+        );
+        assert_eq!(
+            parse_hash("#/control/decisions?overdue=1"),
+            Route::Control {
+                tab: ControlTab::Decisions,
+                query: ControlQuery {
+                    overdue: true,
+                    ..ControlQuery::default()
+                },
+            }
+        );
+        assert_eq!(
+            parse_hash("#/control?object=01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+            Route::Control {
+                tab: ControlTab::Anomalies,
+                query: ControlQuery {
+                    object: Some(oid()),
+                    ..ControlQuery::default()
+                },
+            }
+        );
+        assert_eq!(
+            parse_hash("#/control?team=01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+            Route::Control {
+                tab: ControlTab::Anomalies,
+                query: ControlQuery {
+                    team: Some(oid()),
+                    ..ControlQuery::default()
+                },
+            }
+        );
+        assert_eq!(
+            parse_hash("#/control?bu=01ARZ3NDEKTSV4RRFFQ69G5FAV&vs=01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+            Route::Control {
+                tab: ControlTab::Anomalies,
+                query: ControlQuery {
+                    business_unit: Some(oid()),
+                    value_stream: Some(oid()),
+                    ..ControlQuery::default()
+                },
+            }
+        );
+        assert_eq!(
+            parse_hash("#/analysis?vs=01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+            Route::Analysis {
+                value_stream: Some(oid()),
+                capability: None,
             }
         );
     }
@@ -1279,6 +1449,25 @@ mod tests {
             Route::Search { q: "api".into() },
             Route::Control {
                 tab: ControlTab::Inventory,
+                query: ControlQuery::default(),
+            },
+            Route::Control {
+                tab: ControlTab::Anomalies,
+                query: ControlQuery {
+                    object: Some(oid()),
+                    business_unit: Some(oid()),
+                    value_stream: Some(oid()),
+                    team: Some(oid()),
+                    overdue: true,
+                },
+            },
+            Route::Analysis {
+                value_stream: Some(oid()),
+                capability: None,
+            },
+            Route::Analysis {
+                value_stream: None,
+                capability: Some(oid()),
             },
             Route::Element { id: oid() },
             Route::Relationship { id: oid() },

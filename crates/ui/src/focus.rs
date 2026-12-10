@@ -3,6 +3,10 @@
 //! Toute fiche d'objet construit un `FocusGraph` et obtient le même rendu :
 //! l'objet au centre, ses objets liés autour, les panneaux de lecture répartis
 //! en bandes au-dessus et en dessous du schéma.
+//!
+//! Les panneaux suivent trois familles : lecture et relations ouvertes,
+//! inventaire replié (`inventory_panel`). La famille décide de l'état, jamais
+//! l'écran : un objet déjà présent dans le schéma n'est pas répété à plat.
 
 use crate::components::glyph_icon;
 use crate::design::commands::interface_type_key;
@@ -131,10 +135,6 @@ impl PageFilter {
 
     pub(crate) fn options(&self) -> Vec<TypeOption> {
         self.options.clone()
-    }
-
-    pub(crate) fn is_hidden(&self, id: ObjectId) -> bool {
-        object_type_key(id).is_some_and(|key| self.hidden.get().contains(&key))
     }
 
     /// Vrai quand tous les objets sont masqués par leur type.
@@ -1172,14 +1172,92 @@ pub(crate) fn panel_visible(
     ids: Vec<ObjectId>,
     body: AnyView,
 ) -> AnyView {
+    panel_visible_with_class(title, filter, ids, "", body)
+}
+
+/// Carte de lecture pleine largeur, pour une séquence qui se lit d'un seul
+/// tenant (par exemple les étapes d'un value stream).
+pub(crate) fn panel_visible_wide(
+    title: &str,
+    filter: &PageFilter,
+    ids: Vec<ObjectId>,
+    body: AnyView,
+) -> AnyView {
+    panel_visible_with_class(title, filter, ids, " panel-wide", body)
+}
+
+fn panel_visible_with_class(
+    title: &str,
+    filter: &PageFilter,
+    ids: Vec<ObjectId>,
+    extra_class: &str,
+    body: AnyView,
+) -> AnyView {
     let hidden = hidden_by_type(filter, ids);
+    let class = format!("card{extra_class}");
     view! {
-        <section class="card" class:filtered-out=hidden>
+        <section class=class class:filtered-out=hidden>
             <header class="card-head"><h2>{title.to_string()}</h2></header>
             <div class="card-body">{body}</div>
         </section>
     }
     .into_any()
+}
+
+/// Panneau d'inventaire : objets déjà présents dans le schéma.
+///
+/// La famille « inventaire » est toujours repliée par défaut. Le titre et le
+/// compte restent visibles, donc l'utilisateur sait ce qu'il peut ouvrir sans
+/// payer la hauteur de la liste. Le contenu reste dans le DOM, accessible aux
+/// lecteurs d'écran et aux tests.
+pub(crate) fn inventory_panel(
+    title: &str,
+    filter: &PageFilter,
+    ids: Vec<ObjectId>,
+    body: AnyView,
+) -> AnyView {
+    inventory_panel_with_action(title, filter, ids, None, body)
+}
+
+/// Variante avec une action d'attache ou de création.
+///
+/// L'action est un frère du `<details>` : elle reste visible quand la liste est
+/// repliée, et un clic dessus ne déclenche pas l'ouverture du panneau.
+pub(crate) fn inventory_panel_with_action(
+    title: &str,
+    filter: &PageFilter,
+    ids: Vec<ObjectId>,
+    action: Option<AnyView>,
+    body: AnyView,
+) -> AnyView {
+    let hidden = hidden_by_type(filter, ids.clone());
+    let count_filter = filter.clone();
+    let count_ids = ids;
+    let title = title.to_string();
+    view! {
+        <section class="card inventory" class:filtered-out=hidden>
+            <details>
+                <summary class="card-head inventory-head">
+                    <h2>{title}</h2>
+                    <span class="inventory-count">
+                        {move || visible_count(&count_filter, &count_ids).to_string()}
+                    </span>
+                    <span class="inventory-chevron" aria-hidden="true">"›"</span>
+                </summary>
+                <div class="card-body">{body}</div>
+            </details>
+            {action.map(|action| view! { <div class="inventory-action">{action}</div> })}
+        </section>
+    }
+    .into_any()
+}
+
+/// Nombre de lignes qu'un inventaire afficherait avec le filtre courant.
+fn visible_count(filter: &PageFilter, ids: &[ObjectId]) -> usize {
+    let hidden = filter.hidden.get();
+    ids.iter()
+        .filter(|id| object_type_key(**id).is_none_or(|key| !hidden.contains(&key)))
+        .count()
 }
 
 /// Lignes visibles d'une liste, recalculées quand le filtre de page change.

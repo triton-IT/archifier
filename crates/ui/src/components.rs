@@ -6,7 +6,7 @@
 use crate::design_system::{SearchSelect, SelectOption};
 use crate::i18n::t;
 use crate::prefs;
-use crate::router::Route;
+use crate::router::{ControlTab, Route};
 use crate::state::{
     download_bundle, fmt_date, fmt_iso_date, input_value, parse_object_id, repo,
     storage_is_temporary, today_iso, App,
@@ -22,6 +22,99 @@ use leptos::prelude::*;
 /// Nombre maximal de lignes du tableau de comparaison inter-onglets.
 const EXTERNAL_DIFF_ROWS: usize = 100;
 
+/// Nombre de dérogations dont l'échéance de revue est passée.
+pub fn quality_overdue_count() -> usize {
+    let today = today_iso();
+    repo()
+        .quality_decisions()
+        .iter()
+        .filter(|decision| {
+            decision.status == archifier_core::QualityStatus::Waived
+                && decision
+                    .review_due_at
+                    .as_deref()
+                    .is_some_and(|due| due < today.as_str())
+        })
+        .count()
+}
+
+/// Résumé qualité local d'un objet.
+///
+/// Une page de lecture n'affiche pas la liste des anomalies : elle montre un
+/// signal et renvoie au Contrôle, filtré sur l'objet. Les validations
+/// bloquantes restent au point d'action (formulaire, publication).
+#[component]
+pub fn QualitySummary(id: ObjectId, signals: usize, completeness: usize) -> impl IntoView {
+    let href = Route::Control {
+        tab: ControlTab::Anomalies,
+        query: crate::router::ControlQuery {
+            object: Some(id),
+            ..Default::default()
+        },
+    }
+    .to_hash();
+    let count = |value: usize, singular: &str, plural: &str| {
+        format!("{value} {}", if value <= 1 { singular } else { plural })
+    };
+    let detail = match (signals, completeness) {
+        (0, 0) => "Aucun signal de conformité.".to_string(),
+        (signals, 0) => format!("{} à arbitrer.", count(signals, "signal", "signaux")),
+        (0, completeness) => {
+            format!("{} de complétude.", count(completeness, "point", "points"))
+        }
+        (signals, completeness) => format!(
+            "{} · {} de complétude.",
+            count(signals, "signal", "signaux"),
+            count(completeness, "point", "points")
+        ),
+    };
+    let decisions = repo().quality_decisions();
+    let acknowledged = decisions
+        .iter()
+        .filter(|decision| {
+            decision.object_id == Some(id)
+                && decision.status == archifier_core::QualityStatus::Acknowledged
+        })
+        .count();
+    let waived = decisions
+        .iter()
+        .filter(|decision| {
+            decision.object_id == Some(id)
+                && decision.status == archifier_core::QualityStatus::Waived
+        })
+        .count();
+    let today = today_iso();
+    let overdue = decisions
+        .iter()
+        .filter(|decision| {
+            decision.object_id == Some(id)
+                && decision.status == archifier_core::QualityStatus::Waived
+                && decision
+                    .review_due_at
+                    .as_deref()
+                    .is_some_and(|due| due < today.as_str())
+        })
+        .count();
+    let decision_detail = (acknowledged > 0 || waived > 0 || overdue > 0).then(|| {
+        let mut parts = vec![
+            count(acknowledged, "décision acquittée", "décisions acquittées"),
+            count(waived, "dérogation", "dérogations"),
+        ];
+        if overdue > 0 {
+            parts.push(format!(
+                "{} à revoir",
+                count(overdue, "dérogation", "dérogations")
+            ));
+        }
+        parts.join(" · ")
+    });
+    view! {
+        <p class="muted">{detail}</p>
+        {decision_detail.map(|detail| view! { <p class="muted small">{detail}</p> })}
+        <a class="btn small" href=href>"Ouvrir dans le Contrôle"</a>
+    }
+}
+
 #[component]
 pub fn Shell(app: App, children: Children) -> impl IntoView {
     Effect::new(move |_| {
@@ -30,6 +123,11 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
         let _ = app.context_date.get();
         app.save_context();
     });
+    let overdue_count = move || {
+        let _ = app.version.get();
+        quality_overdue_count()
+    };
+    let quality_banner_dismissed = RwSignal::new(false);
 
     view! {
         <div class="app">
@@ -69,10 +167,19 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                                         | Route::BusinessUnits { .. }
                                         | Route::Sites
                                         | Route::Control { .. }
+                                        | Route::Analysis { .. }
                                         | Route::Search { .. }
                                         | Route::Settings
                                 )
-                        >"⋯"</summary>
+                        >
+                            "⋯"
+                            {move || {
+                                let count = overdue_count();
+                                (count > 0).then(|| view! {
+                                    <span class="nav-alert" title="Dérogations à revoir">{count}</span>
+                                })
+                            }}
+                        </summary>
                         <div class="nav-more-panel">
                             <a
                                 href="#/atelier"
@@ -93,7 +200,20 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                                 href="#/control"
                                 class:active=move || matches!(app.route.get(), Route::Control { .. })
                                 aria-current=move || if matches!(app.route.get(), Route::Control { .. }) { "page" } else { "false" }
-                            >{t("nav.control")}</a>
+                            >
+                                {t("nav.control")}
+                                {move || {
+                                    let count = overdue_count();
+                                    (count > 0).then(|| view! {
+                                        <span class="nav-alert" title="Dérogations à revoir">{count}</span>
+                                    })
+                                }}
+                            </a>
+                            <a
+                                href="#/analysis"
+                                class:active=move || app.route.get().is_analysis()
+                                aria-current=move || if app.route.get().is_analysis() { "page" } else { "false" }
+                            >{t("nav.analysis")}</a>
                             <a
                                 href="#/search"
                                 title="Recherche globale (Ctrl+K)"
@@ -128,6 +248,23 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
             </header>
             <Banners app=app />
             <ExternalNotice app=app />
+            {move || {
+                let count = overdue_count();
+                (count > 0 && !quality_banner_dismissed.get()).then(|| view! {
+                    <div class="quality-banner" role="status">
+                        <strong>"Qualité : " {count.to_string()} " dérogation(s) à revoir."</strong>
+                        <a href="#/control/decisions?overdue=1">"Ouvrir le journal"</a>
+                        <button
+                            class="icon-btn"
+                            type="button"
+                            aria-label="Masquer l'alerte qualité"
+                            on:click=move |_| quality_banner_dismissed.set(true)
+                        >
+                            "×"
+                        </button>
+                    </div>
+                })
+            }}
             <div class="workspace">{children()}</div>
             <ToastHost app=app />
         </div>

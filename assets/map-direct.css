@@ -225,6 +225,21 @@
   text-transform: uppercase;
 }
 
+.map-pop-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.map-pop-link:hover {
+  background: var(--surface-2);
+}
+
 .map-layers-pop .map-lens-select {
   display: flex;
   flex-direction: column;

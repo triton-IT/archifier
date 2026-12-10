@@ -1,8 +1,10 @@
-//! Réglages : diagnostic de stockage, export/import, couverture des métamodèles.
+//! Réglages : diagnostic de stockage, export/import et administration système.
+//!
+//! Les contrôles qualité (anomalies, liens invalides, conformité du métamodèle)
+//! sont dans `/control` ; les analyses de couverture sont dans `/analysis`.
 
-use crate::components::{Card, Empty, PageHeader};
+use crate::components::{Card, PageHeader};
 use crate::state::{download_text, input_value, repo, storage_label, App};
-use archifier_core::LinkStatus;
 use leptos::prelude::*;
 
 #[component]
@@ -10,10 +12,6 @@ pub fn Settings(app: App) -> impl IntoView {
     let stats = move || {
         let _ = app.version.get();
         repo().stats()
-    };
-    let invalid_links = move || {
-        let _ = app.version.get();
-        repo().broken_links()
     };
     let (draft, set_draft) = signal(String::new());
     let (show_import, set_show_import) = signal(false);
@@ -38,12 +36,6 @@ pub fn Settings(app: App) -> impl IntoView {
         }
     };
 
-    let coverage = repo()
-        .metamodel()
-        .coverage()
-        .into_iter()
-        .collect::<Vec<_>>();
-
     let reset = move || {
         match repo().reset_storage() {
             Ok(()) => {
@@ -65,7 +57,7 @@ pub fn Settings(app: App) -> impl IntoView {
         <main class="page">
             <PageHeader
                 title="Réglages".into()
-                subtitle="Stockage, sauvegarde et couverture des métamodèles.".into()
+                subtitle="Stockage, sauvegarde et administration système.".into()
             />
 
             <div class="grid two-cols">
@@ -147,96 +139,6 @@ pub fn Settings(app: App) -> impl IntoView {
                         }
                     }}
                 </div>
-            </Card>
-
-            <Card title="Liens invalides".into()>
-                <p class="muted small">
-                    "Diagnostic en lecture seule : aucun lien n'est corrigé ni supprimé automatiquement."
-                </p>
-                {move || {
-                    let links = invalid_links();
-                    if links.is_empty() {
-                        return view! {
-                            <Empty text="Aucun lien invalide détecté.".into() />
-                        }.into_any();
-                    }
-                    view! {
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>"Code"</th>
-                                    <th>"Statut"</th>
-                                    <th>"Source"</th>
-                                    <th>"Cible"</th>
-                                    <th>"Contexte"</th>
-                                    <th>"Propriétaire"</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {links.into_iter().map(|diagnostic| {
-                                    let (label, badge) = match diagnostic.link.status {
-                                        LinkStatus::Broken => ("Cassé", "badge expired"),
-                                        LinkStatus::Archived => ("Archivé", "badge archived"),
-                                        LinkStatus::Ok => ("Valide", "badge ok"),
-                                    };
-                                    let target_uri = diagnostic.link.target_uri.clone();
-                                    let target_view = match diagnostic.target.clone() {
-                                        Some(target) => view! {
-                                            <a href=target.href>{target.name.clone()}</a>
-                                        }.into_any(),
-                                        None => view! {
-                                            <span class="muted">"objet absent"</span>
-                                        }.into_any(),
-                                    };
-                                    let owner_view = match diagnostic.owner.clone() {
-                                        Some(owner) => view! {
-                                            <a href=owner.href>{owner.name.clone()}</a>
-                                        }.into_any(),
-                                        None => view! { <span class="muted">"—"</span> }.into_any(),
-                                    };
-                                    view! {
-                                        <tr>
-                                            <td class="mono">{diagnostic.code.clone()}</td>
-                                            <td><span class=badge>{label}</span></td>
-                                            <td>
-                                                <a href=diagnostic.source.href.clone()>
-                                                    {diagnostic.source.name.clone()}
-                                                </a>
-                                            </td>
-                                            <td>
-                                                {target_view}
-                                                <div class="muted small mono">{target_uri}</div>
-                                            </td>
-                                            <td class="mono small">{diagnostic.context.clone()}</td>
-                                            <td>{owner_view}</td>
-                                        </tr>
-                                    }
-                                }).collect_view()}
-                            </tbody>
-                        </table>
-                    }.into_any()
-                }}
-            </Card>
-
-            <Card title="Couverture des métamodèles".into()>
-                <table class="table">
-                    <thead>
-                        <tr><th>"Profil"</th><th>"Classes"</th><th>"Relations"</th><th>"Paires auto-autorisées"</th></tr>
-                    </thead>
-                    <tbody>
-                        {coverage.into_iter().map(|(id, elements, relations, pairs)| view! {
-                            <tr>
-                                <td class="mono">{id}</td>
-                                <td>{elements}</td>
-                                <td>{relations}</td>
-                                <td>{pairs}</td>
-                            </tr>
-                        }).collect_view()}
-                    </tbody>
-                </table>
-                <p class="muted small">
-                    "Toute classe ou relation hors profil est refusée par le moteur avec un code explicite."
-                </p>
             </Card>
 
             <Card title="Réinitialisation".into()>

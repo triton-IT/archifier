@@ -8,13 +8,13 @@
 //! pleine largeur, les panneaux de lecture répartis au-dessus et en dessous.
 //! Seul le graphe central change avec le type d'objet.
 
-use crate::components::{EntityKind, FavoriteButton};
+use crate::components::{EntityKind, FavoriteButton, QualitySummary};
 use crate::design_system::{options_from_pairs, SearchSelect, SelectOption};
 use crate::entity_help::{EntityHelp, EntityHelpTopic};
 use crate::focus::{
-    build_focus_context, focus_context_card_with, focus_layout, hidden_by_type, items_list, panel,
-    panel_visible, visible_rows, ContextSide, ContextVisual, FocusGraph, FocusLink, FocusNode,
-    PageFilter,
+    build_focus_context, focus_context_card_with, focus_layout, hidden_by_type, inventory_panel,
+    inventory_panel_with_action, items_list, panel, panel_visible, panel_visible_wide,
+    visible_rows, ContextSide, ContextVisual, FocusGraph, FocusLink, FocusNode, PageFilter,
 };
 use crate::i18n::t;
 use crate::map::create::{
@@ -67,7 +67,7 @@ fn capability_coverage_label(coverage: u8) -> &'static str {
 /// `current` met en évidence la capacité ouverte ; `controls` accueille le
 /// sélecteur de value stream de la page capacité. La fiche value stream
 /// réutilise le même rendu sans sélecteur, avec un périmètre fixe.
-fn capability_heatmap_section(
+pub(crate) fn capability_heatmap_section(
     heatmap: &CapabilityHeatmap,
     current: Option<ObjectId>,
     section_id: &str,
@@ -606,6 +606,8 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
     let (completeness, signals): (Vec<MapAnomaly>, Vec<MapAnomaly>) = anomalies
         .into_iter()
         .partition(|issue| issue.is_completeness());
+    let quality_signals = signals.len();
+    let quality_completeness = completeness.len();
     let available_apps: Vec<(String, String)> = data
         .applications
         .iter()
@@ -625,7 +627,6 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
         .map(|capability| (capability.id.to_string(), capability.name.clone()))
         .collect();
     let has_value_stream = product.primary_value_stream_id.is_some();
-    let has_capability = !product.capability_ids.is_empty();
     let has_application = !product.application_ids.is_empty();
     let no_available_apps = available_apps.is_empty();
     let no_available_value_streams = available_value_streams.is_empty();
@@ -702,6 +703,26 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
             move || view! { <BusinessUnitCreate app=app product=id /> }.into_any(),
         ),
     ];
+    let application_action = if !no_available_apps {
+        Some(view! {
+            <AddApplication app=app product=id available=available_apps />
+            <p class="muted small">
+                "Le produit utilise des applications ; il ne les possède pas. Une application partagée est un couplage à arbitrer, pas une possession du produit."
+            </p>
+        }.into_any())
+    } else if !has_application {
+        Some(view! {
+            <a class="btn small" href="#/map">"Créer une application depuis la carte"</a>
+            <p class="muted small">
+                "Le produit utilise des applications ; il ne les possède pas. Une application partagée est un couplage à arbitrer, pas une possession du produit."
+            </p>
+        }.into_any())
+    } else {
+        None
+    };
+    let capability_action = (!no_available_capabilities).then(|| {
+        view! { <CapabilityAttach app=app product=id options=available_capabilities /> }.into_any()
+    });
     let context_card = focus_context_card_with(
         context_summary,
         context,
@@ -808,34 +829,15 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                                 <span class="card-icon tone-teal" aria-hidden="true">
                                     <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
                                 </span>
-                                <span>"Complétude"</span>
+                                <span>"Qualité"</span>
                             </h2>
                         </header>
                         <div class="card-body">
-                            <ul class="detail-list">
-                                <li>
-                                    <strong>{if has_value_stream { "✔" } else { "○" }}</strong>
-                                    <span class="muted small">" Value stream principal"</span>
-                                </li>
-                                <li>
-                                    <strong>{if has_capability { "✔" } else { "○" }}</strong>
-                                    <span class="muted small">" Capacité réalisée"</span>
-                                </li>
-                                <li>
-                                    <strong>{if has_application { "✔" } else { "○" }}</strong>
-                                    <span class="muted small">" Application utilisée"</span>
-                                </li>
-                            </ul>
-                            {(!completeness.is_empty()).then(|| view! {
-                                <ul class="anomaly-list">
-                                    {completeness.into_iter().map(|issue| view! {
-                                        <li>
-                                            <span class="badge">{issue.code}</span>
-                                            <span class="muted small">{issue.message}</span>
-                                        </li>
-                                    }).collect_view()}
-                                </ul>
-                            })}
+                            <QualitySummary
+                                id=id
+                                signals=quality_signals
+                                completeness=quality_completeness
+                            />
                         </div>
                     </section>
 
@@ -844,76 +846,6 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                 {context_card}
 
                 <aside class="entity-rail entity-rail-right" aria-label="Applications, capacités et interfaces">
-                    <section
-                        class="card"
-                        class:filtered-out=hidden_by_type(&filter, app_ids.clone())
-                    >
-                        <header class="card-head">
-                            <h2 class="card-title">
-                                <span class="card-icon tone-orange" aria-hidden="true">
-                                    <svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg>
-                                </span>
-                                <span>"Applications utilisées"</span>
-                            </h2>
-                        </header>
-                        <div class="card-body">
-                            {items_list(
-                                &filter,
-                                "Un produit en découverte peut ne pas encore avoir d'application.",
-                                app_links,
-                                |row| row.0,
-                                |(app_id, name, kind, lifecycle)| view! {
-                                    <li>
-                                        <a href=format!("#/applications/{app_id}")>{name}</a>
-                                        <span class="muted small">{format!("{kind} · {lifecycle}")}</span>
-                                    </li>
-                                }.into_any(),
-                            )}
-                            {(!no_available_apps).then(|| view! {
-                                <AddApplication app=app product=id available=available_apps />
-                            })}
-                            {(!has_application && no_available_apps).then(|| view! {
-                                <a class="btn small" href="#/map">
-                                    "Créer une application depuis la carte"
-                                </a>
-                            })}
-                            <p class="muted small">
-                                "Le produit utilise des applications ; il ne les possède pas. Une application partagée est un couplage à arbitrer, pas une possession du produit."
-                            </p>
-                        </div>
-                    </section>
-
-                    <section
-                        class="card"
-                        class:filtered-out=hidden_by_type(&filter, capability_ids.clone())
-                    >
-                        <header class="card-head">
-                            <h2 class="card-title">
-                                <span class="card-icon tone-blue" aria-hidden="true">
-                                    <svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>
-                                </span>
-                                <span>"Capacités réalisées"</span>
-                            </h2>
-                        </header>
-                        <div class="card-body">
-                            {items_list(
-                                &filter,
-                                "Aucune capacité réalisée pour l'instant.",
-                                capability_rows,
-                                |row| row.0,
-                                |(capability_id, name, criticality)| view! {
-                                    <li>
-                                        <a href=format!("#/capabilities/{capability_id}")>{name}</a>
-                                        <span class="muted small">{criticality}</span>
-                                    </li>
-                                }.into_any(),
-                            )}
-                            {(!no_available_capabilities).then(|| view! {
-                                <CapabilityAttach app=app product=id options=available_capabilities />
-                            })}
-                        </div>
-                    </section>
-
                     <section
                         class="card"
                         class:filtered-out=hidden_by_type(&filter, interface_ids.clone())
@@ -977,32 +909,43 @@ pub fn ProductPage(app: App, id: ObjectId) -> impl IntoView {
                         </div>
                     </section>
 
-                    <section class="card">
-                        <header class="card-head">
-                            <h2 class="card-title">
-                                <span class="card-icon tone-red" aria-hidden="true">
-                                    <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
-                                </span>
-                                <span>"Signaux du produit"</span>
-                            </h2>
-                        </header>
-                        <div class="card-body">
-                            {if signals.is_empty() {
-                                view! { <p class="empty">"Aucun signal sur ce produit."</p> }.into_any()
-                            } else {
-                                view! {
-                                    <ul class="anomaly-list">
-                                        {signals.into_iter().map(|issue| view! {
-                                            <li class=if issue.blocking { "blocking" } else { "" }>
-                                                <span class="badge warn">{issue.code}</span>
-                                                <span>{issue.message}</span>
-                                            </li>
-                                        }).collect_view()}
-                                    </ul>
-                                }.into_any()
-                            }}
-                        </div>
-                    </section>
+                    {inventory_panel_with_action(
+                        "Applications utilisées",
+                        &filter,
+                        app_ids.clone(),
+                        application_action,
+                        items_list(
+                            &filter,
+                            "Un produit en découverte peut ne pas encore avoir d'application.",
+                            app_links,
+                            |row| row.0,
+                            |(app_id, name, kind, lifecycle)| view! {
+                                <li>
+                                    <a href=format!("#/applications/{app_id}")>{name}</a>
+                                    <span class="muted small">{format!("{kind} · {lifecycle}")}</span>
+                                </li>
+                            }.into_any(),
+                        ),
+                    )}
+
+                    {inventory_panel_with_action(
+                        "Capacités réalisées",
+                        &filter,
+                        capability_ids.clone(),
+                        capability_action,
+                        items_list(
+                            &filter,
+                            "Aucune capacité réalisée pour l'instant.",
+                            capability_rows,
+                            |row| row.0,
+                            |(capability_id, name, criticality)| view! {
+                                <li>
+                                    <a href=format!("#/capabilities/{capability_id}")>{name}</a>
+                                    <span class="muted small">{criticality}</span>
+                                </li>
+                            }.into_any(),
+                        ),
+                    )}
                 </aside>
             </div>
         </main>
@@ -1298,46 +1241,22 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
             }
             .into_any(),
         ),
-        panel_visible(
+        inventory_panel_with_action(
             "Produits possédés",
             &filter,
             product_row_ids,
-            view! {
-                {items_list(
-                    &filter,
-                    "Aucun produit possédé.",
-                    product_rows,
-                    |row| row.0,
-                    |(product_id, name, detail)| view! {
-                        <li>
-                            <a href=format!("#/products/{product_id}")>{name}</a>
-                            <span class="muted small">{detail}</span>
-                        </li>
-                    }.into_any(),
-                )}
-                {(product_count == 0).then(|| view! {
-                    <a class="btn small" href="#/products">"Créer un produit"</a>
-                })}
-            }
-            .into_any(),
-        ),
-    ];
-
-    let right_panels = vec![
-        panel("Membres", team_members_panel(app, id)),
-        panel_visible(
-            "Applications opérées",
-            &filter,
-            app_row_ids,
+            (product_count == 0).then(|| {
+                view! { <a class="btn small" href="#/products">"Créer un produit"</a> }.into_any()
+            }),
             items_list(
                 &filter,
-                "Aucune application opérée.",
-                app_rows,
+                "Aucun produit possédé.",
+                product_rows,
                 |row| row.0,
-                |(app_id, name, detail)| {
+                |(product_id, name, detail)| {
                     view! {
                         <li>
-                            <a href=format!("#/applications/{app_id}")>{name}</a>
+                            <a href=format!("#/products/{product_id}")>{name}</a>
                             <span class="muted small">{detail}</span>
                         </li>
                     }
@@ -1345,6 +1264,10 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
                 },
             ),
         ),
+    ];
+
+    let right_panels = vec![
+        panel("Membres", team_members_panel(app, id)),
         panel_visible(
             "Interfaces fournies",
             &filter,
@@ -1374,6 +1297,26 @@ pub fn TeamPage(app: App, id: ObjectId) -> impl IntoView {
                 |(interface_id, name)| {
                     view! {
                         <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
+                    }
+                    .into_any()
+                },
+            ),
+        ),
+        inventory_panel(
+            "Applications opérées",
+            &filter,
+            app_row_ids,
+            items_list(
+                &filter,
+                "Aucune application opérée.",
+                app_rows,
+                |row| row.0,
+                |(app_id, name, detail)| {
+                    view! {
+                        <li>
+                            <a href=format!("#/applications/{app_id}")>{name}</a>
+                            <span class="muted small">{detail}</span>
+                        </li>
                     }
                     .into_any()
                 },
@@ -1617,9 +1560,10 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
         .iter()
         .flat_map(|stage| stage.capability_ids.iter().copied())
         .collect();
-    // Le schéma montre tous les produits et capacités des étapes. Les panneaux
-    // du dessous reprennent exactement ce périmètre : un objet du schéma ne
-    // doit jamais sembler orphelin faute d'être listé.
+    // Le schéma montre tous les produits et capacités des étapes. Les inventaires
+    // repliés du dessous reprennent ce périmètre : un objet du schéma est toujours
+    // atteignable, mais la répétition visuelle reste optionnelle. Les listes
+    // ajoutent le rôle, le nombre d'étapes et le tri alphabétique.
     let mut product_rows: Vec<(ObjectId, String, String)> = product_ids
         .iter()
         .filter_map(|product_id| {
@@ -1738,17 +1682,43 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
         .and_then(|unit_id| data.business_unit(unit_id))
         .map(|unit| format!(" · business unit {}", unit.name))
         .unwrap_or_default();
-    let coverage_section = capability_heatmap_section(
-        &coverage_heatmap,
-        None,
-        "value-stream-capability-map",
-        "Couverture capacitaire",
-        Some(format!(
-            "Périmètre : {}{} · les capacités habilitantes restent visibles.",
-            stream.name, business_unit_note
-        )),
-        None,
+    // La fiche value stream garde un résumé, pas un tableau de bord : la
+    // heatmap complète est une lecture d'analyse, dans `/analysis`.
+    let coverage_summary = format!(
+        "{} · {} couvertes · {} écarts · {} partagées",
+        plural(coverage_heatmap.total, "capacité", "capacités"),
+        coverage_heatmap.covered,
+        coverage_heatmap.gaps,
+        coverage_heatmap.shared
     );
+    let coverage_href = Route::Analysis {
+        value_stream: Some(id),
+        capability: None,
+    }
+    .to_hash();
+    let coverage_section = view! {
+        <section
+            class="capability-heatmap capability-heatmap-compact"
+            aria-labelledby="value-stream-capability-map-title"
+        >
+            <header class="capability-heatmap-head">
+                <div>
+                    <h2 id="value-stream-capability-map-title">"Couverture capacitaire"</h2>
+                    <p class="muted">{coverage_summary}</p>
+                    <p class="muted small">
+                        {format!(
+                            "Périmètre : {}{} · les capacités habilitantes restent visibles.",
+                            stream.name, business_unit_note
+                        )}
+                    </p>
+                </div>
+                <div class="capability-heatmap-tools">
+                    <a class="btn small" href=coverage_href>"Analyser la couverture"</a>
+                </div>
+            </header>
+        </section>
+    }
+    .into_any();
     let authored_views: Vec<(ObjectId, String, String)> = repo()
         .views_for_subject(id)
         .into_iter()
@@ -1789,41 +1759,7 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
     )];
 
     let right_panels = vec![
-        panel_visible(
-            "Produits contributeurs",
-            &filter,
-            product_row_ids,
-            items_list(
-                &filter,
-                "Aucun produit rattaché à ce value stream.",
-                product_rows,
-                |row| row.0,
-                |(product_id, name, detail)| view! {
-                    <li>
-                        <a href=format!("#/products/{product_id}")>{name}</a>
-                        <span class="muted small">{detail}</span>
-                    </li>
-                }.into_any(),
-            ),
-        ),
-        panel_visible(
-            "Capacités habilitantes",
-            &filter,
-            capability_row_ids,
-            items_list(
-                &filter,
-                "Aucune capacité habilitante sur ce value stream.",
-                capability_rows,
-                |row| row.0,
-                |(capability_id, name, detail)| view! {
-                    <li>
-                        <a href=format!("#/capabilities/{capability_id}")>{name}</a>
-                        <span class="muted small">{detail}</span>
-                    </li>
-                }.into_any(),
-            ),
-        ),
-        panel_visible(
+        panel_visible_wide(
             "Étapes ordonnées",
             &filter,
             stage_ids,
@@ -1872,6 +1808,40 @@ pub fn ValueStreamPage(app: App, id: ObjectId) -> impl IntoView {
                 <a class="btn small" href=new_view_href>{t("map.views.create")}</a>
             }
             .into_any(),
+        ),
+        inventory_panel(
+            "Produits contributeurs",
+            &filter,
+            product_row_ids,
+            items_list(
+                &filter,
+                "Aucun produit rattaché à ce value stream.",
+                product_rows,
+                |row| row.0,
+                |(product_id, name, detail)| view! {
+                    <li>
+                        <a href=format!("#/products/{product_id}")>{name}</a>
+                        <span class="muted small">{detail}</span>
+                    </li>
+                }.into_any(),
+            ),
+        ),
+        inventory_panel(
+            "Capacités habilitantes",
+            &filter,
+            capability_row_ids,
+            items_list(
+                &filter,
+                "Aucune capacité habilitante sur ce value stream.",
+                capability_rows,
+                |row| row.0,
+                |(capability_id, name, detail)| view! {
+                    <li>
+                        <a href=format!("#/capabilities/{capability_id}")>{name}</a>
+                        <span class="muted small">{detail}</span>
+                    </li>
+                }.into_any(),
+            ),
         ),
     ];
 
@@ -2046,7 +2016,7 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
     );
     let stream_href = format!("#/value-streams/{value_stream}");
 
-    let left_panels = vec![panel_visible(
+    let left_panels = vec![inventory_panel(
         "Produits contributeurs",
         &filter,
         product_ids,
@@ -2066,6 +2036,22 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
 
     let right_panels = vec![
         panel_visible(
+            "Traçabilité BPMN",
+            &filter,
+            process_ids,
+            items_list(
+                &filter,
+                "Aucun processus BPMN n'est rattaché à cette étape.",
+                stage.process_ids.clone(),
+                |id| *id,
+                |process_id| {
+                    view! {
+                    <li><a href=format!("#/view/elements/{process_id}")>"Ouvrir le processus BPMN"</a></li>
+                }.into_any()
+                },
+            ),
+        ),
+        inventory_panel(
             "Capacités",
             &filter,
             capability_ids,
@@ -2079,22 +2065,6 @@ pub fn ValueStreamStagePage(app: App, value_stream: ObjectId, stage: ObjectId) -
                         <li><a href=format!("#/capabilities/{capability_id}")>{name}</a></li>
                     }
                     .into_any()
-                },
-            ),
-        ),
-        panel_visible(
-            "Traçabilité BPMN",
-            &filter,
-            process_ids,
-            items_list(
-                &filter,
-                "Aucun processus BPMN n'est rattaché à cette étape.",
-                stage.process_ids.clone(),
-                |id| *id,
-                |process_id| {
-                    view! {
-                    <li><a href=format!("#/view/elements/{process_id}")>"Ouvrir le processus BPMN"</a></li>
-                }.into_any()
                 },
             ),
         ),
@@ -2182,78 +2152,47 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
         cursor = parent.parent_id;
     }
     ancestors.reverse();
-    let selected_stream = RwSignal::new(None::<ObjectId>);
-    let stream_options = {
-        let mut streams: Vec<(String, String)> = data
-            .value_streams
-            .iter()
-            .map(|stream| (stream.id.to_string(), stream.name.clone()))
-            .collect();
-        streams.sort_by(|left, right| left.1.cmp(&right.1));
-        let mut options = vec![SelectOption::new("", "Tous les value streams")];
-        options.extend(options_from_pairs(streams));
-        options
-    };
-    let stream_names: Vec<(ObjectId, String)> = data
-        .value_streams
-        .iter()
-        .map(|stream| (stream.id, stream.name.clone()))
-        .collect();
-    let context_bu_name = context_bu
-        .and_then(|id| data.business_unit(id))
-        .map(|unit| unit.name.clone());
-    let selected_stream_value = Signal::derive(move || {
-        selected_stream
-            .get()
-            .map(|stream_id| stream_id.to_string())
-            .unwrap_or_default()
-    });
-    let heatmap_data = data.clone();
-    let heatmap = Memo::new(move |_| {
-        capability_heatmap(
-            &heatmap_data,
-            CapabilityHeatmapScope {
-                business_unit: context_bu,
-                value_stream: selected_stream.get(),
-            },
-        )
-    });
-    let heatmap_section = move || {
-        let heatmap = heatmap.get();
-        let scope_note = selected_stream.get().and_then(|stream_id| {
-            stream_names
-                .iter()
-                .find(|(candidate, _)| *candidate == stream_id)
-                .map(|(_, name)| match &context_bu_name {
-                    Some(unit) => format!("Périmètre : {name} · business unit {unit}"),
-                    None => format!("Périmètre : {name}"),
-                })
-        });
-        let controls = Some(
-            view! {
-                <label class="capability-heatmap-scope">
-                    <span>"Value stream de lecture"</span>
-                    <SearchSelect
-                        aria_label="Value stream de lecture"
-                        options=stream_options.clone()
-                        selected=selected_stream_value
-                        on_change=Callback::new(move |value: String| {
-                            selected_stream.set(parse_object_id(&value));
-                        })
-                    />
-                </label>
-            }
-            .into_any(),
-        );
-        capability_heatmap_section(
-            &heatmap,
-            Some(id),
-            "capability-map",
-            "Capability map",
-            scope_note,
-            controls,
-        )
-    };
+    // La fiche capacité garde un résumé et un lien ; la capability map
+    // complète (filtre value stream, hiérarchie, écarts) vit dans `/analysis`.
+    let coverage_href = Route::Analysis {
+        value_stream: None,
+        capability: Some(id),
+    }
+    .to_hash();
+    let coverage = capability_heatmap(
+        &data,
+        CapabilityHeatmapScope {
+            business_unit: context_bu,
+            value_stream: None,
+        },
+    );
+    let coverage_summary = format!(
+        "{} · {} couvertes · {} écarts · {} partagées",
+        plural(coverage.total, "capacité", "capacités"),
+        coverage.covered,
+        coverage.gaps,
+        coverage.shared
+    );
+    let heatmap_section = view! {
+        <section
+            class="capability-heatmap capability-heatmap-compact"
+            aria-labelledby="capability-map-title"
+        >
+            <header class="capability-heatmap-head">
+                <div>
+                    <h2 id="capability-map-title">"Capability map"</h2>
+                    <p class="muted">{coverage_summary}</p>
+                    <p class="muted small">
+                        "La hiérarchie, la maturité et les écarts détaillés sont dans l’espace Analyse."
+                    </p>
+                </div>
+                <div class="capability-heatmap-tools">
+                    <a class="btn small" href=coverage_href>"Analyser la capability map"</a>
+                </div>
+            </header>
+        </section>
+    }
+    .into_any();
     let mut capability_scope = BTreeSet::new();
     capability_scope.insert(id);
     capability_scope.extend(
@@ -2420,23 +2359,6 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
             .into_any(),
         ),
         panel_visible(
-            "Réalisée par",
-            &filter,
-            product_row_ids,
-            items_list(
-                &filter,
-                "Aucun produit réalisateur.",
-                product_rows,
-                |row| row.0,
-                |(product_id, name)| {
-                    view! {
-                        <li><a href=format!("#/products/{product_id}")>{name}</a></li>
-                    }
-                    .into_any()
-                },
-            ),
-        ),
-        panel_visible(
             "Étapes de value stream",
             &filter,
             stage_ids,
@@ -2454,26 +2376,26 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
                 },
             ),
         ),
-    ];
-
-    let right_panels = vec![
-        panel_visible(
-            "Supportée par",
+        inventory_panel(
+            "Réalisée par",
             &filter,
-            application_row_ids,
+            product_row_ids,
             items_list(
                 &filter,
-                "Aucune application de support.",
-                application_rows,
+                "Aucun produit réalisateur.",
+                product_rows,
                 |row| row.0,
-                |(application_id, name)| {
+                |(product_id, name)| {
                     view! {
-                        <li><a href=format!("#/applications/{application_id}")>{name}</a></li>
+                        <li><a href=format!("#/products/{product_id}")>{name}</a></li>
                     }
                     .into_any()
                 },
             ),
         ),
+    ];
+
+    let right_panels = vec![
         panel_visible(
             &t("map.views.title"),
             &filter,
@@ -2494,6 +2416,23 @@ pub fn CapabilityPage(app: App, id: ObjectId) -> impl IntoView {
                 <a class="btn small" href=new_view_href>{t("map.views.create")}</a>
             }
             .into_any(),
+        ),
+        inventory_panel(
+            "Supportée par",
+            &filter,
+            application_row_ids,
+            items_list(
+                &filter,
+                "Aucune application de support.",
+                application_rows,
+                |row| row.0,
+                |(application_id, name)| {
+                    view! {
+                        <li><a href=format!("#/applications/{application_id}")>{name}</a></li>
+                    }
+                    .into_any()
+                },
+            ),
         ),
     ];
 
@@ -2608,6 +2547,7 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
         .into_iter()
         .filter(|issue| issue.object_id == Some(id))
         .collect();
+    let quality_signals = anomalies.len();
     let team_name = team
         .map(|team| team.name.clone())
         .unwrap_or_else(|| "Aucune équipe opératrice".into());
@@ -2809,7 +2749,11 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
             }
             .into_any(),
         ),
-        panel_visible(
+        panel(
+            "Qualité",
+            view! { <QualitySummary id=id signals=quality_signals completeness=0 /> }.into_any(),
+        ),
+        inventory_panel(
             "Produits servis",
             &filter,
             product_row_ids,
@@ -2829,48 +2773,12 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
                 },
             ),
         ),
-        panel(
-            "Signaux",
-            if anomalies.is_empty() {
-                view! { <p class="empty">"Aucun signal sur cette application."</p> }.into_any()
-            } else {
-                view! {
-                    <ul class="anomaly-list">
-                        {anomalies.into_iter().map(|issue| view! {
-                            <li class=if issue.blocking { "blocking" } else { "" }>
-                                <span class="badge warn">{issue.code}</span>
-                                <span>{issue.message}</span>
-                            </li>
-                        }).collect_view()}
-                    </ul>
-                }
-                .into_any()
-            },
-        ),
     ];
 
+    let deployment_action = (!available_nodes.is_empty())
+        .then(|| view! { <DeployApp app=app application=id nodes=available_nodes /> }.into_any());
+
     let right_panels = vec![
-        panel_visible(
-            "Composants",
-            &filter,
-            component_ids,
-            items_list(
-                &filter,
-                if is_leaf_application {
-                    "Application feuille assumée : aucun composant n'est attendu à ce niveau."
-                } else {
-                    "Cette application n'a pas encore de composant. Ajoutez le premier, ou déclarez-la comme application feuille."
-                },
-                component_rows,
-                |row| row.0,
-                move |(component_id, name, kind)| view! {
-                    <li>
-                        <a href=format!("#/applications/{id}/components/{component_id}")>{name}</a>
-                        <span class="muted small">{kind}</span>
-                    </li>
-                }.into_any(),
-            ),
-        ),
         panel_visible(
             "Interfaces fournies",
             &filter,
@@ -2890,28 +2798,44 @@ pub fn ApplicationPage(app: App, id: ObjectId) -> impl IntoView {
                 }.into_any(),
             ),
         ),
-        panel_visible(
+        inventory_panel_with_action(
             "Déploiement",
             &filter,
             node_ids,
-            view! {
-                {items_list(
-                    &filter,
-                    "Aucun nœud de déploiement.",
-                    nodes,
-                    |node| node.id,
-                    |node| view! {
-                        <li>
-                            <a href=format!("#/infrastructure/{}", node.id)>{node.name.clone()}</a>
-                            <span class="muted small">{node.kind.label()}</span>
-                        </li>
-                    }.into_any(),
-                )}
-                {(!available_nodes.is_empty()).then(|| view! {
-                    <DeployApp app=app application=id nodes=available_nodes />
-                })}
-            }
-            .into_any(),
+            deployment_action,
+            items_list(
+                &filter,
+                "Aucun nœud de déploiement.",
+                nodes,
+                |node| node.id,
+                |node| view! {
+                    <li>
+                        <a href=format!("#/infrastructure/{}", node.id)>{node.name.clone()}</a>
+                        <span class="muted small">{node.kind.label()}</span>
+                    </li>
+                }.into_any(),
+            ),
+        ),
+        inventory_panel(
+            "Composants",
+            &filter,
+            component_ids,
+            items_list(
+                &filter,
+                if is_leaf_application {
+                    "Application feuille assumée : aucun composant n'est attendu à ce niveau."
+                } else {
+                    "Cette application n'a pas encore de composant. Ajoutez le premier, ou déclarez-la comme application feuille."
+                },
+                component_rows,
+                |row| row.0,
+                move |(component_id, name, kind)| view! {
+                    <li>
+                        <a href=format!("#/applications/{id}/components/{component_id}")>{name}</a>
+                        <span class="muted small">{kind}</span>
+                    </li>
+                }.into_any(),
+            ),
         ),
     ];
 
@@ -3163,26 +3087,6 @@ pub fn ComponentPage(app: App, application: ObjectId, component: ObjectId) -> im
 
     let right_panels = vec![
         panel_visible(
-            "Interfaces fournies",
-            &filter,
-            interface_ids,
-            items_list(
-                &filter,
-                "Ce composant ne fournit aucune interface.",
-                interface_rows,
-                |row| row.0,
-                |(interface_id, name, detail)| {
-                    view! {
-                        <li>
-                            <a href=format!("#/interfaces/{interface_id}")>{name}</a>
-                            <span class="muted small">{detail}</span>
-                        </li>
-                    }
-                    .into_any()
-                },
-            ),
-        ),
-        panel_visible(
             "Déploiement",
             &filter,
             node_row_ids,
@@ -3195,6 +3099,26 @@ pub fn ComponentPage(app: App, application: ObjectId, component: ObjectId) -> im
                     view! {
                         <li>
                             <a href=format!("#/infrastructure/{node_id}")>{name}</a>
+                            <span class="muted small">{detail}</span>
+                        </li>
+                    }
+                    .into_any()
+                },
+            ),
+        ),
+        inventory_panel(
+            "Interfaces fournies",
+            &filter,
+            interface_ids,
+            items_list(
+                &filter,
+                "Ce composant ne fournit aucune interface.",
+                interface_rows,
+                |row| row.0,
+                |(interface_id, name, detail)| {
+                    view! {
+                        <li>
+                            <a href=format!("#/interfaces/{interface_id}")>{name}</a>
                             <span class="muted small">{detail}</span>
                         </li>
                     }
@@ -3499,45 +3423,57 @@ pub fn MapInterfacePage(app: App, id: ObjectId) -> impl IntoView {
         ),
     ];
 
-    let right_panels = vec![panel_visible(
+    let consumer_action = {
+        let attach = match latest_version {
+            Some(version) if !candidates.is_empty() => Some(
+                view! {
+                    <ConsumptionCreate
+                        app=app
+                        version=version.id
+                        candidates=candidates
+                    />
+                }
+                .into_any(),
+            ),
+            Some(_) => None,
+            None => Some(
+                view! {
+                    <p class="muted small">"Publiez une version avant d'ajouter un consommateur."</p>
+                }
+                .into_any(),
+            ),
+        };
+        Some(
+            view! {
+                {attach}
+                <p class="muted small">
+                    "Une consommation référence toujours une version précise. Une rupture crée une nouvelle version ; les consommateurs existants restent attachés à l'ancienne."
+                </p>
+            }
+            .into_any(),
+        )
+    };
+
+    let right_panels = vec![inventory_panel_with_action(
         "Consommateurs",
         &filter,
         consumer_ids,
-        view! {
-            {items_list(
-                &filter,
-                "Aucun consommateur versionné.",
-                consumers,
-                |row| row.0,
-                |(_consumer_id, label, kind, criticality)| view! {
+        consumer_action,
+        items_list(
+            &filter,
+            "Aucun consommateur versionné.",
+            consumers,
+            |row| row.0,
+            |(_consumer_id, label, kind, criticality)| {
+                view! {
                     <li>
                         <strong>{label}</strong>
                         <span class="muted small">{format!("{kind} · {criticality}")}</span>
                     </li>
-                }.into_any(),
-            )}
-            {if let Some(version) = latest_version {
-                if !candidates.is_empty() {
-                    view! {
-                        <ConsumptionCreate
-                            app=app
-                            version=version.id
-                            candidates=candidates
-                        />
-                    }.into_any()
-                } else {
-                    ().into_any()
                 }
-            } else {
-                view! {
-                    <p class="muted small">"Publiez une version avant d'ajouter un consommateur."</p>
-                }.into_any()
-            }}
-            <p class="muted small">
-                "Une consommation référence toujours une version précise. Une rupture crée une nouvelle version ; les consommateurs existants restent attachés à l'ancienne."
-            </p>
-        }
-        .into_any(),
+                .into_any()
+            },
+        ),
     )];
 
     let create_options = vec![
@@ -3858,23 +3794,6 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
             }
             .into_any(),
         ),
-        panel_visible(
-            "Interfaces techniques",
-            &filter,
-            interface_row_ids,
-            items_list(
-                &filter,
-                "Aucune interface technique exposée par ce nœud.",
-                interface_rows,
-                |row| row.0,
-                |(interface_id, name)| {
-                    view! {
-                        <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
-                    }
-                    .into_any()
-                },
-            ),
-        ),
         panel(
             "Géographie du déploiement",
             view! {
@@ -3894,9 +3813,26 @@ pub fn InfrastructurePage(app: App, id: ObjectId) -> impl IntoView {
             }
             .into_any(),
         ),
+        inventory_panel(
+            "Interfaces techniques",
+            &filter,
+            interface_row_ids,
+            items_list(
+                &filter,
+                "Aucune interface technique exposée par ce nœud.",
+                interface_rows,
+                |row| row.0,
+                |(interface_id, name)| {
+                    view! {
+                        <li><a href=format!("#/interfaces/{interface_id}")>{name}</a></li>
+                    }
+                    .into_any()
+                },
+            ),
+        ),
     ];
 
-    let right_panels = vec![panel_visible(
+    let right_panels = vec![inventory_panel(
         "Applications déployées",
         &filter,
         application_row_ids,

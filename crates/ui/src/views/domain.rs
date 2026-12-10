@@ -2,7 +2,7 @@
 
 use crate::components::{
     date_or_dash, openapi_status_badge, openapi_status_code, openapi_status_label, Card, DiffTable,
-    Empty, ExportMarkdownButton, LifecycleBadge, TemporalBadge,
+    Empty, ExportMarkdownButton, LifecycleBadge, QualitySummary, TemporalBadge,
 };
 use crate::state::{fmt_date, input_value, is_checked, read_text_file, repo, selected_file, App};
 use archifier_core::{DiagramNotation, InterfaceCategory, Notation, ObjectId};
@@ -406,18 +406,14 @@ pub fn DomainView(app: App, id: ObjectId) -> impl IntoView {
                         }}
 
                         {move || {
-                            if view_model.anomalies.is_empty() {
+                            let signals = view_model.anomalies.len();
+                            if signals == 0 {
                                 return ().into_any();
                             }
                             view! {
                                 <section class="anomalies">
-                                    <h2>"Anomalies"</h2>
-                                    {view_model.anomalies.clone().into_iter().map(|anomaly| view! {
-                                        <a class="anomaly" href=anomaly.href>
-                                            <code>{anomaly.code.as_str()}</code>
-                                            <span>{anomaly.message}</span>
-                                        </a>
-                                    }).collect_view()}
+                                    <h2>"Qualité"</h2>
+                                    <QualitySummary id=id signals=signals completeness=0 />
                                 </section>
                             }.into_any()
                         }}

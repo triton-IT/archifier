@@ -66,6 +66,37 @@ pub fn LandscapePage(app: App) -> impl IntoView {
     let mode = RwSignal::new(LandscapeView::ValueStreams);
     let search = RwSignal::new(String::new());
 
+    let quality = repo().quality_decisions();
+    let quality_open = quality
+        .iter()
+        .filter(|decision| decision.status == archifier_core::QualityStatus::Open)
+        .count();
+    let quality_acknowledged = quality
+        .iter()
+        .filter(|decision| decision.status == archifier_core::QualityStatus::Acknowledged)
+        .count();
+    let quality_waived = quality
+        .iter()
+        .filter(|decision| decision.status == archifier_core::QualityStatus::Waived)
+        .count();
+    let quality_overdue = crate::components::quality_overdue_count();
+    let quality_meta = if quality.is_empty() {
+        "Aucune décision".to_string()
+    } else if quality_overdue > 0 {
+        format!(
+            "{quality_open} ouvertes · {quality_acknowledged} acquittées · {quality_waived} dérogées · {quality_overdue} à revoir"
+        )
+    } else {
+        format!(
+            "{quality_open} ouvertes · {quality_acknowledged} acquittées · {quality_waived} dérogées"
+        )
+    };
+    let quality_href = if quality_overdue > 0 {
+        "#/control/decisions?overdue=1"
+    } else {
+        "#/control/decisions"
+    };
+
     let empty = data.is_empty();
     let reference_iso = app.context_date.get();
     let reference = fmt_iso_date(&reference_iso);
@@ -395,7 +426,11 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                                 "Security Architecture",
                                 "Trust zones · Risks · IAM",
                                 "À structurer",
-                                &Route::Control { tab: ControlTab::Coverage }.to_hash(),
+                                &Route::Control {
+                                    tab: ControlTab::Coverage,
+                                    query: crate::router::ControlQuery::default(),
+                                }
+                                .to_hash(),
                                 "#i-lock",
                                 "tone-red",
                                 true,
@@ -413,6 +448,13 @@ pub fn LandscapePage(app: App) -> impl IntoView {
                             </div>
                         </header>
                         <div class="landscape-governance">
+                            {governance_card(
+                                "Qualité",
+                                "Décisions & dérogations",
+                                &quality_meta,
+                                quality_href,
+                                "#i-check",
+                            )}
                             {governance_card(
                                 "Roadmaps",
                                 "Vues & Stories de transformation",

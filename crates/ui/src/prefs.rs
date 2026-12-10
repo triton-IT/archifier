@@ -13,7 +13,16 @@ use std::collections::BTreeSet;
 const FAVORITES: &str = "archifier:explorer:favorites";
 const RECENTS: &str = "archifier:explorer:recents";
 const SAVED_VIEWS: &str = "archifier:explorer:saved-views";
+const QUALITY_EXPORTS: &str = "archifier:quality:exports";
 const RECENT_LIMIT: usize = 20;
+const EXPORT_LIMIT: usize = 20;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExportRecord {
+    pub at: String,
+    pub kind: String,
+    pub file: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
@@ -118,4 +127,31 @@ pub fn delete_view(id: &str) {
     let mut views = saved_views();
     views.retain(|view| view.id != id);
     write(&user_key(SAVED_VIEWS), &views);
+}
+
+/// Historique local des exports qualité (diagnostic, pas un fait d'architecture).
+pub fn quality_exports() -> Vec<ExportRecord> {
+    read::<Vec<ExportRecord>>(&user_key(QUALITY_EXPORTS))
+}
+
+pub fn clear_quality_exports() {
+    write(&user_key(QUALITY_EXPORTS), &Vec::<ExportRecord>::new());
+}
+
+pub fn record_quality_export(kind: &str, file: &str) {
+    let at = js_sys::Date::new_0()
+        .to_iso_string()
+        .as_string()
+        .unwrap_or_default();
+    let mut records = quality_exports();
+    records.insert(
+        0,
+        ExportRecord {
+            at,
+            kind: kind.to_string(),
+            file: file.to_string(),
+        },
+    );
+    records.truncate(EXPORT_LIMIT);
+    write(&user_key(QUALITY_EXPORTS), &records);
 }

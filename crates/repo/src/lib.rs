@@ -9,6 +9,7 @@ pub mod export;
 pub mod hierarchy;
 pub mod map;
 pub mod openapi;
+pub mod quality;
 pub mod review_compare;
 pub mod seed;
 pub mod storage;

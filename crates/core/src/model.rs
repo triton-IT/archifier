@@ -1016,6 +1016,102 @@ pub struct AuditEvent {
     pub metadata: Value,
 }
 
+/// Décision de traitement d'une anomalie de contrôle.
+///
+/// La clé fonctionnelle est `(code, object_id)`. Une anomalie sans décision
+/// reste `OPEN` ; une décision est persistée dans le snapshot et suit donc la
+/// sauvegarde et l'import.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QualityDecision {
+    pub code: String,
+    #[serde(default)]
+    pub object_id: Option<ObjectId>,
+    pub status: QualityStatus,
+    #[serde(default)]
+    pub owner: Option<String>,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub updated_at: String,
+    /// Échéance de revue d'une dérogation, au format ISO `AAAA-MM-JJ`.
+    #[serde(default)]
+    pub review_due_at: Option<String>,
+    /// Journal des changements de décision, du plus ancien au plus récent.
+    #[serde(default)]
+    pub history: Vec<QualityDecisionEvent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QualityDecisionEvent {
+    pub at: String,
+    #[serde(default)]
+    pub from: Option<QualityStatus>,
+    pub to: QualityStatus,
+    #[serde(default)]
+    pub owner: Option<String>,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub review_due_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum QualityStatus {
+    #[default]
+    Open,
+    Acknowledged,
+    Waived,
+}
+
+impl QualityStatus {
+    pub const ALL: &'static [Self] = &[Self::Open, Self::Acknowledged, Self::Waived];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "OPEN",
+            Self::Acknowledged => "ACKNOWLEDGED",
+            Self::Waived => "WAIVED",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "OPEN" | "OUVERTE" | "OUVERT" => Some(Self::Open),
+            "ACKNOWLEDGED" | "ACQUITTEE" | "ACQUITTÉE" => Some(Self::Acknowledged),
+            "WAIVED" | "DEROGEE" | "DÉROGÉE" => Some(Self::Waived),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Open => "Ouverte",
+            Self::Acknowledged => "Acquittée",
+            Self::Waived => "Dérogée",
+        }
+    }
+}
+
+/// Politique qualité persistée dans le snapshot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QualityPolicy {
+    #[serde(default = "default_waiver_review_days")]
+    pub waiver_review_days: u32,
+}
+
+impl Default for QualityPolicy {
+    fn default() -> Self {
+        Self {
+            waiver_review_days: default_waiver_review_days(),
+        }
+    }
+}
+
+fn default_waiver_review_days() -> u32 {
+    90
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct User {
     pub id: UserId,
@@ -1074,6 +1170,12 @@ pub struct Dataset {
     pub links: Vec<Link>,
     #[serde(default)]
     pub audit: Vec<AuditEvent>,
+    /// Décisions de traitement des anomalies de contrôle (qualité).
+    #[serde(default)]
+    pub quality_decisions: Vec<QualityDecision>,
+    /// Politique qualité (intervalle de revue par défaut).
+    #[serde(default)]
+    pub quality_policy: QualityPolicy,
     /// Instantané JSON par (object_id, revision).
     #[serde(default)]
     pub revisions: BTreeMap<String, BTreeMap<String, Value>>,

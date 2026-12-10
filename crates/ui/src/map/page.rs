@@ -26,7 +26,6 @@ use wasm_bindgen::JsCast;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MapDrawer {
-    Signals,
     List,
     About,
     Ports,
@@ -757,16 +756,15 @@ fn map_header(
 
                                 <section class="map-pop-section">
                                     <span class="map-pop-title">"Panneaux"</span>
-                                    <button
-                                        type="button"
-                                        on:click=move |_| open_drawer(selected, drawer, MapDrawer::Signals)
-                                    >
-                                        {if signal_count > 0 {
-                                            format!("Signaux ({signal_count})")
-                                        } else {
-                                            format!("À compléter ({completeness_count})")
-                                        }}
-                                    </button>
+                                    {(signal_count > 0 || completeness_count > 0).then(|| view! {
+                                        <a class="map-pop-link" href="#/control">
+                                            {if signal_count > 0 {
+                                                format!("Signaux ({signal_count}) · ouvrir le Contrôle")
+                                            } else {
+                                                format!("À compléter ({completeness_count}) · ouvrir le Contrôle")
+                                            }}
+                                        </a>
+                                    })}
                                     <button
                                         type="button"
                                         on:click=move |_| open_drawer(selected, drawer, MapDrawer::List)
@@ -967,7 +965,6 @@ fn map_stage(
 fn map_drawers(projection: MapProjection, drawer: RwSignal<Option<MapDrawer>>) -> AnyView {
     view! {
         {move || match drawer.get() {
-            Some(MapDrawer::Signals) => signals_drawer(&projection, drawer).into_any(),
             Some(MapDrawer::List) => list_drawer(&projection, drawer).into_any(),
             Some(MapDrawer::About) => about_drawer(&projection, drawer).into_any(),
             Some(MapDrawer::Ports) => ports_drawer(&projection, drawer).into_any(),
@@ -1432,76 +1429,6 @@ fn edge_inspector(
                 }}
                 {first_interface_href.map(|href| view! {
                     <a class="btn small" href=href>"Ouvrir la première interface"</a>
-                })}
-            </div>
-        </aside>
-    }
-    .into_any()
-}
-
-fn signals_drawer(projection: &MapProjection, drawer: RwSignal<Option<MapDrawer>>) -> AnyView {
-    let (signals, completeness): (Vec<MapAnomaly>, Vec<MapAnomaly>) = projection
-        .anomalies
-        .iter()
-        .cloned()
-        .partition(|issue| !issue.is_completeness());
-    let close = move |_| drawer.set(None);
-    let title = if !signals.is_empty() {
-        format!("Signaux ({})", signals.len())
-    } else {
-        format!("À compléter ({})", completeness.len())
-    };
-    let intro = if signals.is_empty() {
-        "Une carte en construction : ces points ne sont pas des erreurs, ils indiquent ce qui reste à relier."
-    } else {
-        "Ce qui mérite une décision. Les manques de complétude sont séparés : ils décrivent une carte en construction, pas une erreur."
-    };
-
-    view! {
-        <aside class="map-drawer" aria-label="Points d'attention de la carte">
-            <header class="map-drawer-head">
-                <h2>{title}</h2>
-                <button class="icon-btn" type="button" aria-label="Fermer le panneau" on:click=close>"×"</button>
-            </header>
-            <div class="map-drawer-body">
-                <p class="muted small">{intro}</p>
-                {(!signals.is_empty()).then(|| view! {
-                    <section class="map-drawer-section">
-                        <h3>"À arbitrer"</h3>
-                        <ul class="anomaly-list">
-                            {signals.into_iter().map(|issue| {
-                                let href = anomaly_href(&issue);
-                                view! {
-                                    <li class=if issue.blocking { "blocking" } else { "" }>
-                                        <span>{issue.message.clone()}</span>
-                                        <span class="map-code">{issue.code.clone()}</span>
-                                        {href.map(|href| view! {
-                                            <a class="small" href=href>"Voir l'objet"</a>
-                                        })}
-                                    </li>
-                                }
-                            }).collect_view()}
-                        </ul>
-                    </section>
-                })}
-                {(!completeness.is_empty()).then(|| view! {
-                    <section class="map-drawer-section">
-                        <h3>"À compléter"</h3>
-                        <ul class="anomaly-list">
-                            {completeness.into_iter().map(|issue| {
-                                let href = anomaly_href(&issue);
-                                view! {
-                                    <li>
-                                        <span class="muted small">{issue.message.clone()}</span>
-                                        <span class="map-code">{issue.code.clone()}</span>
-                                        {href.map(|href| view! {
-                                            <a class="small" href=href>"Voir l'objet"</a>
-                                        })}
-                                    </li>
-                                }
-                            }).collect_view()}
-                        </ul>
-                    </section>
                 })}
             </div>
         </aside>
@@ -2993,22 +2920,6 @@ fn svg_from_target(target: Option<web_sys::EventTarget>) -> Option<web_sys::Elem
     let target = target?;
     let element: web_sys::Element = target.dyn_into().ok()?;
     element.closest("svg").ok().flatten()
-}
-
-fn anomaly_href(issue: &MapAnomaly) -> Option<String> {
-    if issue.code.starts_with("MAP-") {
-        None
-    } else {
-        issue.object_id.and_then(map_route_for)
-    }
-}
-
-fn map_route_for(object_id: ObjectId) -> Option<String> {
-    repo()
-        .map_inventory()
-        .into_iter()
-        .find(|hit| hit.object_id == object_id)
-        .map(|hit| hit.route)
 }
 
 fn navigate_to(route: &str) {

@@ -366,10 +366,11 @@ Chaque page est une **carte à son niveau**, pas un formulaire. Un panneau laté
 
 #### 7.1 Page produit
 
-- **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, **business unit**, value streams, complétude.
+- **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, **business unit**, value streams, qualité signalée.
 - **Carte L2** : frontière du produit, ports d’interfaces exposées, applications à l’intérieur, produits/applications externes en contexte, socle technique en bas.
 - **Sections** : Vue d’ensemble · Valeur & clients · Capacités · Applications · Interfaces · Données (cible V0.5) · Équipe & organisation · Cycle de vie & roadmap · Risques & conformité (cible V0.4.1) · Vues, Stories, décisions.
 - **Actions** : ajouter une application, exposer une interface, rattacher une capacité, changer le cycle de vie, ouvrir une vue authored, lancer une analyse d’impact.
+- **Qualité** : un résumé local (signaux, complétude) et un lien vers `/control?object=<id>` ; la liste d’anomalies n’est pas rendue dans la fiche.
 - **État vide** : « Ce produit n’a pas encore d’application. Ajoutez la première, ou rattachez-en une existante. »
 
 #### 7.2 Page équipe
@@ -383,22 +384,24 @@ Chaque page est une **carte à son niveau**, pas un formulaire. Un panneau laté
 
 - **Bandeau** : nom, client, proposition de valeur, équipe propriétaire.
 - **Carte L1** : étapes de gauche à droite, produits contributeurs, capacités habilitantes, interfaces critiques, applications de support.
-- **Sections** : Étapes · Produits · Capacités · Interfaces critiques · Processus BPMN · Indicateurs · Initiatives.
+- **Sections** : Étapes · Produits · Capacités · Couverture capacitaire (résumé) · Interfaces critiques · Processus BPMN · Indicateurs · Initiatives.
+- **Couverture** : la fiche affiche un résumé (`capacités · couvertes · écarts · partagées`) et un lien vers `/analysis?vs=<id>`. La heatmap complète n’est pas rendue dans la fiche.
 - **Action** : ouvrir le processus BPMN d’une étape, ou créer le lien `REALIZES`.
 
 #### 7.4 Page capacité
 
 - **Bandeau** : nom, niveau, maturité, criticité.
-- **Carte** : hiérarchie de capacités, chaleur de couverture, produits réalisateurs, applications de support, étapes de value stream habilitées.
-- **Deux lectures** : la carte des produits qui réalisent la capacité, et la **capability map** hiérarchique (grille) qui montre la décomposition et la couverture. Les deux lectures partagent le même modèle ; aucune ne duplique les objets.
-- **Sections** : Décomposition · Couverture · Produits · Applications · Value streams · Écarts et duplications · Roadmap.
-- **Usage** : identifier les capacités sans produit, les duplications d’applications et les investissements à arbitrer.
+- **Carte** : hiérarchie de capacités, produits réalisateurs, applications de support, étapes de value stream habilitées.
+- **Deux lectures** : la carte des produits qui réalisent la capacité reste dans la fiche ; la **capability map** hiérarchique complète (décomposition, couverture, maturité, écarts) est une lecture d’analyse dans `/analysis?capability=<id>`. Les deux lectures partagent le même modèle ; aucune ne duplique les objets.
+- **Sections** : Décomposition · Couverture (résumé) · Produits · Applications · Value streams · Roadmap. Les écarts détaillés et duplications se lisent dans `/analysis`.
+- **Usage** : identifier les capacités sans produit, les duplications d’applications et les investissements à arbitrer, sans transformer la fiche en tableau de bord.
 
 #### 7.5 Page application
 
 - **Bandeau** : nom, type, cycle de vie, criticité, équipe opératrice, produits servis, partagée ou non.
 - **Carte L3** : composants, services, interfaces, données, déploiement, consommateurs.
 - **Sections** : Vue d’ensemble · Composants · Interfaces · Données (cible V0.5) · Déploiement · Produits servis · Consommateurs · Risques & dette (cible V0.4.1) · Historique.
+- **Qualité** : un résumé local et un lien vers `/control?object=<id>` ; la fiche n’affiche pas la liste des anomalies.
 - **Notations** : modèle natif + binding ArchiMate ; UML Component, Class pour le détail. UML Sequence est une cible V0.5, pas une notation livrée en v0.4.
 
 #### 7.6 Page infrastructure
@@ -416,6 +419,34 @@ La page interface existante est conservée et enrichie :
 - niveau, catégorie (alias dérivé du niveau), type, exposition, criticité, classification de données ;
 - versions, calendrier, contrat, consommateurs par version, impact, historique ;
 - lien vers le produit qui expose l’interface et vers les applications qui la consomment.
+
+#### 7.8 Séparation des contrôles qualité et de l’analyse
+
+Le contrôle qualité et l’analyse de couverture ne sont **pas des couches permanentes** sur
+les pages d’architecture. Ils se lisent à quatre moments distincts :
+
+| Mode | Surface | Contenu | Interdit |
+|---|---|---|---|
+| **Créer / modifier** | Atelier, formulaires | Validation inline, erreurs bloquantes, pré-vol avant publication | Listes d’anomalies, KPI, heatmap |
+| **Lire / explorer** | Carte, fiches, Explorer | Un signal local discret et un lien | Panneaux de contrôle, tableaux d’anomalies |
+| **Contrôler** | `/control` | Anomalies, liens invalides, inventaire, conformité du métamodèle, exports | Couverture capacitaire, analyse de portefeuille |
+| **Analyser** | `/analysis` | Couverture capacitaire, maturité, écarts, capacités partagées | Anomalies, validations, liens cassés |
+
+Règles produit :
+
+1. Une page de lecture ne porte **jamais** une liste d’anomalies ou une heatmap de contrôle
+   comme contenu principal. Elle peut porter un signal local actionnable.
+2. Les **validations bloquantes** restent au point d’action ; un pré-vol de publication
+   résume les blocages sans déplacer la correction.
+3. `/control` est l’**unique registre** des contrôles de conformité. Les Réglages ne gardent
+   que l’administration système (stockage, sauvegarde, réinitialisation).
+4. `/analysis` est l’**unique rendu complet** de la couverture capacitaire ; les fiches value
+   stream et capacité gardent un résumé et un lien.
+5. Chaque signal a une **destination** contextuelle ; aucun compteur orphelin.
+6. Les revues conservent leurs constats propres et ne dupliquent pas le contrôle global.
+7. Le contrôle est un **mode**, jamais un passage obligé.
+8. Une anomalie peut être **acquittée** ou **dérogée**, jamais supprimée. La décision est
+   persistée dans le snapshot avec propriétaire, note et date ; elle suit l’export/import.
 
 ### 8. Les interfaces, à tous les niveaux
 
@@ -513,8 +544,8 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-065 | Créer et modifier un produit, une équipe, une application, une interface, une étape ou un rattachement de capacité **depuis la carte**, sans modal ni changement de route obligatoire. |
 | FR-066 | Fournir une **page produit** centrée sur une carte L2 et un panneau de valeur, capacités, applications, interfaces, données (cible V0.5), risques (cible V0.4.1), équipe et roadmap. |
 | FR-067 | Fournir une **page équipe** avec produits, applications, interfaces, dépendances et charge. |
-| FR-068 | Fournir une **page value stream** avec étapes, produits, capacités, interfaces critiques, processus BPMN et **couverture capacitaire du stream**. |
-| FR-069 | Fournir une **page capacité** avec maturité, couverture, duplications, écarts et roadmap ; la capability map se filtre par **value stream** sans retirer les capacités non réalisées du périmètre. |
+| FR-068 | Fournir une **page value stream** avec étapes, produits, capacités, interfaces critiques, processus BPMN et un **résumé de couverture capacitaire** renvoyant à `/analysis?vs=<id>` ; la heatmap complète n’est pas rendue dans la fiche. |
+| FR-069 | Fournir une **page capacité** avec maturité, produits, applications, value streams et roadmap, et un **résumé de couverture** renvoyant à `/analysis?capability=<id>` ; la capability map complète, filtrable par **value stream** sans retirer les capacités non réalisées, vit dans l’espace Analyse. |
 | FR-070 | Fournir une **page application** avec composants, interfaces, données (cible V0.5), déploiement, produits servis et consommateurs. |
 | FR-071 | Fournir une **page infrastructure** avec nœuds, environnements, réseaux, applications déployées et interfaces techniques. |
 | FR-072 | Fournir une **analyse d’impact** traversant produit, application, interface, équipe et infrastructure, avec chemins et effets temporels. |
@@ -532,6 +563,12 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-084 | Limiter la navigation principale à trois destinations de lecture : **Vue d'ensemble** (`#/`), **Explorer** (`#/explore`), **Carte** (`#/map`). L'**Atelier** est une surface secondaire ; l'**Organisation** (business units, géographies) est gérée depuis `#/business-units` et `#/sites`. Le **Périmètre** (business unit, géographie) et la **Date de référence** sont deux contrôles distincts. Aucune notion ne cumule **destination principale**, filtre global et page de gestion : un type d’objet est une vue de l’Explorer, pas une destination ; l'Organisation est secondaire, et la business unit est un filtre de périmètre et une fiche. |
 | FR-085 | Offrir un **espace personnel** dans l’Explorer : **favoris** (objets épinglés, tous types), **récents** (consultation automatique), **vues sauvegardées** (requête nommée) et **mes responsabilités** (vue dérivée). Ces listes sont locales à l’utilisateur courant, ne sont pas exportées dans le snapshot et changent avec l’utilisateur. Un lien partagé transporte la requête, jamais les préférences ni l’identité. |
 | FR-086 | Permettre de rattacher un **utilisateur à une ou plusieurs équipes** (`Team.memberUserIds`), depuis la fiche équipe ou les réglages, et en dériver « Mes responsabilités » : produits dont l’utilisateur est membre de l’équipe accountable ou d’une équipe contributrice, value streams dont son équipe est propriétaire, applications opérées par son équipe, infrastructure fournie par son équipe, équipes dont il est membre. La responsabilité d’architecture reste portée par l’équipe ; l’appartenance ne crée aucune propriété individuelle. |
+| FR-087 | Séparer les **contrôles de conformité** (`/control`) de la **lecture d’analyse** (`/analysis`) et des surfaces de conception/lecture. Une page de lecture n’affiche qu’un signal local et un lien (`/control?object=<id>`) ; le Contrôle accepte aussi `?bu=<id>` et `?vs=<id>` pour conserver le périmètre ; les validations bloquantes restent au point d’action ; les Réglages se limitent à l’administration système ; chaque signal possède une destination contextuelle. |
+| FR-088 | Permettre de qualifier chaque anomalie de contrôle par une **décision persistée** : `Ouverte`, `Acquittée` ou `Dérogée`, avec propriétaire, note, date et historique des changements. Une dérogation porte une **échéance de revue**, proposée selon un intervalle configurable (90 jours par défaut) et modifiable (planification rapide +30/+90/+180), et est signalée « Dérogation à revoir » lorsqu’elle est passée ; une relance individuelle ou groupée permet de la reporter selon cet intervalle. La décision ne supprime jamais l’anomalie, suit l’export/import du snapshot, s’affiche dans le Contrôle, peut être masquée par filtre, isole les dérogations échues, dispose d’un journal dédié dans l’onglet Décisions (filtrable par code, statut, propriétaire, business unit, équipe, échéance, plages de dates de revue et de création, et ancienneté de mise à jour, triable par code, échéance, statut ou objet, avec compteurs, charge par propriétaire et répartition par business unit/équipe recalculés selon les filtres, et historique des relances, et accessible en vue « dérogations à revoir » via `?overdue=1`), s’exporte en CSV, TSV ou Markdown daté et alimente un badge discret dans le menu secondaire, un bandeau global dismissible et une carte Qualité sur le portail. |
+| FR-089 | Exporter la liste courante des **anomalies de contrôle** en CSV, TSV ou Markdown daté, avec code, message, caractère bloquant, complétude, objet, décision, propriétaire, note, échéance et historique. |
+| FR-090 | Produire un **rapport qualité consolidé** en Markdown, CSV ou TSV daté : périmètre, synthèse des décisions, répartition par business unit/équipe, journal des décisions (avec historique détaillé en Markdown) et liste des anomalies. |
+| FR-091 | Conserver un **historique local des exports qualité** (type, fichier, horodatage), l’afficher dans l’onglet Exports, l’exporter en CSV et permettre sa purge. |
+| FR-092 | Filtrer les **anomalies de contrôle** par équipe propriétaire de l’objet, en conservant le contexte dans l’URL (`?team=<id>`). |
 
 > **Statut IA.** Les FR-022 à FR-025 décrivent la cible IA (lecture en langage naturel, analyse d'impact, propositions, ChangeSet). Elles ne sont **pas livrées en v0.4** (D-013) : le mode local reste la référence, et aucun panneau IA génératif n'est requis pour l'acceptation.
 
@@ -564,17 +601,35 @@ Scenario: Ouvrir le portail Vue d'ensemble
 Scenario: Lire la couverture capacitaire d'un value stream
   Given le value stream "Commande client" a des étapes et des produits contributeurs
   When l'utilisateur ouvre sa fiche
-  Then la section "Couverture capacitaire" affiche les capacités du périmètre
-  And les capacités non réalisées restent visibles comme écarts
-  And les capacités partagées par plusieurs produits sont signalées
+  Then un résumé "Couverture capacitaire" affiche les capacités du périmètre
+  And un lien "Analyser la couverture" ouvre "#/analysis?vs=<id>"
+  And la heatmap complète n'est pas rendue dans la fiche
 ```
 
 ```gherkin
-Scenario: Filtrer la capability map par value stream
-  Given la page d'une capacité est ouverte
+Scenario: Analyser la capability map par value stream
+  Given l'espace Analyse est ouvert
   When l'utilisateur choisit le value stream "Commande client"
   Then la heatmap ne compte que les produits et étapes de ce value stream
   And la hiérarchie des capacités reste complète
+  And les capacités non réalisées restent visibles comme écarts
+```
+
+```gherkin
+Scenario: Séparer contrôle et lecture
+  Given une fiche produit, application ou domaine est ouverte
+  Then elle n'affiche pas de liste d'anomalies ni de heatmap de contrôle
+  And un signal local renvoie vers "/control" avec le contexte
+  And les validations bloquantes restent dans le formulaire ou le pré-vol de publication
+```
+
+```gherkin
+Scenario: Qualifier une anomalie de contrôle
+  Given une anomalie ouverte dans le Contrôle
+  When l'utilisateur choisit le statut "Acquittée"
+  Then l'anomalie reste listée avec le statut "Acquittée", son propriétaire et sa date
+  And le compteur des anomalies acquittées augmente
+  And le snapshot exporté puis réimporté conserve la décision
 ```
 
 ```gherkin
@@ -776,7 +831,8 @@ Cette décision ne contredit pas le principe « le référentiel est la source d
 |---|---|---|
 | **Vérité** | Objets, relations, interfaces, versions, historique | Aucune forme graphique ne crée un objet implicite non validé ; aucune suppression de forme ne supprime un objet. |
 | **Surface** | L’Atelier, les vues, le cadrage, le récit | C’est l’interface première : on y crée, on y édite, on y comprend, on y publie. |
-| **Contrôle** | Inventaires, anomalies, couverture, exports | Espace secondaire, consultatif, jamais passage obligé. |
+| **Contrôle** | Inventaires, anomalies, liens invalides, conformité du métamodèle, exports | Espace secondaire, consultatif, jamais passage obligé ; unique registre des contrôles de conformité. |
+| **Analyse** | Couverture capacitaire, maturité, écarts, capacités partagées | Espace secondaire de lecture et de décision, distinct du contrôle ; jamais un tableau de bord dans une fiche. |
 
 **Renversement du parcours (révisé par D-023).** Le parcours de référence est :
 

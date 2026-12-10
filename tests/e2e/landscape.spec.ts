@@ -34,7 +34,9 @@ test("le portail s'ouvre sur les value streams", async ({ page }) => {
   await expect(page.locator(".landscape-value-stream").first()).toBeVisible();
 });
 
-test("la fiche value stream expose sa couverture capacitaire", async ({ page }) => {
+test("la fiche value stream résume sa couverture et renvoie à l'analyse", async ({
+  page,
+}) => {
   await loadDemo(page);
   await page.locator(".landscape-value-stream").first().click();
   await expect(
@@ -42,6 +44,38 @@ test("la fiche value stream expose sa couverture capacitaire", async ({ page }) 
   ).toBeVisible();
   await expect(page.getByText(/Périmètre :/)).toBeVisible();
   await expect(page.locator(".context-icon").first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Analyser la couverture" }).click();
+  await expect(page).toHaveURL(/#\/analysis\?vs=/);
+  await expect(
+    page.getByRole("heading", { name: "Couverture capacitaire" }),
+  ).toBeVisible();
+});
+
+test("les inventaires sont repliés et les relations restent ouvertes", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.locator(".landscape-value-stream").first().click();
+  await expect(
+    page.getByRole("heading", { name: "Système · contexte visuel" }),
+  ).toBeVisible();
+
+  const inventory = page
+    .locator(".card.inventory")
+    .filter({ has: page.getByRole("heading", { name: "Produits contributeurs" }) });
+  await expect(inventory.locator("details")).not.toHaveAttribute("open", "");
+  await expect(inventory.locator("summary")).toContainText(/\d+/);
+  await expect(inventory.locator(".detail-list")).toBeHidden();
+
+  await inventory.locator("summary").click();
+  await expect(inventory.locator("details")).toHaveAttribute("open", "");
+  await expect(inventory.locator(".detail-list")).toBeVisible();
+
+  const stages = page
+    .locator(".card")
+    .filter({ has: page.getByRole("heading", { name: "Étapes ordonnées" }) });
+  await expect(stages.locator(".stage-list")).toBeVisible();
 });
 
 test("un glisser déplace un nœud du contexte système sans sélectionner le texte", async ({
@@ -98,7 +132,9 @@ test("la fiche value stream expose une aide contextuelle", async ({ page }) => {
   await expect(panel).toBeHidden();
 });
 
-test("la capability map se filtre par value stream", async ({ page }) => {
+test("la capability map se filtre par value stream depuis Analyse", async ({
+  page,
+}) => {
   await loadDemo(page);
   const views = page.getByRole("group", {
     name: "Représentation de l'entreprise",
@@ -110,11 +146,219 @@ test("la capability map se filtre par value stream", async ({ page }) => {
   ).toBeVisible();
   await expect(page.locator(".entity-kind")).toContainText("Capacité");
   await expect(page.getByRole("heading", { name: "Identité" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Analyser la capability map" }).click();
+  await expect(page).toHaveURL(/#\/analysis\?capability=/);
+  await expect(
+    page.getByRole("heading", { name: "Couverture capacitaire" }),
+  ).toBeVisible();
   const selector = page.getByLabel("Value stream de lecture");
   await selector.click();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Périmètre :/)).toBeVisible();
+});
+
+test("le Contrôle filtre par value stream", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/control");
+  const selector = page.getByLabel("Value stream de lecture");
+  await expect(selector).toBeVisible();
+  await selector.click();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#\/control\?vs=/);
+  await expect(page.getByText(/Périmètre appliqué/)).toBeVisible();
+});
+
+test("une décision qualité se règle et persiste après rechargement", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/control");
+  const decision = page.locator(".quality-decision").first();
+  await expect(decision).toBeVisible();
+  await decision.selectOption("ACKNOWLEDGED");
+  await expect(decision).toHaveValue("ACKNOWLEDGED");
+  await expect(page.getByText(/acquittée\(s\)/)).toBeVisible();
+
+  const acknowledgedRow = page.locator(".anomaly.quality-acknowledged").first();
+  await expect(acknowledgedRow).toBeVisible();
+  await page.getByLabel("Masquer les acquittées").check();
+  await expect(acknowledgedRow).toBeHidden();
+  await page.getByLabel("Masquer les acquittées").uncheck();
+  await expect(acknowledgedRow).toBeVisible();
+
+  const editor = page.locator(".quality-editor").first();
+  await editor.locator("summary").click();
+  await editor.getByLabel("Propriétaire").fill("Architecte test");
+  await editor.getByLabel("Note").fill("Arbitrage test");
+  await editor.getByRole("button", { name: "Enregistrer la décision" }).click();
+
+  await page.reload();
+  await expect(page.locator(".quality-decision").first()).toHaveValue(
+    "ACKNOWLEDGED",
+  );
+  const reloadedEditor = page.locator(".quality-editor").first();
+  await reloadedEditor.locator("summary").click();
+  await expect(reloadedEditor.getByLabel("Propriétaire")).toHaveValue(
+    "Architecte test",
+  );
+  await expect(reloadedEditor.getByLabel("Note")).toHaveValue("Arbitrage test");
+  await expect(reloadedEditor.locator(".quality-history li").first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Décisions" }).click();
+  await expect(page).toHaveURL(/#\/control\/decisions/);
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+  await page
+    .getByLabel("Filtrer les décisions par statut")
+    .selectOption("ACKNOWLEDGED");
+  await expect(
+    page.locator(".decisions-table tbody tr.quality-acknowledged").first(),
+  ).toBeVisible();
+  await page.locator(".quality-owners summary").first().click();
+  await expect(page.locator(".quality-owners li").first()).toBeVisible();
+  const stats = page.locator(".quality-stats").first();
+  await stats.locator("summary").click();
+  await expect(stats.getByRole("heading", { name: "Business unit" })).toBeVisible();
+  await page
+    .getByLabel("Filtrer les décisions par propriétaire")
+    .selectOption("Architecte test");
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+  await page
+    .getByLabel("Filtrer les décisions par code")
+    .selectOption({ index: 1 });
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+  await page
+    .getByLabel("Filtrer les décisions par échéance")
+    .selectOption("NONE");
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+  await page
+    .getByLabel("Filtrer les décisions par business unit")
+    .selectOption({ index: 1 });
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+  await page
+    .getByLabel("Filtrer les décisions par mise à jour")
+    .selectOption("WEEK");
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+
+  await page
+    .getByLabel("Intervalle de revue par défaut")
+    .selectOption("30");
+  await expect(page.getByLabel("Intervalle de revue par défaut")).toHaveValue(
+    "30",
+  );
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter CSV" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(
+    /archifier-decisions-\d{4}-\d{2}-\d{2}\.csv/,
+  );
+
+  const tsvPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter tableur" }).click();
+  const tsv = await tsvPromise;
+  expect(tsv.suggestedFilename()).toMatch(
+    /archifier-decisions-\d{4}-\d{2}-\d{2}\.tsv/,
+  );
+
+  await page.getByRole("link", { name: "Anomalies" }).click();
+  const anomaliesDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter CSV" }).click();
+  const anomaliesDownload = await anomaliesDownloadPromise;
+  expect(anomaliesDownload.suggestedFilename()).toMatch(
+    /archifier-anomalies-\d{4}-\d{2}-\d{2}\.csv/,
+  );
+
+  const anomaliesTsvPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter tableur" }).click();
+  const anomaliesTsv = await anomaliesTsvPromise;
+  expect(anomaliesTsv.suggestedFilename()).toMatch(
+    /archifier-anomalies-\d{4}-\d{2}-\d{2}\.tsv/,
+  );
+
+  const reportPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Rapport qualité consolidé" }).click();
+  const report = await reportPromise;
+  expect(report.suggestedFilename()).toMatch(
+    /archifier-rapport-qualite-\d{4}-\d{2}-\d{2}\.md/,
+  );
+
+  const reportCsvPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Rapport qualité CSV" }).click();
+  const reportCsv = await reportCsvPromise;
+  expect(reportCsv.suggestedFilename()).toMatch(
+    /archifier-rapport-qualite-\d{4}-\d{2}-\d{2}\.csv/,
+  );
+
+  const reportTsvPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Rapport qualité TSV" }).click();
+  const reportTsv = await reportTsvPromise;
+  expect(reportTsv.suggestedFilename()).toMatch(
+    /archifier-rapport-qualite-\d{4}-\d{2}-\d{2}\.tsv/,
+  );
+
+  await page.getByRole("link", { name: "Exports" }).click();
+  await expect(page.getByText("Historique des exports qualité")).toBeVisible();
+  await expect(page.locator(".link-list li").first()).toBeVisible();
+  const historyPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter l'historique" }).click();
+  const history = await historyPromise;
+  expect(history.suggestedFilename()).toMatch(
+    /archifier-exports-\d{4}-\d{2}-\d{2}\.csv/,
+  );
+  await page.getByRole("button", { name: "Effacer l'historique" }).click();
+  await expect(page.getByText("Aucun export qualité enregistré.")).toBeVisible();
+});
+
+test("une dérogation échue est signalée", async ({ page }) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/control");
+  await page.locator(".quality-decision").first().selectOption("WAIVED");
+
+  const editor = page.locator(".quality-editor").first();
+  await editor.locator("summary").click();
+  const dueInput = editor.getByLabel(/Échéance de revue/);
+  await expect(dueInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(editor.getByRole("button", { name: "+30 j" })).toBeVisible();
+  await dueInput.fill("2020-01-01");
+  await editor.getByRole("button", { name: "Enregistrer la décision" }).click();
+  await expect(page.getByText("Dérogation à revoir").first()).toBeVisible();
+  await expect(page.locator(".nav-alert").first()).toBeVisible();
+  await expect(page.locator(".quality-banner")).toBeVisible();
+  await expect(page.getByText(/dérogation\(s\) à revoir/).first()).toBeVisible();
+  await page.getByLabel("Seulement les dérogations à revoir").check();
+  await expect(page.locator(".anomaly.quality-overdue").first()).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText("Dérogation à revoir").first()).toBeVisible();
+  await page.getByRole("link", { name: "Décisions" }).click();
+  await page.getByLabel("Seulement les dérogations à revoir").check();
+  await expect(page.locator(".decisions-table tbody tr.quality-overdue").first()).toBeVisible();
+
+  await page.goto(BASE + "/#/");
+  const qualityCard = page.getByRole("link", { name: /Qualité/ }).first();
+  await expect(qualityCard).toBeVisible();
+  await expect(qualityCard).toContainText(/1 à revoir/);
+  await qualityCard.click();
+  await expect(page).toHaveURL(/#\/control\/decisions\?overdue=1/);
+  await expect(
+    page.getByLabel("Seulement les dérogations à revoir"),
+  ).toBeChecked();
+  await page.getByLabel("Revue à partir du").fill("2020-01-01");
+  await page.getByLabel("Revue jusqu'au").fill("2020-01-01");
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+
+  await page
+    .getByRole("button", {
+      name: "Reporter les dérogations à revoir de 90 jours",
+    })
+    .click();
+  await expect(page.getByText("Dérogation à revoir")).toHaveCount(0);
+  await expect(page.locator(".nav-alert")).toHaveCount(0);
+  await page.locator(".quality-relances summary").click();
+  await expect(page.locator(".quality-relances li").first()).toBeVisible();
 });
 
 test("le portail mène à la vue Produits de l'Explorer", async ({ page }) => {

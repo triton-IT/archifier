@@ -7,8 +7,8 @@ use crate::components::{
 };
 use crate::entity_help::{EntityHelp, EntityHelpTopic};
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, items_list, panel_visible, FocusGraph,
-    FocusLink, FocusNode, PageFilter,
+    build_focus_context, focus_context_card, focus_layout, inventory_panel, items_list,
+    panel_visible, FocusGraph, FocusLink, FocusNode, PageFilter,
 };
 use crate::state::{download_text, fmt_date, input_value, is_checked, parse_date, repo, App};
 use archifier_core::{ContractDiff, ContractType, InterfaceCategory, ObjectId, TemporalStatus};
@@ -567,12 +567,8 @@ pub fn InterfaceView(app: App, id: ObjectId, selected_version: Option<ObjectId>)
                             <li><a href=diagram.href>{diagram.name.clone()}</a></li>
                         }.into_any(),
                     );
-                    let consumers_panel = panel_visible(
-                        "Consommateurs",
-                        &filter,
-                        consumer_ids,
-                        consumers_list,
-                    );
+                    let consumers_panel =
+                        inventory_panel("Consommateurs", &filter, consumer_ids, consumers_list);
                     let diagrams_panel = panel_visible(
                         "Vues qui la représentent",
                         &filter,
@@ -580,7 +576,6 @@ pub fn InterfaceView(app: App, id: ObjectId, selected_version: Option<ObjectId>)
                         diagrams_list,
                     );
                     let right_panels = vec![
-                        consumers_panel,
                         diagrams_panel,
                         view! {
                             <Card title="Documentation".into()>
@@ -589,6 +584,7 @@ pub fn InterfaceView(app: App, id: ObjectId, selected_version: Option<ObjectId>)
                         }
                         .into_any(),
                         view! { <RevisionCompare app=app id=id /> }.into_any(),
+                        consumers_panel,
                     ];
 
                     view! {

@@ -7,7 +7,7 @@ les applications et les interfaces.
 | | |
 |---|---|
 | **Cible produit** | v0.4 (avenant Option B) — portail **Vue d'ensemble** à l'accueil, ouvert sur les value streams, **Explorer** multi-objets `#/explore` (vue Produits `#/products` en alias), espace personnel (favoris, responsabilités, récents, vues sauvegardées), carte `#/map` en lentille `VALUE` à L0/L1, périmètre et date distincts, organisation et fiches business unit (D-023/024/025/027/028/029/042/043/045, Option B) |
-| **Implémentation présente** | v0.4 + Option B : navigation à trois destinations (Vue d'ensemble, Explorer, Carte), Explorer multi-objets `#/explore` avec vue Produits `#/products` en alias, favoris, responsabilités dérivées de `Team.memberUserIds`, récents et vues sauvegardées, carte L0–L4, couverture capacitaire par value stream, périmètre business unit/géographie, date de référence, organisation (business units et géographies), état d'architecture, ontologie native, création inline ; Atelier en surface secondaire |
+| **Implémentation présente** | v0.4 + Option B : navigation à trois destinations (Vue d'ensemble, Explorer, Carte), Explorer multi-objets `#/explore` avec vue Produits `#/products` en alias, favoris, responsabilités dérivées de `Team.memberUserIds`, récents et vues sauvegardées, carte L0–L4, analyse de couverture capacitaire `#/analysis`, périmètre business unit/géographie, date de référence, organisation (business units et géographies), état d'architecture, ontologie native, création inline ; Atelier et Contrôle en surfaces secondaires |
 | **Statut de ce dépôt** | **Le portail, la carte produit et le contexte géographique sont implémentés et testés** ; les roadmaps/versions d'architecture restent à modéliser. |
 | **Front** | Rust + Leptos 0.8 → WebAssembly |
 | **Moteur** | `archifier-core` : règles, temporalité, `arch://`, bus `ViewCommand` |
@@ -118,7 +118,7 @@ la page de gestion s'appelle **Organisation** (`#/business-units`, `#/sites`).
   FR-055..086, scénarios d'acceptation, trajectoire.
 - `docs/ui-spec.md` v3.1 — portail Vue d'ensemble, Explorer, espace personnel, carte, cinq
   niveaux, lentilles, fiches produit/business unit/équipe/value stream/capacité/application/infrastructure,
-  couverture capacitaire par value stream, périmètre et date, états, accessibilité.
+  analyse de couverture capacitaire `#/analysis`, périmètre et date, états, accessibilité.
 - `docs/design-system.md` — fondations, composants partagés (sélecteur filtrable, cartes,
   tonalités) et conventions de migration.
 - `docs/contracts/C-10-produit-carte-navigation.md` — objets, cardinalités, Explorer
@@ -201,10 +201,10 @@ d'édition secondaire.
   capacité, nœud ;
 - pages d'objet : produit, équipe, value stream, étape, capacité, application,
   composant, interface, infrastructure, business unit ;
-- fiche value stream : **couverture capacitaire** du stream (produits principaux ou
-  contributeurs, étapes du stream, écarts et capacités partagées) ;
-- page capacité : capability map filtrable par **value stream de lecture**, sans retirer
-  les capacités non réalisées de la hiérarchie ;
+- fiche value stream : **résumé de couverture capacitaire** et lien vers `#/analysis?vs=…`
+  (produits principaux ou contributeurs, étapes du stream, écarts et capacités partagées) ;
+- espace **Analyse** (`#/analysis`) : capability map complète filtrable par **value stream
+  de lecture**, sans retirer les capacités non réalisées de la hiérarchie ;
 - bouton « Charger un exemple » pour un référentiel de démonstration (recherche
   technologique, développement pneu, qualification matériau, industrialisation et
   maintien en série d'un manufacturier de pneumatiques), jamais chargé automatiquement et
@@ -249,8 +249,29 @@ Décisions et écarts : `docs/technical-specifications-decisions.md` (D-023 à D
 
 - **Bibliothèque** (`#/library`) : couvertures de vues, filtres, recherche, synthèse
   d'espace de vues.
-- **Contrôle** (`#/control`) : anomalies cliquables, inventaire assumé, couverture des
-  métamodèles, exports.
+- **Contrôle** (`#/control`) : anomalies cliquables, liens invalides, inventaire assumé,
+  conformité des métamodèles, exports. Les fiches n'affichent qu'un résumé qualité et un
+  lien filtré (`?object=<id>`) ; le Contrôle accepte aussi `?bu=<id>` et `?vs=<id>` pour
+  conserver le périmètre. Chaque anomalie peut être **acquittée** ou **dérogée** : la
+  décision est persistée dans le snapshot avec propriétaire, note, date et historique,
+  éditable depuis la ligne du Contrôle, avec filtres de visibilité, échéance de revue des
+  dérogations (intervalle de revue configurable, planification +30/+90/+180, relance
+  individuelle ou groupée), compteur des dérogations
+  à revoir, badge discret dans le menu secondaire, bandeau global dismissible et carte
+  Qualité sur le portail, un onglet
+  **Décisions** dédié, filtrable par code, statut, propriétaire, business unit, équipe,
+  échéance, plages de dates de revue et de création, et ancienneté de mise à jour,
+  filtrable par équipe propriétaire des anomalies, triable par code/échéance/statut/objet,
+  avec compteurs,
+  charge par propriétaire et répartition par business unit/équipe recalculés selon les
+  filtres, et historique des relances, vue `?overdue=1` et
+  export CSV/TSV/Markdown daté ; la liste des anomalies est elle aussi exportable en CSV
+  ou TSV/Markdown daté, avec un **rapport qualité consolidé** Markdown, CSV ou TSV (synthèse,
+  répartition par business unit/équipe, décisions + historique détaillé + anomalies), et
+  un historique local des exports qualité exportable en CSV et purgeable.
+- **Analyse** (`#/analysis`) : couverture capacitaire, maturité, écarts et capacités
+  partagées, avec filtre value stream. La heatmap complète n'est plus rendue dans les
+  fiches value stream ou capacité.
 - **Fiches** : élément, relation, interface, version, Story, Revue — atteintes depuis une
   vue, la Bibliothèque, la recherche ou `arch://`.
 - **`/_design`** : galerie des tokens, primitives et états.

@@ -1,6 +1,7 @@
 //! Routes de l'accueil, de la carte, de l'Atelier, de la Bibliothèque et du Contrôle
 //! (C-06, C-10).
 
+pub mod analysis;
 pub mod atelier;
 pub mod control;
 pub mod design;
@@ -8,8 +9,8 @@ pub mod library;
 
 use crate::components::{notation_label, relation_label};
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, panel, panel_visible, FocusGraph,
-    FocusLink, FocusNode, PageFilter,
+    build_focus_context, focus_context_card, focus_layout, panel, FocusGraph, FocusLink, FocusNode,
+    PageFilter,
 };
 use crate::i18n::t;
 use crate::router::{Route, ViewLink};
@@ -202,12 +203,23 @@ pub fn render(app: App, route: Route) -> AnyView {
             <library::DomainSummary app=app id=id />
         }
         .into_any(),
-        Route::Control { tab } => view! {
+        Route::Control { tab, query } => view! {
             {move || {
                 let _ = app.version.get();
                 let _ = app.context_bu.get();
                 let _ = app.context_date.get();
-                view! { <control::Control app=app tab=tab.clone() /> }
+                view! { <control::Control app=app tab=tab.clone() query=query.clone() /> }
+            }}
+        }
+        .into_any(),
+        Route::Analysis {
+            value_stream,
+            capability,
+        } => view! {
+            {move || {
+                let _ = app.version.get();
+                let _ = app.context_bu.get();
+                view! { <analysis::Analysis app=app value_stream=value_stream capability=capability /> }
             }}
         }
         .into_any(),
@@ -331,31 +343,6 @@ fn relationship_fiche(id: archifier_core::ObjectId) -> AnyView {
         filter.clone(),
     );
 
-    let source_filter = filter.clone();
-    let target_filter = filter.clone();
-    let left_panels = vec![panel_visible(
-        "Extrémités",
-        &filter,
-        vec![relationship.source_id, relationship.target_id],
-        view! {
-            <dl class="facts">
-                {move || (!source_filter.is_hidden(relationship.source_id)).then(|| view! {
-                    <div class="fact">
-                        <dt>"Source"</dt>
-                        <dd><a href=source_href.clone()>{source_name.clone()}</a></dd>
-                    </div>
-                })}
-                {move || (!target_filter.is_hidden(relationship.target_id)).then(|| view! {
-                    <div class="fact">
-                        <dt>"Cible"</dt>
-                        <dd><a href=target_href.clone()>{target_name.clone()}</a></dd>
-                    </div>
-                })}
-            </dl>
-        }
-        .into_any(),
-    )];
-
     let right_panels = vec![panel(
         "Propriétés",
         view! {
@@ -391,7 +378,7 @@ fn relationship_fiche(id: archifier_core::ObjectId) -> AnyView {
                     </div>
                 </div>
             </header>
-            {focus_layout(left_panels, context_card, right_panels)}
+            {focus_layout(Vec::new(), context_card, right_panels)}
         </main>
     }
     .into_any()

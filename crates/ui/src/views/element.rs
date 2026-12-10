@@ -7,8 +7,8 @@ use crate::components::{
 };
 use crate::design_system::{SearchSelect, SelectOption};
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, items_list, panel, panel_visible,
-    visible_rows, FocusGraph, FocusLink, FocusNode, PageFilter,
+    build_focus_context, focus_context_card, focus_layout, panel, panel_visible, visible_rows,
+    FocusGraph, FocusLink, FocusNode, PageFilter,
 };
 use crate::state::{input_value, parse_object_id, repo, App};
 use archifier_core::ObjectId;
@@ -276,7 +276,6 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                                     let parent = hierarchy.parent.clone();
                                     let parent_archived = hierarchy.parent_archived;
                                     let root = hierarchy.root.clone();
-                                    let children = hierarchy.children.clone();
                                     let candidates = repo().elements(&ElementFilter {
                                         notation: Some(notation),
                                         ..Default::default()
@@ -320,29 +319,6 @@ pub fn ElementView(app: App, id: ObjectId) -> impl IntoView {
                                             }).collect_view()}
                                             <strong>{root.name.clone()}</strong>
                                         </p>
-
-                                        <h3>"Enfants directs"</h3>
-                                        {items_list(
-                                            &filter,
-                                            "Aucun enfant direct.",
-                                            children,
-                                            |node| node.object.id,
-                                            |node| view! {
-                                                <li>
-                                                    <a href=node.object.href>
-                                                        {node.object.name.clone()}
-                                                    </a>
-                                                    <span class="badge none">
-                                                        {format!("profondeur {}", node.depth)}
-                                                    </span>
-                                                    {node.archived_parent.then(|| view! {
-                                                        <span class="badge archived">
-                                                            "parent archivé"
-                                                        </span>
-                                                    })}
-                                                </li>
-                                            }.into_any(),
-                                        )}
 
                                         <label class="field">
                                             <span>"Nouveau parent"</span>

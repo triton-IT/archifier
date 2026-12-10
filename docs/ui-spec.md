@@ -537,6 +537,9 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   panneau.
 - Quand une lentille secondaire **Risque** ou **Interface** est active, un filtre rapide
   associé apparaît : « Risque : critique et élevé » ou « Inclure les interfaces expirées ».
+- Les **signaux** de la carte ne s'ouvrent pas dans un panneau de contrôle : « Calques »
+  affiche un compteur et un lien vers `/control`. La carte reste une surface de lecture ;
+  la liste canonique des anomalies, liens et validations vit dans le Contrôle.
 - La section **Groupes** liste les groupes authored : renommage en place, suppression et
   bouton de retour à la taille automatique. Le cadre se redimensionne par sa poignée
   bas-droit ; sa taille est persistée et respectée par la projection.
@@ -557,7 +560,7 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
 ### 13.3 `/products/:id` — Page produit (L2)
 
 - **Bandeau** : nom, type, cycle de vie, criticité, équipe accountable, **business unit**,
-  value streams, complétude.
+  value streams, qualité signalée.
 - **Carte** : frontière du produit, ports d'interfaces exposées, applications à
   l'intérieur, produits/applications externes atténués, socle technique en bas.
 - **Panneau** : valeur, utilisateurs, objectifs, capacités, applications, interfaces,
@@ -568,6 +571,9 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
 - **Actions** : ajouter une application, exposer une interface, rattacher une capacité,
   rattacher une business unit, changer le cycle de vie, ouvrir une vue authored, lancer une
   analyse d'impact.
+- **Qualité** : un résumé local (signaux à arbitrer, points de complétude) et un lien
+  « Ouvrir dans le Contrôle » filtré sur le produit. La liste d'anomalies n'est pas rendue
+  dans la fiche.
 - **État vide** : « Ce produit n'a pas encore d'application. Ajoutez la première, ou
   rattachez-en une existante. »
 
@@ -594,10 +600,10 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   interfaces critiques, applications de support.
 - **Sections** : Étapes · Produits · Capacités · Couverture capacitaire · Interfaces
   critiques · Processus BPMN · Indicateurs · Initiatives.
-- **Couverture capacitaire** : capability map restreinte au value stream (produits du stream
-  principal ou contributeurs à une étape, étapes du stream). Le résumé affiche
-  `capacités · couvertes · écarts · partagées` ; les capacités non réalisées restent listées
-  comme écarts.
+- **Couverture capacitaire** : la fiche affiche un **résumé** (`capacités · couvertes ·
+  écarts · partagées`) et un lien « Analyser la couverture ». La heatmap complète, le
+  périmètre value stream et les capacités non réalisées restent visibles dans
+  `#/analysis?vs=<id>`, pas dans la fiche. La fiche ne devient jamais un tableau de bord.
 - **Action** : ouvrir le processus BPMN d'une étape (`REALIZES` / `DESCRIBES`).
 
 ### 13.6 `/capabilities/:id` — Page capacité
@@ -608,16 +614,15 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   latéral, pour que la nature de l'objet reste lisible sans le bandeau.
 - **Carte** : hiérarchie, chaleur de couverture, produits réalisateurs, applications de
   support, étapes de value stream habilitées.
-- **Capability map** : section dédiée sous le contexte système. Chaque capacité affiche
-  sa profondeur, sa maturité (propre ou moyenne des enfants), ses compteurs
-  produit/application/étape, sa couverture (non couverte, produit seul, partielle,
-  complète) et les signaux « Écart » / « Partagée ». Une légende de couverture est
-  toujours visible et le codage ne repose pas seulement sur la couleur.
-- **Périmètre de lecture** : un sélecteur « Value stream de lecture » (`Tous les value
-  streams` par défaut) recalcule les compteurs et les écarts sans retirer de capacité de
-  la hiérarchie. Le périmètre business unit global reste appliqué en plus.
-- **Deux lectures** : la carte des produits réalisateurs et la **capability map**
-  hiérarchique (grille) ; les deux partagent le même modèle, sans duplication.
+- **Capability map** : la fiche affiche un **résumé** (couvertes, écarts, partagées) et un
+  lien « Analyser la capability map ». La heatmap complète — profondeur, maturité,
+  compteurs produit/application/étape, couverture, signaux « Écart » / « Partagée » — est
+  rendue dans `#/analysis?capability=<id>`. La fiche ne porte pas le tableau de bord.
+- **Périmètre de lecture** : le sélecteur « Value stream de lecture » vit dans
+  `/analysis`. Il recalcule les compteurs et les écarts sans retirer de capacité de la
+  hiérarchie. Le périmètre business unit global reste appliqué en plus.
+- **Deux lectures** : la carte des produits réalisateurs reste dans la fiche ; la
+  **capability map** hiérarchique complète est une lecture d'analyse, dans `/analysis`.
 - **Sections** : Décomposition · Couverture · Produits · Applications · Value streams ·
   Écarts et duplications · Roadmap.
 - **Usage** : identifier les capacités sans produit, les duplications d'applications et les
@@ -630,6 +635,8 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
 - **Carte** : composants, services, interfaces, données, déploiement, consommateurs.
 - **Sections** : Vue d'ensemble · Composants · Interfaces · Données · Déploiement ·
   Produits servis · Consommateurs · Risques & dette · Historique.
+- **Qualité** : un résumé local et un lien vers `/control?object=<id>` ; pas de liste
+  d'anomalies dans la fiche.
 - **Notations** : ArchiMate par défaut ; UML Component/Class/Sequence pour le détail.
 - **État vide** : « Cette application n'a pas encore de composant. Ajoutez le premier, ou
   déclarez-la comme application feuille (COTS/SaaS). »
@@ -719,10 +726,89 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   lentille, état temporel, **état d'architecture** (`As-Is`, `Transition`, `To-Be`).
 - Les produits et applications sont présentés comme des **couvertures** (nom, équipe,
   cycle de vie, vignette de carte), pas comme des lignes de table.
-- **Contrôle** : onglets Anomalies · Inventaire · Couverture · Exports. L'inventaire est
-  assumé ici : c'est le seul endroit où un tableau est le contenu principal.
+- **Contrôle** : onglets Anomalies · Liens · Décisions · Inventaire · Conformité
+  métamodèle · Exports.
+  L'inventaire est assumé ici : c'est le seul endroit où un tableau est le contenu principal.
+  `?object=<id>`, `?bu=<id>`, `?vs=<id>`, `?team=<id>` et `?overdue=1` filtrent le
+  contrôle sur un objet, une business unit, un value stream, une équipe propriétaire ou
+  les dérogations à revoir ; le périmètre global s'applique par défaut.
 - Chaque anomalie pointe vers la carte, l'objet ou la forme concernée.
+- L'onglet **Anomalies** filtre la liste par **équipe propriétaire** de l'objet et
+  exporte la liste courante en **CSV**, **TSV** ou **Markdown** (fichiers datés) : code,
+  message, bloqueur, complétude, objet, décision, échéance et historique.
+  Un **rapport qualité consolidé** Markdown, CSV ou TSV ajoute la synthèse des décisions, la
+  répartition par business unit/équipe et leur journal au même export ; le Markdown inclut
+  l'historique détaillé des changements de décision.
+- Chaque anomalie porte une **décision de traitement** : `Ouverte`, `Acquittée` ou
+  `Dérogée`. Le bandeau résume les trois compteurs et deux filtres permettent de masquer
+  les acquittées ou les dérogées. Un détail replié permet d’éditer le propriétaire, la
+  note et l’**échéance de revue** d’une dérogation (proposée selon l’intervalle configuré,
+  90 jours par défaut, avec planification rapide +30/+90/+180 jours), puis d’enregistrer,
+  et affiche l’historique des changements. Une dérogation dont l’échéance
+  est passée porte le badge « Dérogation à revoir » et un bouton « Reporter de 90 jours ».
+  L’onglet Décisions propose une **relance groupée** de toutes les dérogations échues, avec
+  une synthèse des statuts en tête de journal. La décision est persistée dans le snapshot avec propriétaire
+  et date ; elle ne supprime jamais l'anomalie. Le filtre « Seulement les dérogations à
+  revoir » isole les échéances dépassées, et le bandeau du Contrôle en affiche le nombre.
+- L'onglet **Exports** conserve un **historique local des exports qualité** : type de
+  rapport, nom du fichier et horodatage. L'historique peut être exporté en CSV ou purgé.
+- L'onglet **Décisions** est le journal de ces décisions : code de l'anomalie, objet,
+  dernière mise à jour, statut, propriétaire, note et historique. Il respecte les filtres
+  `object`, `bu` et `vs`, se filtre par code, statut, propriétaire, business unit, équipe,
+  échéance (à revoir, sous 7/30 jours, sans échéance), plages de dates de revue et de
+  création, et ancienneté de mise à jour, se
+  trie par code, échéance, statut ou objet, affiche des compteurs, une charge par
+  propriétaire et une répartition par business unit/équipe **recalculés selon les filtres**,
+  ainsi que l'historique des relances, et exporte le journal en **CSV**, **TSV** ou
+  **Markdown** daté (échéances et
+  dérogations à revoir incluses).
+- L'**intervalle de revue par défaut** est réglable dans le journal (30, 60, 90 ou 180
+  jours) ; il pilote l'échéance proposée et la relance groupée.
+- Un **badge discret** dans le menu secondaire (entrée « Contrôle ») affiche le nombre de
+  dérogations à revoir. Un **bandeau global dismissible** le reprend sous la barre
+  supérieure. Le portail Vue d'ensemble expose une carte **Qualité** avec les compteurs de
+  décisions et un lien vers le journal (ou vers `?overdue=1` si des dérogations sont
+  échues). Ce sont des signaux, pas un tableau de bord.
 - Aucun bouton de création d'objet hors carte/Atelier.
+- **Analyse** (`#/analysis`) : couverture capacitaire, maturité, écarts et capacités
+  partagées. C'est une lecture de décision, pas un contrôle de conformité. Le périmètre
+  business unit global s'applique ; `?vs=<id>` et `?capability=<id>` conservent le contexte.
+
+### 13.12.1 Philosophie des contrôles — quatre modes, quatre surfaces
+
+Le contrôle qualité n'est pas une couche permanente posée sur les pages d'architecture.
+Il se lit à quatre moments distincts, avec des surfaces et des gestes différents :
+
+| Mode | Surface | Ce qu'on y met | Ce qu'on n'y met pas |
+|---|---|---|---|
+| **Créer / modifier** | Atelier, formulaires | Validation inline, erreurs bloquantes, pré-vol avant publication | Listes d'anomalies, KPI, heatmap |
+| **Lire / explorer** | Carte, fiches, Explorer | Un signal local discret (badge/compteur) et un lien | Panneaux de contrôle, tableaux d'anomalies |
+| **Contrôler** | `/control` | Worklist de conformité, filtres, liens de correction, inventaire | Couverture capacitaire, analyse de portefeuille |
+| **Analyser** | `/analysis` | Couverture, maturité, écarts, capacités partagées | Anomalies, validations, liens cassés |
+
+Règles opposables :
+
+1. Une page de conception ou de lecture n'affiche **jamais** une liste d'anomalies ni une
+   heatmap de contrôle comme contenu principal. Elle peut afficher **un** signal local,
+   actionnable, qui ouvre l'espace compétent avec le contexte.
+2. Les **validations bloquantes** restent au point d'action : on ne déplace pas une erreur
+   de formulaire dans le Contrôle. Elles s'accompagnent d'un pré-vol avant publication.
+3. `/control` est l'**unique registre** des anomalies, liens invalides, inventaires, de la
+   conformité du métamodèle et des exports. Les Réglages ne gardent que l'administration
+   système (stockage, sauvegarde, réinitialisation).
+4. `/analysis` est l'**unique rendu complet** de la couverture capacitaire. Les fiches value
+   stream et capacité gardent un résumé d'une ligne et un lien « Analyser… ».
+5. Chaque signal a une **destination** : pas de compteur sans lien de correction ou de
+   lecture. Les liens profonds conservent objet, business unit, value stream et date.
+6. Les **revues** gardent leurs constats propres (anomalies de la revue, comparaison) :
+   elles ne remplacent pas le contrôle global et ne le dupliquent pas.
+7. Une anomalie a **un seul rendu canonique**. Les autres surfaces n'en affichent qu'un
+   signal ou un lien, jamais une seconde liste complète.
+8. Le contrôle est un **mode**, pas un passage obligé : aucune création, publication ou
+   lecture ne dépend de la visite de `/control` ou `/analysis`.
+9. Une anomalie peut être **acquittée** ou **dérogée**, jamais supprimée. La décision est
+   persistée avec son propriétaire et sa date ; rouvrir l'anomalie remet le statut à
+   `Ouverte`.
 
 ### 13.13 Onboarding
 
@@ -786,7 +872,8 @@ contrat.
 | `/interfaces/:id` | versions squelettes | « Aucune version » + créer | interface introuvable | — | version non publiée → bandeau |
 | `/design/:id` | canevas + barre d'état | croquis d'exemple du modèle | vue introuvable → Atelier + recherche | `REV-409` : recharger/comparer/forcer | objets manquants → formes fantômes |
 | `/library` | couvertures squelettes | recherche + filtres | erreur de lecture → bandeau | — | 0 résultat → élargir les filtres |
-| `/control` | tables squelettes | « Aucune anomalie » + couverture | erreur → code + action | — | couverture partielle → profil manquant |
+| `/control` | tables squelettes | « Aucune anomalie » + conformité | erreur → code + action | — | conformité partielle → profil manquant |
+| `/analysis` | heatmap squelettes | « Aucune capacité dans ce périmètre » | erreur → code + action | — | périmètre sans produit → écarts visibles |
 | Story / Revue | blocs squelettes | invitation à ajouter une vue | vue source retirée → bloc « source retirée » | — | cadrage orphelin → cadrage par défaut |
 
 Aucun état vide n'affiche « aucune donnée » nu (NFR-027) : chaque état vide porte une
@@ -835,6 +922,14 @@ Une porte est **NO-GO** si l'une de ces réponses est fausse :
     surface d'édition en masse ?
 15. Aucune dépendance nouvelle (layout, graphe, icônes, virtualisation) sans décision ?
 16. Aucune chaîne en dur, aucun token en dur, aucun accès dépôt depuis une vue ?
+17. Une page de conception ou de lecture affiche-t-elle au plus **un signal local + un
+    lien**, jamais une liste d'anomalies ou une heatmap de contrôle ?
+18. `/control` est-il l'**unique registre** des anomalies, liens invalides, inventaires,
+    conformité du métamodèle et exports ? Les Réglages sont-ils limités au système ?
+19. La couverture capacitaire complète est-elle rendue dans `/analysis`, et non dans les
+    fiches value stream/capacité ?
+20. Chaque signal a-t-il une destination contextuelle (objet, business unit, value stream,
+    date) sans dupliquer le contrôle ?
 
 ## 17. Légende de carte (toujours accessible)
 

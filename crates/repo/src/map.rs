@@ -9,7 +9,6 @@ use archifier_core::map::*;
 use archifier_core::ObjectId;
 use std::collections::BTreeSet;
 use time::format_description::well_known::Rfc3339;
-use time::OffsetDateTime;
 
 fn issue_error(issue: MapAnomaly) -> RepoError {
     RepoError::new(issue.code, issue.message)
@@ -364,9 +363,9 @@ impl Repository {
     }
 
     pub fn map_anomalies(&self) -> Vec<MapAnomaly> {
-        let today = OffsetDateTime::now_utc()
-            .format(&Rfc3339)
-            .unwrap_or_default();
+        // L'horloge du dépôt est injectée (`now_ms`) : `OffsetDateTime::now_utc`
+        // panique dans le runtime wasm sans implémentation d'horloge système.
+        let today = self.now().format(&Rfc3339).unwrap_or_default();
         dataset_anomalies_at(&self.inner.borrow().data.map, Some(&today))
     }
 }

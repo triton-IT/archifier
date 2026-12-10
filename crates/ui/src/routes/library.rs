@@ -1,8 +1,8 @@
 //! `/library` et `/library/domains/:id` — espace secondaire (VD-15).
 
 use crate::focus::{
-    build_focus_context, focus_context_card, focus_layout, items_list, panel, panel_visible,
-    FocusGraph, FocusLink, FocusNode, PageFilter,
+    build_focus_context, focus_context_card, focus_layout, inventory_panel, items_list, panel,
+    panel_visible, FocusGraph, FocusLink, FocusNode, PageFilter,
 };
 use crate::i18n::t;
 use crate::router::{LibraryTab, Route};
@@ -668,25 +668,6 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
             let context_card = focus_context_card(context_summary, context, None, filter.clone());
 
             let left_panels = vec![
-                panel_visible(
-                    "Exposition",
-                    &filter,
-                    exposed_ids,
-                    items_list(
-                        &filter,
-                        t("library.domain.exposed"),
-                        exposed_rows,
-                        |row| row.id,
-                        |row| {
-                            view! {
-                            <li>
-                                <a href=format!("#/view/interfaces/{}", row.id)>{row.name.clone()}</a>
-                                <span class="muted small">{row.category.label()}</span>
-                            </li>
-                        }.into_any()
-                        },
-                    ),
-                ),
                 panel(
                     "Dépendances entrantes",
                     if overview.dependencies_in.is_empty() {
@@ -705,17 +686,14 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
                         .into_any()
                     },
                 ),
-            ];
-
-            let right_panels = vec![
-                panel_visible(
-                    "Consommation",
+                inventory_panel(
+                    "Exposition",
                     &filter,
-                    consumed_ids,
+                    exposed_ids,
                     items_list(
                         &filter,
-                        t("library.domain.consumed"),
-                        consumed_rows,
+                        t("library.domain.exposed"),
+                        exposed_rows,
                         |row| row.id,
                         |row| {
                             view! {
@@ -727,6 +705,9 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
                         },
                     ),
                 ),
+            ];
+
+            let right_panels = vec![
                 panel_visible(
                     "Vues publiées",
                     &filter,
@@ -760,6 +741,25 @@ pub fn DomainSummary(app: App, id: archifier_core::ObjectId) -> impl IntoView {
                         }
                         .into_any()
                     },
+                ),
+                inventory_panel(
+                    "Consommation",
+                    &filter,
+                    consumed_ids,
+                    items_list(
+                        &filter,
+                        t("library.domain.consumed"),
+                        consumed_rows,
+                        |row| row.id,
+                        |row| {
+                            view! {
+                            <li>
+                                <a href=format!("#/view/interfaces/{}", row.id)>{row.name.clone()}</a>
+                                <span class="muted small">{row.category.label()}</span>
+                            </li>
+                        }.into_any()
+                        },
+                    ),
                 ),
             ];
 

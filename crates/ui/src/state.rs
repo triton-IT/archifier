@@ -518,6 +518,22 @@ pub fn today_iso() -> String {
     )
 }
 
+/// Date ISO à J+n, utilisée pour les filtres d'échéance.
+pub fn iso_date_in_days(days: i64) -> String {
+    let date = now().date() + time::Duration::days(days);
+    format!(
+        "{:04}-{:02}-{:02}",
+        date.year(),
+        u8::from(date.month()),
+        date.day()
+    )
+}
+
+/// Échéance proposée par défaut pour une dérogation, selon la politique qualité.
+pub fn waiver_default_due() -> String {
+    iso_date_in_days(repo().quality_policy().waiver_review_days as i64)
+}
+
 fn read_context_date() -> String {
     web_sys::window()
         .and_then(|window| window.local_storage().ok().flatten())

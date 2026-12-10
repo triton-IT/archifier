@@ -535,22 +535,32 @@ fn authored_view_carries_its_architecture_state() {
 }
 
 #[test]
-fn capability_page_exposes_the_heatmap() {
-    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/pages.rs");
-    let text = source(&pages);
+fn analysis_page_exposes_the_capability_heatmap() {
+    let analysis = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/routes/analysis.rs");
+    let text = source(&analysis);
     for needle in [
         "capability_heatmap(",
-        "Capability map",
-        "capability-heatmap",
-        "Non couverte",
-        "Partagée",
-        "Value stream de lecture",
-        "value-stream-capability-map",
+        "capability_heatmap_section",
         "Couverture capacitaire",
+        "Value stream de lecture",
+        "analysis-capability-map",
     ] {
         assert!(
             text.contains(needle),
-            "la page capacité doit exposer la heatmap : {needle}"
+            "l'espace Analyse doit exposer la heatmap : {needle}"
+        );
+    }
+
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/map/pages.rs");
+    let pages_text = source(&pages);
+    for needle in [
+        "Analyser la couverture",
+        "Analyser la capability map",
+        "capability-heatmap-compact",
+    ] {
+        assert!(
+            pages_text.contains(needle),
+            "les fiches de lecture doivent renvoyer vers l'analyse : {needle}"
         );
     }
 }
