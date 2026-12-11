@@ -35,6 +35,7 @@ pub(crate) fn Exports(app: App) -> impl IntoView {
             Err(error) => setter.set(format!("{} — {}", error.message, error.code)),
         });
     };
+    let can_admin = repo().current_quality_role().can_admin();
     view! {
         <section class="card">
             <h2>{t("control.exports")}</h2>
@@ -75,6 +76,12 @@ pub(crate) fn Exports(app: App) -> impl IntoView {
                             <button
                                 class="btn small ghost"
                                 type="button"
+                                disabled=!can_admin
+                                title=if can_admin {
+                                    "Purger l'historique partagé"
+                                } else {
+                                    "Purge réservée aux administrateurs"
+                                }
                                 on:click=move |_| {
                                     if app.run(prefs::clear_quality_exports()).is_some() {
                                         app.touch_prefs();

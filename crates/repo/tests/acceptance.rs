@@ -730,6 +730,10 @@ fn quality_scope_policies_resolve_team_then_business_unit() {
 
     repo.set_quality_scope_policy(QualityScope::BusinessUnit, unit, Some(30), Some(3))
         .expect("surcharge BU");
+    let empty = repo
+        .set_quality_scope_policy(QualityScope::BusinessUnit, unit, None, None)
+        .expect_err("surcharge vide refusee");
+    assert_eq!(empty.code, "QUAL-008");
     let effective = repo.quality_policy_for_object(Some(object));
     assert_eq!(effective.waiver_review_days, 30);
     assert_eq!(effective.reminder_days, 3);

@@ -180,6 +180,12 @@ impl Repository {
         self.require_quality_admin()?;
         let days = waiver_review_days.map(|value| value.clamp(1, 3650));
         let reminder = reminder_days.map(|value| value.clamp(1, 90));
+        if days.is_none() && reminder.is_none() {
+            return Err(RepoError::new(
+                "QUAL-008",
+                "Renseignez au moins un intervalle de revue ou de rappel pour la surcharge.",
+            ));
+        }
         let data = self.map_data();
         let exists = match scope {
             QualityScope::BusinessUnit => data.business_unit(scope_id).is_some(),

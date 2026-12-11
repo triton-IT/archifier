@@ -470,7 +470,11 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                             }}
                             "."
                         </strong>
-                        <a href="#/control/decisions">"Ouvrir le journal"</a>
+                        <a href={if overdue > 0 {
+                            "#/control/decisions?overdue=1"
+                        } else {
+                            "#/control/decisions"
+                        }}>"Ouvrir le journal"</a>
                         <button
                             class="icon-btn"
                             type="button"
