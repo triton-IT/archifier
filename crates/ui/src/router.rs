@@ -33,6 +33,7 @@ pub enum ControlTab {
     Anomalies,
     Links,
     Decisions,
+    Pilotage,
     Inventory,
     Coverage,
     Exports,
@@ -421,6 +422,10 @@ pub fn parse_hash(hash: &str) -> Route {
         },
         ["control", "decisions"] => Route::Control {
             tab: ControlTab::Decisions,
+            query: control_query(&query),
+        },
+        ["control", "pilotage"] => Route::Control {
+            tab: ControlTab::Pilotage,
             query: control_query(&query),
         },
         ["control", "inventory"] => Route::Control {
@@ -847,6 +852,7 @@ impl Route {
                     ControlTab::Anomalies => "#/control".to_string(),
                     ControlTab::Links => "#/control/links".to_string(),
                     ControlTab::Decisions => "#/control/decisions".to_string(),
+                    ControlTab::Pilotage => "#/control/pilotage".to_string(),
                     ControlTab::Inventory => "#/control/inventory".to_string(),
                     ControlTab::Coverage => "#/control/coverage".to_string(),
                     ControlTab::Exports => "#/control/exports".to_string(),

@@ -226,6 +226,7 @@
   "control.anomalies": "Anomalies",
   "control.links": "Liens",
   "control.decisions": "Décisions",
+"control.pilotage": "Pilotage",
   "analysis.title": "Analyse",
   "analysis.subtitle": "Couverture capacitaire, maturité et écarts. Un espace de lecture et de décision, pas de contrôle.",
   "control.inventory": "Inventaire",

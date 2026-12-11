@@ -646,8 +646,28 @@ test("la gouvernance qualité applique les rôles, les actions groupées et l'au
   await expect(decision.locator('option[value="ACKNOWLEDGED"]')).toBeEnabled();
 });
 
-test("les filtres avancés couvrent les plages de dates et l'équipe", async ({
+test("le pilotage qualité synthétise les décisions et la tendance", async ({
   page,
+}) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/control");
+  await page
+    .locator(".quality-decision")
+    .first()
+    .selectOption("ACKNOWLEDGED");
+  await page.goto(BASE + "/#/control/pilotage");
+  await expect(page.locator(".quality-pilotage")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tendance sur 8 semaines" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Qualité des décisions" }),
+  ).toBeVisible();
+  await expect(page.locator(".quality-trend tbody tr")).toHaveCount(8);
+  await expect(page.getByText(/1 décision/).first()).toBeVisible();
+});
+
+test("les filtres avancés couvrent les plages de dates et l'équipe", async ({  page,
 }) => {
   await loadDemo(page);
   await page.goto(BASE + "/#/control");

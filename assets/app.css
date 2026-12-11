@@ -1833,6 +1833,19 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
   gap: var(--space-3);
   margin: var(--space-2) 0;
 }
+.quality-pilotage {
+  display: grid;
+  gap: var(--space-3);
+}
+.quality-pilotage .stat-strip {
+  flex-wrap: wrap;
+}
+.quality-trend {
+  margin-top: var(--space-2);
+}
+.quality-trend table {
+  margin-top: var(--space-2);
+}
 .notification-center {
   position: relative;
   z-index: 61;

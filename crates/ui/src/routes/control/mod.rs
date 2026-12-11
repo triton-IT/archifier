@@ -8,6 +8,7 @@ mod exports;
 mod inventory;
 mod links;
 mod ownership;
+mod pilotage;
 mod scope;
 
 use crate::design_system::{options_from_pairs, SearchSelect, SelectOption};
@@ -116,6 +117,7 @@ pub fn Control(app: App, tab: ControlTab, query: ControlQuery) -> impl IntoView 
         (ControlTab::Anomalies, "control.anomalies"),
         (ControlTab::Links, "control.links"),
         (ControlTab::Decisions, "control.decisions"),
+        (ControlTab::Pilotage, "control.pilotage"),
         (ControlTab::Inventory, "control.inventory"),
         (ControlTab::Coverage, "control.coverage"),
         (ControlTab::Exports, "control.exports"),
@@ -208,6 +210,7 @@ pub fn Control(app: App, tab: ControlTab, query: ControlQuery) -> impl IntoView 
                     view! { <decisions::Decisions app=app object=object scope=scope.clone() overdue=query.overdue /> }
                         .into_any()
                 }
+                ControlTab::Pilotage => view! { <pilotage::Pilotage app=app /> }.into_any(),
                 ControlTab::Inventory => {
                     view! { <inventory::Inventory object=object scope=scope.clone() /> }.into_any()
                 }

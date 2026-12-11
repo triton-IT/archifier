@@ -17,6 +17,8 @@
 > **Avenant gouvernance qualité (11/12/2026).** Les décisions de `/control/decisions` sont soumises à des **rôles** (`READER`, `CONTRIBUTOR`, `APPROVER`, `ADMIN`) : le contributeur acquitte ou rouvre, l'approbateur déroge et reporte, l'administrateur gère la politique et les rôles. Une dérogation exige une échéance valide et un propriétaire distinct du valideur. Les actions groupées (acquitter, déroger, rouvrir) restent sur la même route ; aucun paramètre d'URL supplémentaire n'est requis. Les changements sont tracés dans le journal d'audit du dépôt et exposés dans le journal des décisions.
 >
 > **Avenant finitions qualité (11/12/2026).** La politique qualité se surcharge par équipe ou business unit dans les Réglages ; l'historique des exports devient partagé dans le snapshot ; un centre de notifications persistant acquitte les alertes par utilisateur ; les filtres avancés du journal (plages de revue, création, mise à jour, BU, équipe) sont repliés. Aucune route supplémentaire n'est créée.
+>
+> **Avenant pilotage qualité (11/12/2026).** `/control/pilotage` ajoute un onglet de lecture dans le Contrôle : indicateurs de gouvernance et tendance sur 8 semaines. Aucun indicateur n'est déplacé vers les pages de conception, de lecture ou `/analysis`.
 
 ## 1. Décision de transport : routage par fragment (inchangé)
 
@@ -82,6 +84,7 @@ cibles non encore parsées sont listées séparément en §2.1.
 | `/control?object=&bu=&vs=&team=` | `#/control?object=<id>&bu=<id>&vs=<id>&team=<id>` | Contrôle, onglet Anomalies, filtré sur un objet, un périmètre ou une équipe | — | VD-16 |
 | `/control/links?object=&bu=&vs=` | `#/control/links?…` | Liens invalides et références archivées | — | VD-16 |
 | `/control/decisions?object=&bu=&vs=&overdue=` | `#/control/decisions?…&overdue=1` | Décisions de traitement ; `overdue=1` isole les dérogations à revoir | — | VD-16, FR-088 |
+| `/control/pilotage` | `#/control/pilotage` | Pilotage qualité : indicateurs de gouvernance et tendance sur 8 semaines | — | VD-16, FR-104 |
 | `/control/inventory?object=&bu=&vs=` | `#/control/inventory?…` | Inventaire assumé | — | VD-16 |
 | `/control/coverage?object=&bu=&vs=` | `#/control/coverage?…` | Conformité du métamodèle | — | VD-16 |
 | `/control/exports?object=&bu=&vs=` | `#/control/exports?…` | Exports / imports | — | VD-16 |

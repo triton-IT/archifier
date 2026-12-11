@@ -790,6 +790,11 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   **recalculés selon les filtres**, ainsi que l'historique des relances, et exporte le
   journal en **CSV**, **TSV** ou **Markdown** daté (échéances et dérogations à revoir
   incluses).
+- L'onglet **Pilotage** donne les indicateurs de gouvernance (décisions sans
+  propriétaire ou sans note, dérogations sans échéance, taux de revues échues, âge des
+  décisions ouvertes) et la **tendance sur 8 semaines** des créations, acquittements,
+  dérogations, réouvertures et revues. Il renvoie au journal filtré ; aucun indicateur
+  n'est posé sur les pages de conception ou de lecture.
 - L'**intervalle de revue par défaut** (30, 60, 90 ou 180 jours) et la **fenêtre de
   rappel** (3, 7, 14 ou 30 jours) sont réglables dans le journal, réservés aux
   administrateurs ; ils pilotent l'échéance proposée, la relance groupée et les rappels.

@@ -278,7 +278,9 @@ Décisions et écarts : `docs/technical-specifications-decisions.md` (D-023 à D
   les acquitter. Une revue peut être **clôturée** depuis la file des revues, avec
   replanification automatique selon la politique effective, et le **plan de revue** est
   exportable en CSV. Le **journal d'audit** qualité se filtre par opération, acteur et
-  période et s'exporte en CSV. La politique qualité
+  période et s'exporte en CSV. Un onglet **Pilotage** synthétise les indicateurs de
+  gouvernance (décisions sans propriétaire ou sans note, dérogations sans échéance, taux de
+  revues échues, âge des ouvertes) et la tendance sur 8 semaines. La politique qualité
   peut être surchargée **par équipe ou business unit**. Le journal des décisions replie ses
   **filtres avancés** (plages de revue, création, mise à jour, BU, équipe).
 - **Analyse** (`#/analysis`) : couverture capacitaire, maturité, écarts et capacités
