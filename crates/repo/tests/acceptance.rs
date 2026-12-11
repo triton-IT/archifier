@@ -696,6 +696,14 @@ fn quality_governance_applies_roles_due_dates_and_separation_of_duties() {
     assert!(audit
         .iter()
         .any(|event| event.operation == "QUALITY_DECISION" && event.actor_id == "u2"));
+    let quality_audit = repo.quality_audit();
+    assert!(!quality_audit.is_empty());
+    assert!(quality_audit
+        .iter()
+        .all(|event| event.operation.starts_with("QUALITY_")));
+    assert!(quality_audit
+        .iter()
+        .any(|event| event.operation == "QUALITY_DECISION"));
 
     // Seul un administrateur modifie la politique et les rôles.
     repo.set_current_user("u3");

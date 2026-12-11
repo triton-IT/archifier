@@ -44,6 +44,47 @@ pub fn quality_upcoming_count() -> usize {
     repo().quality_upcoming_reviews(&today).len()
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum NotificationFilter {
+    #[default]
+    All,
+    Unread,
+    Expired,
+    Upcoming,
+}
+
+impl NotificationFilter {
+    const ALL: &'static [Self] = &[Self::All, Self::Unread, Self::Expired, Self::Upcoming];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "ALL",
+            Self::Unread => "UNREAD",
+            Self::Expired => "EXPIRED",
+            Self::Upcoming => "UPCOMING",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "ALL" | "TOUTES" => Some(Self::All),
+            "UNREAD" | "NON_LUES" => Some(Self::Unread),
+            "EXPIRED" | "ECHUES" | "ÉCHUES" => Some(Self::Expired),
+            "UPCOMING" | "A_VENIR" | "À_VENIR" => Some(Self::Upcoming),
+            _ => None,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "Toutes",
+            Self::Unread => "Non lues",
+            Self::Expired => "Dérogations échues",
+            Self::Upcoming => "Revues à venir",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct QualityNotification {
     key: String,
@@ -197,6 +238,7 @@ pub fn QualitySummary(id: ObjectId, signals: usize, completeness: usize) -> impl
 #[component]
 fn NotificationBell(app: App) -> impl IntoView {
     let open = RwSignal::new(false);
+    let filter = RwSignal::new(NotificationFilter::All);
     view! {
         <div class="notification-center">
             <button
@@ -249,11 +291,58 @@ fn NotificationBell(app: App) -> impl IntoView {
                         .iter()
                         .map(|notification| notification.key.clone())
                         .collect();
-                    let empty = notifications.is_empty();
+                    let filter_value = filter.get();
+                    let listed: Vec<QualityNotification> = notifications
+                        .into_iter()
+                        .filter(|notification| match filter_value {
+                            NotificationFilter::All => true,
+                            NotificationFilter::Unread => {
+                                !repo().is_quality_notification_read(&notification.key)
+                            }
+                            NotificationFilter::Expired => notification.severity == "expired",
+                            NotificationFilter::Upcoming => notification.severity == "upcoming",
+                        })
+                        .collect();
+                    let empty = listed.is_empty();
                     view! {
-                        <div class="notification-panel" role="dialog" aria-label="Notifications qualité">
+                        <button
+                            class="notification-backdrop"
+                            type="button"
+                            aria-label="Fermer les notifications"
+                            on:click=move |_| open.set(false)
+                        ></button>
+                        <div
+                            class="notification-panel"
+                            role="dialog"
+                            aria-label="Notifications qualité"
+                            tabindex="-1"
+                            autofocus=true
+                            on:keydown=move |event| {
+                                if event.key() == "Escape" {
+                                    open.set(false);
+                                }
+                            }
+                        >
                             <header>
                                 <strong>"Notifications"</strong>
+                                <label class="field inline notification-filter">
+                                    <span>"Filtrer"</span>
+                                    <select
+                                        aria-label="Filtrer les notifications"
+                                        prop:value=filter_value.as_str()
+                                        on:change=move |event| {
+                                            if let Some(next) =
+                                                NotificationFilter::parse(&input_value(&event))
+                                            {
+                                                filter.set(next);
+                                            }
+                                        }
+                                    >
+                                        {NotificationFilter::ALL.iter().map(|value| view! {
+                                            <option value=value.as_str()>{value.label()}</option>
+                                        }).collect_view()}
+                                    </select>
+                                </label>
                                 <button
                                     class="btn small ghost"
                                     type="button"
@@ -267,12 +356,12 @@ fn NotificationBell(app: App) -> impl IntoView {
                             </header>
                             {if empty {
                                 view! {
-                                    <p class="muted small">"Aucune notification qualité."</p>
+                                    <p class="muted small">"Aucune notification dans ce filtre."</p>
                                 }.into_any()
                             } else {
                                 view! {
                                     <ul>
-                                        {notifications.into_iter().map(|notification| {
+                                        {listed.into_iter().map(|notification| {
                                             let key = notification.key.clone();
                                             let read = repo().is_quality_notification_read(&notification.key);
                                             let class = if read {
@@ -932,9 +1021,16 @@ fn ToastHost(app: App) -> impl IntoView {
         {move || app.toast.get().map(|toast| {
             let class = if toast.error { "toast error" } else { "toast ok" };
             view! {
-                <div class=class role="status">
+                <div class=class role="status" aria-live="polite">
                     <span>{toast.message}</span>
-                    <button class="icon-btn" on:click=move |_| app.toast.set(None)>"×"</button>
+                    <button
+                        class="icon-btn"
+                        type="button"
+                        aria-label="Fermer le message"
+                        on:click=move |_| app.toast.set(None)
+                    >
+                        "×"
+                    </button>
                 </div>
             }
         })}

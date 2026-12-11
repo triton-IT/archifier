@@ -333,9 +333,17 @@ test("une dérogation échue est signalée", async ({ page }) => {
   await expect(page.locator(".notification-count")).toBeVisible();
   await page.getByRole("button", { name: "Notifications qualité" }).click();
   await expect(page.locator(".notification-panel")).toBeVisible();
+  await page
+    .getByLabel("Filtrer les notifications")
+    .selectOption("UNREAD");
+  await expect(page.locator(".notification-panel li").first()).toBeVisible();
   await page.getByRole("button", { name: "Marquer lu" }).first().click();
   await expect(page.locator(".notification-count")).toHaveCount(0);
-  await page.getByRole("button", { name: "Notifications qualité" }).click();
+  await expect(
+    page.getByText("Aucune notification dans ce filtre."),
+  ).toBeVisible();
+  await page.locator(".notification-backdrop").click();
+  await expect(page.locator(".notification-panel")).toHaveCount(0);
   await page.getByLabel("Seulement les dérogations à revoir").check();
   await expect(page.locator(".anomaly.quality-overdue").first()).toBeVisible();
 
@@ -602,6 +610,16 @@ test("la gouvernance qualité applique les rôles, les actions groupées et l'au
   const audit = page.locator(".quality-audit");
   await audit.locator("summary").click();
   await expect(audit.locator("li").first()).toBeVisible();
+  await page
+    .getByLabel("Filtrer l'audit par opération")
+    .selectOption("QUALITY_DECISION");
+  await expect(audit.locator("li").first()).toBeVisible();
+  const auditDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter l'audit CSV" }).click();
+  const auditDownload = await auditDownloadPromise;
+  expect(auditDownload.suggestedFilename()).toMatch(
+    /archifier-audit-qualite-\d{4}-\d{2}-\d{2}\.csv/,
+  );
 
   await page.locator(".user-select").selectOption("u3");
   await page.goto(BASE + "/#/control");

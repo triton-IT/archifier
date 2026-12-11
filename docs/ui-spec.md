@@ -756,7 +756,8 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   (politique et rôles). Une dérogation exige une **échéance valide** et un **propriétaire
   distinct du valideur** : l'auto-validation est refusée avec un message explicite.
   Chaque changement est signé et inscrit dans le **journal d'audit du dépôt**, consultable
-  en bas du journal des décisions. Les rôles se gèrent dans les Réglages système.
+  en bas du journal des décisions, filtrable par opération, acteur et plage de dates, et
+  exportable en CSV daté. Les rôles se gèrent dans les Réglages système.
 - **Politique qualité locale** : une surcharge d'intervalle de revue et de rappel peut être
   définie par **équipe** ou **business unit** dans les Réglages. La résolution applique
   équipe → business unit → global ; l'échéance proposée et la relance groupée suivent cette
@@ -768,9 +769,10 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   ou surcharge locale) : liste dédiée dans le journal, compteur du bandeau global et carte
   Qualité du portail.
 - Un **centre de notifications** persistant est accessible depuis la barre supérieure :
-  dérogations échues et revues à venir, compteur non lu, panneau consultable, acquittement
-  individuel ou global. La lecture est mémorisée **par utilisateur** dans le snapshot et
-  n'efface jamais l'anomalie.
+  dérogations échues et revues à venir, compteur non lu, panneau consultable, filtres par
+  état de lecture et par type, acquittement individuel ou global. Il se ferme par clic
+  extérieur ou touche Échap. La lecture est mémorisée **par utilisateur** dans le snapshot
+  et n'efface jamais l'anomalie.
 - L'onglet **Exports** conserve un **historique partagé des exports qualité** dans le
   snapshot : type de rapport, nom du fichier, horodatage et auteur. L'historique peut être
   exporté en CSV ou purgé par un administrateur.

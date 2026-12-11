@@ -1,7 +1,7 @@
 //! Onglet Décisions : journal, filtres, statistiques et exports.
 
 use super::editor::QualityDecisionEditor;
-use super::exports::{quality_csv, quality_markdown, quality_tsv};
+use super::exports::{csv_field, quality_csv, quality_markdown, quality_tsv};
 use super::ownership::decision_ownership;
 use super::scope::ContextSets;
 use crate::prefs;
@@ -9,7 +9,7 @@ use crate::state::{
     download_text, fmt_date, input_value, is_checked, iso_date_in_days, repo, today_iso, App,
 };
 use archifier_core::map::MapDataset;
-use archifier_core::{ObjectId, QualityDecision, QualityStatus};
+use archifier_core::{AuditEvent, ObjectId, QualityDecision, QualityStatus};
 use leptos::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -211,6 +211,26 @@ fn decision_stats(rows: &[QualityDecision], data: &MapDataset, today: &str) -> D
     stats
 }
 
+fn quality_audit_csv(events: &[AuditEvent]) -> String {
+    let mut out = String::from("horodatage;auteur;operation;objet;code\n");
+    for event in events {
+        let code = event
+            .metadata
+            .get("code")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        out.push_str(&format!(
+            "{};{};{};{};{}\n",
+            csv_field(&event.created_at.to_string()),
+            csv_field(&event.actor_id),
+            csv_field(&event.operation),
+            event.object_id.map(|id| id.to_string()).unwrap_or_default(),
+            csv_field(code)
+        ));
+    }
+    out
+}
+
 #[component]
 pub(crate) fn Decisions(
     app: App,
@@ -226,12 +246,37 @@ pub(crate) fn Decisions(
     let can_waive = role.can_waive();
     let can_admin = role.can_admin();
     let upcoming = repo().quality_upcoming_reviews(&today);
-    let audit_events: Vec<_> = repo()
-        .audit(100)
-        .into_iter()
-        .filter(|event| event.operation.starts_with("QUALITY_"))
-        .take(15)
+    let audit_events = repo().quality_audit();
+    let audit_operations: BTreeSet<String> = audit_events
+        .iter()
+        .map(|event| event.operation.clone())
         .collect();
+    let audit_actors: BTreeSet<String> = audit_events
+        .iter()
+        .map(|event| event.actor_id.clone())
+        .collect();
+    let audit_operation = RwSignal::new(String::new());
+    let audit_actor = RwSignal::new(String::new());
+    let audit_from = RwSignal::new(String::new());
+    let audit_to = RwSignal::new(String::new());
+    let audit_for_filter = audit_events.clone();
+    let visible_audit = Memo::new(move |_| {
+        let operation = audit_operation.get();
+        let actor = audit_actor.get();
+        let from = audit_from.get();
+        let to = audit_to.get();
+        audit_for_filter
+            .iter()
+            .filter(|event| {
+                let date = event.created_at.date().to_string();
+                let operation_ok = operation.is_empty() || event.operation == operation;
+                let actor_ok = actor.is_empty() || event.actor_id == actor;
+                let range_ok = (from.is_empty() || date >= from) && (to.is_empty() || date <= to);
+                operation_ok && actor_ok && range_ok
+            })
+            .cloned()
+            .collect::<Vec<_>>()
+    });
     let selected = RwSignal::new(BTreeSet::<(String, Option<ObjectId>)>::new());
     let only_overdue = RwSignal::new(overdue);
     let status_filter = RwSignal::new(None::<QualityStatus>);
@@ -536,6 +581,7 @@ pub(crate) fn Decisions(
     let decisions_csv_filename = format!("archifier-decisions-{today}.csv");
     let decisions_markdown_filename = format!("archifier-decisions-{today}.md");
     let decisions_tsv_filename = format!("archifier-decisions-{today}.tsv");
+    let audit_filename = format!("archifier-audit-qualite-{today}.csv");
     let _ = decisions;
     view! {
         <section class="table-wrap">
@@ -1156,9 +1202,87 @@ pub(crate) fn Decisions(
                     </table>
                     {(!audit_events.is_empty()).then(|| view! {
                         <details class="quality-owners quality-audit">
-                            <summary>"Journal d'audit qualité du dépôt"</summary>
+                            <summary>
+                                "Journal d'audit qualité du dépôt ("
+                                {move || visible_audit.get().len().to_string()}
+                                " événement(s))"
+                            </summary>
+                            <div class="quality-filters quality-audit-filters">
+                                <label class="field inline">
+                                    <span>"Opération"</span>
+                                    <select
+                                        aria-label="Filtrer l'audit par opération"
+                                        prop:value=move || audit_operation.get()
+                                        on:change=move |ev| audit_operation.set(input_value(&ev))
+                                    >
+                                        <option value="">"Toutes les opérations"</option>
+                                        {audit_operations.iter().map(|operation| view! {
+                                            <option value=operation.clone()>{operation.clone()}</option>
+                                        }).collect_view()}
+                                    </select>
+                                </label>
+                                <label class="field inline">
+                                    <span>"Acteur"</span>
+                                    <select
+                                        aria-label="Filtrer l'audit par acteur"
+                                        prop:value=move || audit_actor.get()
+                                        on:change=move |ev| audit_actor.set(input_value(&ev))
+                                    >
+                                        <option value="">"Tous les acteurs"</option>
+                                        {audit_actors.iter().map(|actor| view! {
+                                            <option value=actor.clone()>{actor.clone()}</option>
+                                        }).collect_view()}
+                                    </select>
+                                </label>
+                                <label class="field inline">
+                                    <span>"Du"</span>
+                                    <input
+                                        type="date"
+                                        prop:value=move || audit_from.get()
+                                        on:input=move |ev| audit_from.set(input_value(&ev))
+                                    />
+                                </label>
+                                <label class="field inline">
+                                    <span>"Au"</span>
+                                    <input
+                                        type="date"
+                                        prop:value=move || audit_to.get()
+                                        on:input=move |ev| audit_to.set(input_value(&ev))
+                                    />
+                                </label>
+                                <button
+                                    class="btn small ghost"
+                                    type="button"
+                                    on:click=move |_| {
+                                        audit_operation.set(String::new());
+                                        audit_actor.set(String::new());
+                                        audit_from.set(String::new());
+                                        audit_to.set(String::new());
+                                    }
+                                >
+                                    "Réinitialiser l'audit"
+                                </button>
+                                <button
+                                    class="btn small"
+                                    type="button"
+                                    on:click=move |_| {
+                                        let filename = audit_filename.clone();
+                                        prefs::record_quality_export("Audit qualité CSV", &filename);
+                                        app.touch_prefs();
+                                        download_text(
+                                            &filename,
+                                            &quality_audit_csv(&visible_audit.get()),
+                                        );
+                                    }
+                                >
+                                    "Exporter l'audit CSV"
+                                </button>
+                                <span class="muted small">
+                                    {move || format!("{} événement(s) affiché(s)", visible_audit.get().len())}
+                                </span>
+                            </div>
                             <ul>
-                                {audit_events.into_iter().map(|event| {
+                                {move || visible_audit.get().into_iter().take(100).map(|event| {
                                     let code = event
                                         .metadata
                                         .get("code")

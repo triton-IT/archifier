@@ -576,6 +576,8 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-097 | Partager l'**historique des exports qualité** dans le snapshot : type, fichier, horodatage et auteur, visible par tous les utilisateurs, exportable en CSV et purgeable par un administrateur. |
 | FR-098 | Offrir un **centre de notifications qualité** persistant : dérogations échues et revues à venir, compteur non lu, panneau consultable, acquittement individuel ou global. La lecture est mémorisée par utilisateur ; une notification n'efface jamais l'anomalie. |
 | FR-099 | Proposer des **filtres avancés repliés** dans le journal des décisions : plages de dates de revue, de création et de mise à jour, business unit et équipe, avec compteur de filtres actifs. |
+| FR-100 | Exploiter le **journal d'audit qualité** du dépôt : filtres par opération, acteur et plage de dates, compteur d'événements, export CSV daté intégré à l'historique des exports. |
+| FR-101 | Filtrer le **centre de notifications** par état de lecture et par type (dérogations échues, revues à venir), le fermer par clic extérieur ou touche Échap, et exposer les messages dans une zone `aria-live`. |
 
 > **Statut IA.** Les FR-022 à FR-025 décrivent la cible IA (lecture en langage naturel, analyse d'impact, propositions, ChangeSet). Elles ne sont **pas livrées en v0.4** (D-013) : le mode local reste la référence, et aucun panneau IA génératif n'est requis pour l'acceptation.
 

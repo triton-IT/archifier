@@ -1835,10 +1835,25 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-h
 }
 .notification-center {
   position: relative;
+  z-index: 61;
   display: inline-flex;
 }
 .notification-trigger {
   position: relative;
+  z-index: 61;
+}
+.notification-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  border: 0;
+  background: transparent;
+}
+.notification-filter {
+  margin: 0;
+}
+.notification-filter span {
+  display: none;
 }
 .notification-count {
   position: absolute;

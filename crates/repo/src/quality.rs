@@ -833,6 +833,22 @@ impl Repository {
         })
     }
 
+    /// Journal d'audit du dépôt, limité aux opérations qualité, du plus récent
+    /// au plus ancien.
+    pub fn quality_audit(&self) -> Vec<AuditEvent> {
+        let inner = self.inner.borrow();
+        let mut events: Vec<AuditEvent> = inner
+            .data
+            .audit
+            .iter()
+            .filter(|event| event.operation.starts_with("QUALITY_"))
+            .cloned()
+            .collect();
+        events.sort_by_key(|event| event.created_at);
+        events.reverse();
+        events
+    }
+
     /// Historique partagé des exports qualité, du plus récent au plus ancien.
     pub fn quality_exports(&self) -> Vec<QualityExport> {
         let mut out = self.inner.borrow().data.quality_exports.clone();

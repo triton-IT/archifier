@@ -113,7 +113,7 @@ pub(crate) fn Exports(app: App) -> impl IntoView {
     }
 }
 
-fn csv_field(value: &str) -> String {
+pub(crate) fn csv_field(value: &str) -> String {
     if value
         .chars()
         .any(|character| matches!(character, ';' | '"' | '\n' | '\r'))
