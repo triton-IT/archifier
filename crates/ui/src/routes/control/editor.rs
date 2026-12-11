@@ -74,6 +74,7 @@ pub(crate) fn QualityDecisionEditor(
         ));
     });
     let code_label = code.clone();
+    let code_for_review = code.clone();
     view! {
         <span class=format!("badge quality-{status_key}") title=title>{status.label()}</span>
         <select
@@ -177,6 +178,26 @@ pub(crate) fn QualityDecisionEditor(
                     }).collect_view()}
                 </div>
             })}
+            {move || {
+                let code = code_for_review.clone();
+                (can_waive && current_status.get() == QualityStatus::Waived).then(|| view! {
+                    <button
+                        class="btn small ghost"
+                        type="button"
+                        on:click=move |_| {
+                            if app.run(repo().complete_quality_review(
+                                &code,
+                                object_id,
+                                String::new(),
+                            )).is_some() {
+                                app.notify("Revue clôturée ; prochaine revue planifiée.");
+                            }
+                        }
+                    >
+                        "Revue faite"
+                    </button>
+                })
+            }}
             <p class="muted small">
                 "Une dérogation exige une échéance de revue et un propriétaire distinct du valideur."
             </p>

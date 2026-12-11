@@ -275,8 +275,10 @@ Décisions et écarts : `docs/technical-specifications-decisions.md` (D-023 à D
   dérogation, des **actions groupées** (acquitter, déroger, rouvrir) et un **journal
   d'audit** du dépôt ; les revues à venir sont rappelées selon une fenêtre configurable et
   un **centre de notifications** persistant, filtrable et fermable au clavier, permet de
-  les acquitter. Le **journal d'audit** qualité se filtre par opération, acteur et période
-  et s'exporte en CSV. La politique qualité
+  les acquitter. Une revue peut être **clôturée** depuis la file des revues, avec
+  replanification automatique selon la politique effective, et le **plan de revue** est
+  exportable en CSV. Le **journal d'audit** qualité se filtre par opération, acteur et
+  période et s'exporte en CSV. La politique qualité
   peut être surchargée **par équipe ou business unit**. Le journal des décisions replie ses
   **filtres avancés** (plages de revue, création, mise à jour, BU, équipe).
 - **Analyse** (`#/analysis`) : couverture capacitaire, maturité, écarts et capacités

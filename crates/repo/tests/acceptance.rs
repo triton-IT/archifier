@@ -830,6 +830,53 @@ fn quality_notifications_are_read_per_user() {
 }
 
 #[test]
+fn quality_review_completion_reschedules_the_next_review() {
+    let repo = seeded();
+    let object = repo
+        .map_data()
+        .capabilities
+        .first()
+        .map(|capability| capability.id);
+    let code = "PRD-018";
+    repo.set_current_user("u2");
+    repo.set_quality_decision(
+        code,
+        object,
+        QualityStatus::Waived,
+        Some("Julia Rossi".into()),
+        String::new(),
+        Some("2020-01-01".into()),
+    )
+    .expect("derogation initiale");
+    let expected_due = repo.default_waiver_due(object);
+
+    let reviewed = repo
+        .complete_quality_review(code, object, String::new())
+        .expect("revue effectuee");
+    assert_eq!(reviewed.status, QualityStatus::Waived);
+    assert_eq!(
+        reviewed.review_due_at.as_deref(),
+        Some(expected_due.as_str())
+    );
+    assert_eq!(reviewed.decided_by.as_deref(), Some("u2"));
+    let last = reviewed.history.last().expect("evenement de revue");
+    assert_eq!(last.actor.as_deref(), Some("u2"));
+    assert!(last.note.contains("Revue effectuée"));
+    assert!(repo
+        .quality_audit()
+        .iter()
+        .any(|event| event.operation == "QUALITY_REVIEW"));
+
+    repo.set_current_user("u3");
+    assert_eq!(
+        repo.complete_quality_review(code, object, String::new())
+            .expect_err("contributeur refuse")
+            .code,
+        "QUAL-001"
+    );
+}
+
+#[test]
 fn quality_bulk_actions_and_upcoming_reviews() {
     let repo = seeded();
     repo.set_current_user("u2");

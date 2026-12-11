@@ -777,6 +777,82 @@ impl Repository {
         })
     }
 
+    /// Clôture une revue de dérogation et planifie immédiatement la suivante
+    /// selon la politique effective de l'objet.
+    pub fn complete_quality_review(
+        &self,
+        code: &str,
+        object_id: Option<ObjectId>,
+        note: String,
+    ) -> RepoResult<QualityDecision> {
+        if !self.current_quality_role().can_waive() {
+            return Err(RepoError::new(
+                "QUAL-001",
+                "Rôle insuffisant : clôturer une revue exige le rôle Approbateur ou Administrateur.",
+            ));
+        }
+        let policy = self.quality_policy_for_object(object_id);
+        let now = self.now();
+        let at = now.format(&Rfc3339).unwrap_or_default();
+        let due = iso_date(now.date() + Duration::days(policy.waiver_review_days as i64));
+        let actor = self.current_user();
+        self.mutate(|inner| {
+            let position = inner
+                .data
+                .quality_decisions
+                .iter()
+                .position(|decision| decision.code == code && decision.object_id == object_id)
+                .ok_or_else(|| {
+                    RepoError::new("QUAL-009", "Décision qualité introuvable pour cette revue.")
+                })?;
+            let (updated, code_value, owner) = {
+                let decision = &mut inner.data.quality_decisions[position];
+                if decision.status != QualityStatus::Waived {
+                    return Err(RepoError::new(
+                        "QUAL-010",
+                        "Seule une dérogation peut faire l'objet d'une revue.",
+                    ));
+                }
+                decision.review_due_at = Some(due.clone());
+                decision.decided_by = Some(actor.clone());
+                decision.updated_at = at.clone();
+                let history_note = if note.trim().is_empty() {
+                    format!("Revue effectuée ; prochaine revue au {due}")
+                } else {
+                    note.clone()
+                };
+                decision.history.push(QualityDecisionEvent {
+                    at: at.clone(),
+                    from: Some(QualityStatus::Waived),
+                    to: QualityStatus::Waived,
+                    owner: decision.owner.clone(),
+                    actor: Some(actor.clone()),
+                    note: history_note,
+                    review_due_at: Some(due.clone()),
+                });
+                (
+                    decision.clone(),
+                    decision.code.clone(),
+                    decision.owner.clone(),
+                )
+            };
+            push_quality_audit(
+                &mut inner.data,
+                now,
+                &actor,
+                "QUALITY_REVIEW",
+                object_id,
+                json!({
+                    "code": code_value,
+                    "owner": owner,
+                    "review_due_at": due,
+                    "note": note,
+                }),
+            );
+            Ok(updated)
+        })
+    }
+
     /// Dérogations dont la revue approche, dans la fenêtre de rappel de la
     /// politique qualité. Les échéances dépassées sont exclues.
     pub fn quality_upcoming_reviews(&self, today: &str) -> Vec<QualityDecision> {

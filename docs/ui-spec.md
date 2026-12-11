@@ -768,6 +768,10 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
 - Les **revues à venir** sont rappelées dans une fenêtre configurable (7 jours par défaut,
   ou surcharge locale) : liste dédiée dans le journal, compteur du bandeau global et carte
   Qualité du portail.
+- Les **revues programmées** (échues et à venir) sont listées dans le journal avec une
+  action **« Revue faite »** : la prochaine échéance est créée selon la politique effective
+  de l’objet, l’événement est historisé et audité. Le plan de revue s’exporte en **CSV daté**
+  et alimente l’historique partagé des exports.
 - Un **centre de notifications** persistant est accessible depuis la barre supérieure :
   dérogations échues et revues à venir, compteur non lu, panneau consultable, filtres par
   état de lecture et par type, acquittement individuel ou global. Il se ferme par clic

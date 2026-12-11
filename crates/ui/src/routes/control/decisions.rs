@@ -231,6 +231,30 @@ fn quality_audit_csv(events: &[AuditEvent]) -> String {
     out
 }
 
+fn quality_review_csv(rows: &[(QualityDecision, String)], today: &str) -> String {
+    let mut out = String::from(
+        "code;objet;proprietaire;echeance;statut;valideur;revue_en_retard;historique\n",
+    );
+    for (decision, object) in rows {
+        let overdue = decision
+            .review_due_at
+            .as_deref()
+            .is_some_and(|due| due < today);
+        out.push_str(&format!(
+            "{};{};{};{};{};{};{};{}\n",
+            csv_field(&decision.code),
+            csv_field(object),
+            csv_field(decision.owner.as_deref().unwrap_or("")),
+            csv_field(decision.review_due_at.as_deref().unwrap_or("")),
+            csv_field(decision.status.label()),
+            csv_field(decision.decided_by.as_deref().unwrap_or("")),
+            if overdue { "oui" } else { "non" },
+            decision.history.len()
+        ));
+    }
+    out
+}
+
 #[component]
 pub(crate) fn Decisions(
     app: App,
@@ -387,6 +411,28 @@ pub(crate) fn Decisions(
         .iter()
         .map(|decision| (decision.object_id, object_label(decision.object_id).0))
         .collect();
+    let mut review_queue: Vec<(QualityDecision, String)> = decisions
+        .iter()
+        .filter(|decision| {
+            decision.status == QualityStatus::Waived && decision.review_due_at.is_some()
+        })
+        .map(|decision| {
+            let label = labels.get(&decision.object_id).cloned().unwrap_or_default();
+            (decision.clone(), label)
+        })
+        .collect();
+    review_queue.sort_by(|left, right| left.0.review_due_at.cmp(&right.0.review_due_at));
+    let review_overdue = review_queue
+        .iter()
+        .filter(|(decision, _)| {
+            decision
+                .review_due_at
+                .as_deref()
+                .is_some_and(|due| due < today.as_str())
+        })
+        .count();
+    let review_upcoming = review_queue.len().saturating_sub(review_overdue);
+    let today_for_reviews = today.clone();
     let routes: BTreeMap<Option<ObjectId>, Option<String>> = decisions
         .iter()
         .map(|decision| (decision.object_id, object_label(decision.object_id).1))
@@ -582,6 +628,10 @@ pub(crate) fn Decisions(
     let decisions_markdown_filename = format!("archifier-decisions-{today}.md");
     let decisions_tsv_filename = format!("archifier-decisions-{today}.tsv");
     let audit_filename = format!("archifier-audit-qualite-{today}.csv");
+    let review_filename = format!("archifier-revue-qualite-{today}.csv");
+    let has_reviews = !review_queue.is_empty();
+    let review_export_rows = review_queue.clone();
+    let review_today = today.clone();
     let _ = decisions;
     view! {
         <section class="table-wrap">
@@ -716,6 +766,51 @@ pub(crate) fn Decisions(
                     </ul>
                 </details>
             })}
+            {(!review_queue.is_empty()).then(|| view! {
+                <details class="quality-owners quality-review-queue">
+                    <summary>
+                        {format!(
+                            "Revues programmées · {review_overdue} échue(s) · {review_upcoming} à venir"
+                        )}
+                    </summary>
+                    <ul>
+                        {review_queue.into_iter().map(|(decision, label)| {
+                            let code = decision.code.clone();
+                            let object_id = decision.object_id;
+                            let due = decision.review_due_at.clone().unwrap_or_default();
+                            let overdue = due.as_str() < today_for_reviews.as_str();
+                            let owner = decision.owner.clone().unwrap_or_else(|| "sans propriétaire".into());
+                            view! {
+                                <li>
+                                    <span>{format!("{code} · {label}")}</span>
+                                    <span class="muted small">
+                                        {format!("revue {due} · {owner}")}
+                                    </span>
+                                    <span class=if overdue { "badge expired" } else { "badge ghost" }>
+                                        {if overdue { "échue" } else { "à venir" }}
+                                    </span>
+                                    <button
+                                        class="btn small ghost"
+                                        type="button"
+                                        disabled=!can_waive
+                                        on:click=move |_| {
+                                            if app.run(repo().complete_quality_review(
+                                                &code,
+                                                object_id,
+                                                String::new(),
+                                            )).is_some() {
+                                                app.notify("Revue clôturée ; prochaine revue planifiée.");
+                                            }
+                                        }
+                                    >
+                                        "Revue faite"
+                                    </button>
+                                </li>
+                            }
+                        }).collect_view()}
+                    </ul>
+                </details>
+            })}
             {(!relances.is_empty()).then(|| view! {
                 <details class="quality-owners quality-relances">
                     <summary>"Historique des relances"</summary>
@@ -788,6 +883,24 @@ pub(crate) fn Decisions(
                     }
                 >
                     "Exporter tableur"
+                </button>
+                <button
+                    class="btn small"
+                    type="button"
+                    disabled=!has_reviews
+                    on:click=move |_| {
+                        prefs::record_quality_export(
+                            "Plan de revue qualité CSV",
+                            &review_filename,
+                        );
+                        app.touch_prefs();
+                        download_text(
+                            &review_filename,
+                            &quality_review_csv(&review_export_rows, &review_today),
+                        );
+                    }
+                >
+                    "Exporter le plan de revue"
                 </button>
             </div>
             {if !has_decisions {

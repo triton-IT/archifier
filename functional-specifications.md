@@ -578,6 +578,8 @@ Ces exigences complètent FR-001 à FR-054. Elles prévalent en cas de conflit a
 | FR-099 | Proposer des **filtres avancés repliés** dans le journal des décisions : plages de dates de revue, de création et de mise à jour, business unit et équipe, avec compteur de filtres actifs. |
 | FR-100 | Exploiter le **journal d'audit qualité** du dépôt : filtres par opération, acteur et plage de dates, compteur d'événements, export CSV daté intégré à l'historique des exports. |
 | FR-101 | Filtrer le **centre de notifications** par état de lecture et par type (dérogations échues, revues à venir), le fermer par clic extérieur ou touche Échap, et exposer les messages dans une zone `aria-live`. |
+| FR-102 | Clôturer une **revue de dérogation** depuis la file des revues ou l’éditeur de décision : la prochaine échéance est recalculée selon la politique effective de l’objet, l’événement est historisé et audité (`QUALITY_REVIEW`). |
+| FR-103 | Exporter le **plan de revue qualité** en CSV daté : code, objet, propriétaire, échéance, statut, valideur, retard et historique, avec enregistrement dans l’historique partagé des exports. |
 
 > **Statut IA.** Les FR-022 à FR-025 décrivent la cible IA (lecture en langage naturel, analyse d'impact, propositions, ChangeSet). Elles ne sont **pas livrées en v0.4** (D-013) : le mode local reste la référence, et aucun panneau IA génératif n'est requis pour l'acceptation.
 

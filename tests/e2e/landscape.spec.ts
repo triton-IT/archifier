@@ -376,6 +376,23 @@ test("une dérogation échue est signalée", async ({ page }) => {
   await expect(page.locator(".nav-alert")).toHaveCount(0);
   await page.locator(".quality-relances summary").click();
   await expect(page.locator(".quality-relances li").first()).toBeVisible();
+
+  const reviewQueue = page.locator(".quality-review-queue");
+  await reviewQueue.locator("summary").click();
+  await reviewQueue
+    .getByRole("button", { name: "Revue faite" })
+    .first()
+    .click();
+  await expect(
+    page.getByText("Revue clôturée ; prochaine revue planifiée."),
+  ).toBeVisible();
+
+  const reviewDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter le plan de revue" }).click();
+  const reviewDownload = await reviewDownloadPromise;
+  expect(reviewDownload.suggestedFilename()).toMatch(
+    /archifier-revue-qualite-\d{4}-\d{2}-\d{2}\.csv/,
+  );
 });
 
 test("le portail mène à la vue Produits de l'Explorer", async ({ page }) => {
