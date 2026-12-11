@@ -268,11 +268,15 @@ Décisions et écarts : `docs/technical-specifications-decisions.md` (D-023 à D
   export CSV/TSV/Markdown daté ; la liste des anomalies est elle aussi exportable en CSV
   ou TSV/Markdown daté, avec un **rapport qualité consolidé** Markdown, CSV ou TSV (synthèse,
   répartition par business unit/équipe, décisions + historique détaillé + anomalies), et
-  un historique local des exports qualité exportable en CSV et purgeable.
+  un historique **partagé** des exports qualité (auteur, fichier, horodatage) exportable en
+  CSV et purgeable par un administrateur.
   La gouvernance applique des **rôles** (lecteur, contributeur, approbateur, administrateur),
   une **échéance obligatoire** et un **propriétaire distinct du valideur** pour toute
   dérogation, des **actions groupées** (acquitter, déroger, rouvrir) et un **journal
-  d'audit** du dépôt ; les revues à venir sont rappelées selon une fenêtre configurable.
+  d'audit** du dépôt ; les revues à venir sont rappelées selon une fenêtre configurable et
+  un **centre de notifications** persistant permet de les acquitter. La politique qualité
+  peut être surchargée **par équipe ou business unit**. Le journal des décisions replie ses
+  **filtres avancés** (plages de revue, création, mise à jour, BU, équipe).
 - **Analyse** (`#/analysis`) : couverture capacitaire, maturité, écarts et capacités
   partagées, avec filtre value stream. La heatmap complète n'est plus rendue dans les
   fiches value stream ou capacité.

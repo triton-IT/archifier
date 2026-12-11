@@ -4,8 +4,8 @@
 //! sont dans `/control` ; les analyses de couverture sont dans `/analysis`.
 
 use crate::components::{Card, PageHeader};
-use crate::state::{download_text, input_value, repo, storage_label, App};
-use archifier_core::QualityRole;
+use crate::state::{download_text, input_value, parse_object_id, repo, storage_label, App};
+use archifier_core::{QualityRole, QualityScope};
 use leptos::prelude::*;
 
 #[component]
@@ -16,6 +16,11 @@ pub fn Settings(app: App) -> impl IntoView {
     };
     let (draft, set_draft) = signal(String::new());
     let (show_import, set_show_import) = signal(false);
+    let global_policy = repo().quality_policy();
+    let scope_kind = RwSignal::new(QualityScope::BusinessUnit);
+    let scope_id = RwSignal::new(String::new());
+    let scope_waiver = RwSignal::new(global_policy.waiver_review_days.to_string());
+    let scope_reminder = RwSignal::new(global_policy.reminder_days.to_string());
 
     let export = move || {
         let json = repo().export_json();
@@ -155,6 +160,161 @@ pub fn Settings(app: App) -> impl IntoView {
                                 }).collect_view()}
                             </tbody>
                         </table>
+                    }
+                }}
+            </Card>
+
+            <Card title="Politique qualité locale".into()>
+                <p class="muted small">
+                    {format!(
+                        "Politique globale : revue à {} jours, rappel {} jours. Une surcharge d'équipe prime sur celle de la business unit, qui prime sur le global.",
+                        global_policy.waiver_review_days, global_policy.reminder_days
+                    )}
+                </p>
+                {move || {
+                    let _ = app.version.get();
+                    let can_admin = repo().current_quality_role().can_admin();
+                    let data = repo().map_data();
+                    let scope = scope_kind.get();
+                    let mut entities: Vec<(String, String)> = match scope {
+                        QualityScope::BusinessUnit => data
+                            .business_units
+                            .iter()
+                            .map(|unit| (unit.id.to_string(), unit.name.clone()))
+                            .collect(),
+                        QualityScope::Team => data
+                            .teams
+                            .iter()
+                            .map(|team| (team.id.to_string(), team.name.clone()))
+                            .collect(),
+                    };
+                    entities.sort_by(|left, right| left.1.cmp(&right.1));
+                    let overrides = repo().quality_scope_policies();
+                    view! {
+                        <div class="quality-policy-form">
+                            <label class="field inline">
+                                <span>"Portée"</span>
+                                <select
+                                    aria-label="Portée de la politique locale"
+                                    disabled=!can_admin
+                                    prop:value=scope.as_str()
+                                    on:change=move |ev| {
+                                        if let Some(next) = QualityScope::parse(&input_value(&ev)) {
+                                            scope_kind.set(next);
+                                            scope_id.set(String::new());
+                                        }
+                                    }
+                                >
+                                    {QualityScope::ALL.iter().map(|value| view! {
+                                        <option value=value.as_str()>{value.label()}</option>
+                                    }).collect_view()}
+                                </select>
+                            </label>
+                            <label class="field inline">
+                                <span>"Entité"</span>
+                                <select
+                                    aria-label="Entité de la politique locale"
+                                    disabled=!can_admin
+                                    prop:value=move || scope_id.get()
+                                    on:change=move |ev| scope_id.set(input_value(&ev))
+                                >
+                                    <option value="">"Choisir"</option>
+                                    {entities.into_iter().map(|(id, name)| view! {
+                                        <option value=id>{name}</option>
+                                    }).collect_view()}
+                                </select>
+                            </label>
+                            <label class="field inline">
+                                <span>"Revue (jours)"</span>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max="3650"
+                                    disabled=!can_admin
+                                    prop:value=move || scope_waiver.get()
+                                    on:input=move |ev| scope_waiver.set(input_value(&ev))
+                                />
+                            </label>
+                            <label class="field inline">
+                                <span>"Rappel (jours)"</span>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max="90"
+                                    disabled=!can_admin
+                                    prop:value=move || scope_reminder.get()
+                                    on:input=move |ev| scope_reminder.set(input_value(&ev))
+                                />
+                            </label>
+                            <button
+                                class="btn small"
+                                type="button"
+                                disabled=!can_admin
+                                on:click=move |_| {
+                                    let Some(id) = parse_object_id(&scope_id.get()) else {
+                                        app.notify("Choisissez une équipe ou une business unit.");
+                                        return;
+                                    };
+                                    let days = scope_waiver.get().trim().parse::<u32>().ok();
+                                    let reminder = scope_reminder.get().trim().parse::<u32>().ok();
+                                    app.run(repo().set_quality_scope_policy(
+                                        scope_kind.get(),
+                                        id,
+                                        days,
+                                        reminder,
+                                    ));
+                                }
+                            >
+                                "Enregistrer la surcharge"
+                            </button>
+                        </div>
+                        <h3>"Surcharges actives"</h3>
+                        {if overrides.is_empty() {
+                            view! { <p class="muted small">"Aucune surcharge : la politique globale s'applique."</p> }.into_any()
+                        } else {
+                            view! {
+                                <table class="table">
+                                    <thead>
+                                        <tr><th>"Portée"</th><th>"Entité"</th><th>"Revue"</th><th>"Rappel"</th><th></th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {overrides.into_iter().map(|policy| {
+                                            let name = match policy.scope {
+                                                QualityScope::BusinessUnit => data
+                                                    .business_unit(policy.scope_id)
+                                                    .map(|unit| unit.name.clone()),
+                                                QualityScope::Team => data
+                                                    .team(policy.scope_id)
+                                                    .map(|team| team.name.clone()),
+                                            }
+                                            .unwrap_or_else(|| policy.scope_id.to_string());
+                                            let scope = policy.scope;
+                                            let id = policy.scope_id;
+                                            view! {
+                                                <tr>
+                                                    <td>{scope.label()}</td>
+                                                    <td>{name}</td>
+                                                    <td>{policy.waiver_review_days.map(|days| format!("{days} jours")).unwrap_or_else(|| "hérité".into())}</td>
+                                                    <td>{policy.reminder_days.map(|days| format!("{days} jours")).unwrap_or_else(|| "hérité".into())}</td>
+                                                    <td>
+                                                        <button
+                                                            class="btn small ghost"
+                                                            type="button"
+                                                            disabled=!can_admin
+                                                            on:click=move |_| {
+                                                                app.run(repo().clear_quality_scope_policy(scope, id));
+                                                            }
+                                                        >
+                                                            "Retirer"
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        }).collect_view()}
+                                    </tbody>
+                                </table>
+                            }.into_any()
+                        }}
                     }
                 }}
             </Card>

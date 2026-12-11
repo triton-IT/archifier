@@ -233,6 +233,7 @@ test("une décision qualité se règle et persiste après rechargement", async (
     .getByLabel("Filtrer les décisions par échéance")
     .selectOption("NONE");
   await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+  await page.locator(".quality-advanced-filters summary").click();
   await page
     .getByLabel("Filtrer les décisions par business unit")
     .selectOption({ index: 1 });
@@ -329,6 +330,12 @@ test("une dérogation échue est signalée", async ({ page }) => {
   await expect(page.locator(".nav-alert").first()).toBeVisible();
   await expect(page.locator(".quality-banner")).toBeVisible();
   await expect(page.getByText(/dérogation\(s\) à revoir/).first()).toBeVisible();
+  await expect(page.locator(".notification-count")).toBeVisible();
+  await page.getByRole("button", { name: "Notifications qualité" }).click();
+  await expect(page.locator(".notification-panel")).toBeVisible();
+  await page.getByRole("button", { name: "Marquer lu" }).first().click();
+  await expect(page.locator(".notification-count")).toHaveCount(0);
+  await page.getByRole("button", { name: "Notifications qualité" }).click();
   await page.getByLabel("Seulement les dérogations à revoir").check();
   await expect(page.locator(".anomaly.quality-overdue").first()).toBeVisible();
 
@@ -347,13 +354,14 @@ test("une dérogation échue est signalée", async ({ page }) => {
   await expect(
     page.getByLabel("Seulement les dérogations à revoir"),
   ).toBeChecked();
+  await page.locator(".quality-advanced-filters summary").click();
   await page.getByLabel("Revue à partir du").fill("2020-01-01");
   await page.getByLabel("Revue jusqu'au").fill("2020-01-01");
   await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
 
   await page
     .getByRole("button", {
-      name: "Reporter les dérogations à revoir de 90 jours",
+      name: "Reporter les dérogations à revoir selon la politique",
     })
     .click();
   await expect(page.getByText("Dérogation à revoir")).toHaveCount(0);
@@ -601,4 +609,41 @@ test("la gouvernance qualité applique les rôles, les actions groupées et l'au
   await expect(decision).toBeVisible();
   await expect(decision.locator('option[value="WAIVED"]')).toBeDisabled();
   await expect(decision.locator('option[value="ACKNOWLEDGED"]')).toBeEnabled();
+});
+
+test("les filtres avancés couvrent les plages de dates et l'équipe", async ({
+  page,
+}) => {
+  await loadDemo(page);
+  await page.goto(BASE + "/#/control");
+  await page
+    .locator(".quality-decision")
+    .first()
+    .selectOption("ACKNOWLEDGED");
+  await page.goto(BASE + "/#/control/decisions");
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+
+  await page.locator(".quality-advanced-filters summary").click();
+  await page.getByLabel("Mise à jour à partir du").fill("2099-01-01");
+  await expect(page.getByText("0 décision(s) affichée(s)")).toBeVisible();
+  await page.getByLabel("Mise à jour à partir du").fill("");
+  await expect(page.getByText("1 décision(s) affichée(s)")).toBeVisible();
+
+  await page.getByLabel("Créée jusqu'au").fill("2000-01-01");
+  await expect(page.getByText("0 décision(s) affichée(s)")).toBeVisible();
+  await page.getByLabel("Créée jusqu'au").fill("");
+  await expect(page.getByText("1 décision(s) affichée(s)")).toBeVisible();
+
+  await page.getByLabel("Revue à partir du").fill("2020-01-01");
+  await expect(page.getByText("0 décision(s) affichée(s)")).toBeVisible();
+  await page.getByLabel("Revue à partir du").fill("");
+  await expect(page.getByText("1 décision(s) affichée(s)")).toBeVisible();
+
+  await page
+    .getByLabel("Filtrer les décisions par équipe")
+    .selectOption({ index: 1 });
+  await expect(page.locator(".decisions-table tbody tr").first()).toBeVisible();
+  await expect(
+    page.locator(".quality-advanced-filters summary"),
+  ).toContainText("actif");
 });

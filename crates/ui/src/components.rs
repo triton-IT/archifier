@@ -44,6 +44,79 @@ pub fn quality_upcoming_count() -> usize {
     repo().quality_upcoming_reviews(&today).len()
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct QualityNotification {
+    key: String,
+    title: &'static str,
+    detail: String,
+    href: &'static str,
+    severity: &'static str,
+}
+
+fn quality_notifications() -> Vec<QualityNotification> {
+    let today = today_iso();
+    let inventory = repo().map_inventory();
+    let label = |id: Option<ObjectId>| {
+        id.and_then(|id| {
+            inventory
+                .iter()
+                .find(|hit| hit.object_id == id)
+                .map(|hit| hit.label.clone())
+        })
+        .unwrap_or_else(|| id.map(|id| id.to_string()).unwrap_or_else(|| "—".into()))
+    };
+    let mut out = Vec::new();
+    for decision in repo().quality_decisions() {
+        if decision.status != archifier_core::QualityStatus::Waived {
+            continue;
+        }
+        let Some(due) = decision.review_due_at.clone() else {
+            continue;
+        };
+        if due >= today {
+            continue;
+        }
+        let key = format!(
+            "overdue:{}:{}:{}",
+            decision.code,
+            decision
+                .object_id
+                .map(|id| id.to_string())
+                .unwrap_or_default(),
+            due
+        );
+        out.push(QualityNotification {
+            key,
+            title: "Dérogation à revoir",
+            detail: format!("{} · revue {due}", label(decision.object_id)),
+            href: "#/control/decisions?overdue=1",
+            severity: "expired",
+        });
+    }
+    for decision in repo().quality_upcoming_reviews(&today) {
+        let Some(due) = decision.review_due_at.clone() else {
+            continue;
+        };
+        let key = format!(
+            "upcoming:{}:{}:{}",
+            decision.code,
+            decision
+                .object_id
+                .map(|id| id.to_string())
+                .unwrap_or_default(),
+            due
+        );
+        out.push(QualityNotification {
+            key,
+            title: "Revue à venir",
+            detail: format!("{} · revue {due}", label(decision.object_id)),
+            href: "#/control/decisions",
+            severity: "upcoming",
+        });
+    }
+    out
+}
+
 /// Résumé qualité local d'un objet.
 ///
 /// Une page de lecture n'affiche pas la liste des anomalies : elle montre un
@@ -118,6 +191,124 @@ pub fn QualitySummary(id: ObjectId, signals: usize, completeness: usize) -> impl
         <p class="muted">{detail}</p>
         {decision_detail.map(|detail| view! { <p class="muted small">{detail}</p> })}
         <a class="btn small" href=href>"Ouvrir dans le Contrôle"</a>
+    }
+}
+
+#[component]
+fn NotificationBell(app: App) -> impl IntoView {
+    let open = RwSignal::new(false);
+    view! {
+        <div class="notification-center">
+            <button
+                class="icon-btn notification-trigger"
+                type="button"
+                aria-label="Notifications qualité"
+                aria-expanded=move || if open.get() { "true" } else { "false" }
+                on:click=move |_| open.update(|value| *value = !*value)
+            >
+                <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                        d="M4 6.5a4 4 0 0 1 8 0c0 2.6.7 3.7 1.5 4.5h-11C3.3 10.2 4 9.1 4 6.5Z"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linejoin="round"
+                    ></path>
+                    <path
+                        d="M6.4 13.2h3.2"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                    ></path>
+                </svg>
+                {move || {
+                    let _ = app.version.get();
+                    let count = quality_notifications()
+                        .iter()
+                        .filter(|notification| {
+                            !repo().is_quality_notification_read(&notification.key)
+                        })
+                        .count();
+                    (count > 0).then(|| view! {
+                        <span class="notification-count">{count}</span>
+                    })
+                }}
+            </button>
+            {move || {
+                open.get().then(|| {
+                    let _ = app.version.get();
+                    let notifications = quality_notifications();
+                    let unread = notifications
+                        .iter()
+                        .filter(|notification| {
+                            !repo().is_quality_notification_read(&notification.key)
+                        })
+                        .count();
+                    let all_keys: Vec<String> = notifications
+                        .iter()
+                        .map(|notification| notification.key.clone())
+                        .collect();
+                    let empty = notifications.is_empty();
+                    view! {
+                        <div class="notification-panel" role="dialog" aria-label="Notifications qualité">
+                            <header>
+                                <strong>"Notifications"</strong>
+                                <button
+                                    class="btn small ghost"
+                                    type="button"
+                                    disabled=unread == 0
+                                    on:click=move |_| {
+                                        app.run(repo().mark_quality_notifications_read(&all_keys));
+                                    }
+                                >
+                                    "Tout marquer lu"
+                                </button>
+                            </header>
+                            {if empty {
+                                view! {
+                                    <p class="muted small">"Aucune notification qualité."</p>
+                                }.into_any()
+                            } else {
+                                view! {
+                                    <ul>
+                                        {notifications.into_iter().map(|notification| {
+                                            let key = notification.key.clone();
+                                            let read = repo().is_quality_notification_read(&notification.key);
+                                            let class = if read {
+                                                format!("notification {} read", notification.severity)
+                                            } else {
+                                                format!("notification {}", notification.severity)
+                                            };
+                                            let href = notification.href;
+                                            view! {
+                                                <li class=class>
+                                                    <a href=href on:click=move |_| open.set(false)>
+                                                        <strong>{notification.title}</strong>
+                                                        <span class="muted small">{notification.detail}</span>
+                                                    </a>
+                                                    {(!read).then(|| view! {
+                                                        <button
+                                                            class="btn small ghost"
+                                                            type="button"
+                                                            on:click=move |_| {
+                                                                app.run(repo().mark_quality_notification_read(&key));
+                                                            }
+                                                        >
+                                                            "Marquer lu"
+                                                        </button>
+                                                    })}
+                                                </li>
+                                            }
+                                        }).collect_view()}
+                                    </ul>
+                                }.into_any()
+                            }}
+                        </div>
+                    }
+                })
+            }}
+        </div>
     }
 }
 
@@ -251,6 +442,7 @@ pub fn Shell(app: App, children: Children) -> impl IntoView {
                     >
                         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
                     </a>
+                    <NotificationBell app=app />
                     <span class="top-sep" aria-hidden="true"></span>
                     <UserPicker app=app />
                 </div>

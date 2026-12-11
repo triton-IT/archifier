@@ -712,6 +712,112 @@ fn quality_governance_applies_roles_due_dates_and_separation_of_duties() {
 }
 
 #[test]
+fn quality_scope_policies_resolve_team_then_business_unit() {
+    use archifier_core::QualityScope;
+
+    let repo = repo();
+    assert!(repo.load_demo_map().expect("carte de demonstration"));
+    let data = repo.map_data();
+    let product = data
+        .products
+        .iter()
+        .find(|product| product.business_unit_id.is_some() && product.accountable_team_id.is_some())
+        .expect("produit avec BU et equipe");
+    let object = product.id;
+    let unit = product.business_unit_id.expect("business unit");
+    let team = product.accountable_team_id.expect("equipe");
+    let global = repo.quality_policy();
+
+    repo.set_quality_scope_policy(QualityScope::BusinessUnit, unit, Some(30), Some(3))
+        .expect("surcharge BU");
+    let effective = repo.quality_policy_for_object(Some(object));
+    assert_eq!(effective.waiver_review_days, 30);
+    assert_eq!(effective.reminder_days, 3);
+
+    repo.set_quality_scope_policy(QualityScope::Team, team, Some(60), Some(14))
+        .expect("surcharge equipe");
+    let effective = repo.quality_policy_for_object(Some(object));
+    assert_eq!(effective.waiver_review_days, 60);
+    assert_eq!(effective.reminder_days, 14);
+
+    assert!(repo
+        .clear_quality_scope_policy(QualityScope::Team, team)
+        .expect("retrait equipe"));
+    let effective = repo.quality_policy_for_object(Some(object));
+    assert_eq!(effective.waiver_review_days, 30);
+    assert_eq!(effective.reminder_days, 3);
+
+    assert!(repo
+        .clear_quality_scope_policy(QualityScope::BusinessUnit, unit)
+        .expect("retrait BU"));
+    let effective = repo.quality_policy_for_object(Some(object));
+    assert_eq!(effective.waiver_review_days, global.waiver_review_days);
+    assert_eq!(effective.reminder_days, global.reminder_days);
+
+    // Une échéance par défaut suit la politique effective.
+    repo.set_quality_scope_policy(QualityScope::Team, team, Some(10), Some(2))
+        .expect("surcharge courte");
+    let due = repo.default_waiver_due(Some(object));
+    assert_eq!(due.len(), 10, "date ISO attendue : {due}");
+    assert!(due.as_str() > "2026-10-01");
+}
+
+#[test]
+fn quality_export_history_is_shared_and_persisted() {
+    let repo = seeded();
+    repo.record_quality_export("Anomalies CSV", "a.csv")
+        .expect("premier export");
+    repo.record_quality_export("Décisions Markdown", "b.md")
+        .expect("second export");
+
+    let exports = repo.quality_exports();
+    assert_eq!(exports.len(), 2);
+    assert_eq!(exports[0].file, "b.md");
+    assert_eq!(exports[0].actor.as_deref(), Some("u1"));
+    assert_eq!(exports[1].file, "a.csv");
+
+    let loaded =
+        Repository::from_json(Rc::new(MemoryStore::new()), &repo.export_json(), NOW_MS, 42)
+            .expect("snapshot relu");
+    assert_eq!(loaded.quality_exports().len(), 2);
+
+    loaded.set_current_user("u3");
+    assert_eq!(
+        loaded
+            .clear_quality_exports()
+            .expect_err("purge protegee")
+            .code,
+        "QUAL-006"
+    );
+    loaded.set_current_user("u1");
+    assert_eq!(loaded.clear_quality_exports().expect("purge admin"), 2);
+    assert!(loaded.quality_exports().is_empty());
+}
+
+#[test]
+fn quality_notifications_are_read_per_user() {
+    let repo = seeded();
+    let key = "overdue:PRD-018:0:2020-01-01";
+    assert!(!repo.is_quality_notification_read(key));
+    repo.mark_quality_notification_read(key)
+        .expect("notification lue");
+    assert!(repo.is_quality_notification_read(key));
+
+    repo.set_current_user("u2");
+    assert!(!repo.is_quality_notification_read(key));
+    let added = repo
+        .mark_quality_notifications_read(&[key.to_string(), "upcoming:x".into()])
+        .expect("lecture groupee");
+    assert_eq!(added, 2);
+    assert!(repo.is_quality_notification_read(key));
+
+    let loaded =
+        Repository::from_json(Rc::new(MemoryStore::new()), &repo.export_json(), NOW_MS, 42)
+            .expect("snapshot relu");
+    assert!(loaded.is_quality_notification_read(key));
+}
+
+#[test]
 fn quality_bulk_actions_and_upcoming_reviews() {
     let repo = seeded();
     repo.set_current_user("u2");

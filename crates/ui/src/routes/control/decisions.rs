@@ -6,8 +6,7 @@ use super::ownership::decision_ownership;
 use super::scope::ContextSets;
 use crate::prefs;
 use crate::state::{
-    download_text, fmt_date, input_value, is_checked, iso_date_in_days, repo, today_iso,
-    waiver_default_due, App,
+    download_text, fmt_date, input_value, is_checked, iso_date_in_days, repo, today_iso, App,
 };
 use archifier_core::map::MapDataset;
 use archifier_core::{ObjectId, QualityDecision, QualityStatus};
@@ -243,6 +242,8 @@ pub(crate) fn Decisions(
     let review_to = RwSignal::new(String::new());
     let created_from = RwSignal::new(String::new());
     let created_to = RwSignal::new(String::new());
+    let updated_from = RwSignal::new(String::new());
+    let updated_to = RwSignal::new(String::new());
     let update_filter = RwSignal::new(UpdateFilter::All);
     let unit_filter = RwSignal::new(String::new());
     let team_filter = RwSignal::new(String::new());
@@ -281,15 +282,13 @@ pub(crate) fn Decisions(
     let waiver_days = repo().quality_policy().waiver_review_days;
     let reminder_days = repo().quality_policy().reminder_days;
     let reschedule_today = today.clone();
-    let reschedule_due = waiver_default_due();
     let bulk_action = Callback::new(move |status: QualityStatus| {
         let rows: Vec<(String, Option<ObjectId>)> = selected.get().into_iter().collect();
         if rows.is_empty() {
             return;
         }
-        let due = (status == QualityStatus::Waived).then(waiver_default_due);
         if let Some(outcome) =
-            app.run(repo().set_quality_decisions_bulk(&rows, status, None, String::new(), due))
+            app.run(repo().set_quality_decisions_bulk(&rows, status, None, String::new(), None))
         {
             selected.set(BTreeSet::new());
             if outcome.errors.is_empty() {
@@ -397,6 +396,8 @@ pub(crate) fn Decisions(
         let review_to = review_to.get();
         let created_from = created_from.get();
         let created_to = created_to.get();
+        let updated_from = updated_from.get();
+        let updated_to = updated_to.get();
         let update_filter = update_filter.get();
         let unit_filter = unit_filter.get();
         let team_filter = team_filter.get();
@@ -436,12 +437,15 @@ pub(crate) fn Decisions(
                 let created_ok = (created_from.is_empty() || created >= created_from.as_str())
                     && (created_to.is_empty() || created <= created_to.as_str());
                 let updated = decision.updated_at.get(0..10).unwrap_or("");
-                let update_ok = match update_filter {
-                    UpdateFilter::All => true,
-                    UpdateFilter::Week => updated >= week_ago.as_str(),
-                    UpdateFilter::Month => updated >= month_ago.as_str(),
-                    UpdateFilter::Older => updated.is_empty() || updated < month_ago.as_str(),
-                };
+                let update_range_ok = (updated_from.is_empty() || updated >= updated_from.as_str())
+                    && (updated_to.is_empty() || updated <= updated_to.as_str());
+                let update_ok = update_range_ok
+                    && match update_filter {
+                        UpdateFilter::All => true,
+                        UpdateFilter::Week => updated >= week_ago.as_str(),
+                        UpdateFilter::Month => updated >= month_ago.as_str(),
+                        UpdateFilter::Older => updated.is_empty() || updated < month_ago.as_str(),
+                    };
                 let (unit, team) = decision
                     .object_id
                     .map(|id| decision_ownership(&data_for_filter, id))
@@ -687,13 +691,12 @@ pub(crate) fn Decisions(
                     type="button"
                     disabled=move || stats.get().overdue == 0 || !can_waive
                     on:click=move |_| {
-                        app.run(repo().reschedule_overdue_waivers(
-                            &reschedule_today,
-                            &reschedule_due,
-                        ));
+                        app.run(
+                            repo().reschedule_overdue_waivers_by_policy(&reschedule_today),
+                        );
                     }
                 >
-                    "Reporter les dérogations à revoir de 90 jours"
+                    "Reporter les dérogations à revoir selon la politique"
                 </button>
                 <button
                     class="btn small"
@@ -813,6 +816,25 @@ pub(crate) fn Decisions(
                                 }).collect_view()}
                             </select>
                         </label>
+                        <details class="quality-advanced-filters">
+                            <summary>
+                                {move || {
+                                    let active = usize::from(!review_from.get().is_empty())
+                                        + usize::from(!review_to.get().is_empty())
+                                        + usize::from(!created_from.get().is_empty())
+                                        + usize::from(!created_to.get().is_empty())
+                                        + usize::from(!updated_from.get().is_empty())
+                                        + usize::from(!updated_to.get().is_empty())
+                                        + usize::from(update_filter.get() != UpdateFilter::All)
+                                        + usize::from(!unit_filter.get().is_empty())
+                                        + usize::from(!team_filter.get().is_empty());
+                                    if active == 0 {
+                                        "Filtres avancés".to_string()
+                                    } else {
+                                        format!("Filtres avancés ({active} actif(s))")
+                                    }
+                                }}
+                            </summary>
                         <label class="field inline">
                             <span>"Revue à partir du"</span>
                             <input
@@ -862,6 +884,22 @@ pub(crate) fn Decisions(
                             </select>
                         </label>
                         <label class="field inline">
+                            <span>"Mise à jour à partir du"</span>
+                            <input
+                                type="date"
+                                prop:value=move || updated_from.get()
+                                on:input=move |ev| updated_from.set(input_value(&ev))
+                            />
+                        </label>
+                        <label class="field inline">
+                            <span>"Mise à jour jusqu'au"</span>
+                            <input
+                                type="date"
+                                prop:value=move || updated_to.get()
+                                on:input=move |ev| updated_to.set(input_value(&ev))
+                            />
+                        </label>
+                        <label class="field inline">
                             <span>"Business unit"</span>
                             <select
                                 aria-label="Filtrer les décisions par business unit"
@@ -887,6 +925,7 @@ pub(crate) fn Decisions(
                                 }).collect_view()}
                             </select>
                         </label>
+                        </details>
                         <label class="field inline">
                             <span>"Trier par"</span>
                             <select
@@ -923,6 +962,8 @@ pub(crate) fn Decisions(
                                 review_to.set(String::new());
                                 created_from.set(String::new());
                                 created_to.set(String::new());
+                                updated_from.set(String::new());
+                                updated_to.set(String::new());
                                 update_filter.set(UpdateFilter::All);
                                 unit_filter.set(String::new());
                                 team_filter.set(String::new());

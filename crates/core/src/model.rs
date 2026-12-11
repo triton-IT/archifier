@@ -1190,6 +1190,65 @@ fn default_reminder_days() -> u32 {
     7
 }
 
+/// Portée d'une politique qualité locale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, PartialOrd, Ord)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum QualityScope {
+    #[default]
+    BusinessUnit,
+    Team,
+}
+
+impl QualityScope {
+    pub const ALL: &'static [Self] = &[Self::BusinessUnit, Self::Team];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BusinessUnit => "BUSINESS_UNIT",
+            Self::Team => "TEAM",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_uppercase().as_str() {
+            "BUSINESS_UNIT" | "BU" | "BUSINESSUNIT" => Some(Self::BusinessUnit),
+            "TEAM" | "EQUIPE" | "ÉQUIPE" => Some(Self::Team),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::BusinessUnit => "Business unit",
+            Self::Team => "Équipe",
+        }
+    }
+}
+
+/// Surcharge de politique qualité pour une business unit ou une équipe.
+///
+/// Les champs absents héritent de la politique globale ; la portée équipe est
+/// prioritaire sur la portée business unit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QualityScopePolicy {
+    pub scope: QualityScope,
+    pub scope_id: ObjectId,
+    #[serde(default)]
+    pub waiver_review_days: Option<u32>,
+    #[serde(default)]
+    pub reminder_days: Option<u32>,
+}
+
+/// Entrée partagée de l'historique des exports qualité.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QualityExport {
+    pub at: String,
+    pub kind: String,
+    pub file: String,
+    #[serde(default)]
+    pub actor: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct User {
     pub id: UserId,
@@ -1257,6 +1316,15 @@ pub struct Dataset {
     /// Politique qualité (intervalle de revue par défaut).
     #[serde(default)]
     pub quality_policy: QualityPolicy,
+    /// Surcharges de politique qualité par business unit ou équipe.
+    #[serde(default)]
+    pub quality_scope_policies: Vec<QualityScopePolicy>,
+    /// Historique partagé des exports qualité.
+    #[serde(default)]
+    pub quality_exports: Vec<QualityExport>,
+    /// Notifications qualité acquittées, préfixées par utilisateur.
+    #[serde(default)]
+    pub quality_notification_reads: Vec<String>,
     /// Instantané JSON par (object_id, revision).
     #[serde(default)]
     pub revisions: BTreeMap<String, BTreeMap<String, Value>>,

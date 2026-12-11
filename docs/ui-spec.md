@@ -745,7 +745,8 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   note et l'**échéance de revue** d’une dérogation (proposée selon l’intervalle configuré,
   90 jours par défaut, avec planification rapide +30/+90/+180 jours), puis d’enregistrer,
   et affiche l’historique des changements avec leur acteur. Une dérogation dont l’échéance
-  est passée porte le badge « Dérogation à revoir » et un bouton « Reporter de 90 jours ».
+  est passée porte le badge « Dérogation à revoir » et un bouton « Reporter selon la
+  politique ».
   L’onglet Décisions propose une **relance groupée** de toutes les dérogations échues, avec
   une synthèse des statuts en tête de journal. La décision est persistée dans le snapshot avec propriétaire
   et date ; elle ne supprime jamais l'anomalie. Le filtre « Seulement les dérogations à
@@ -756,23 +757,33 @@ Accessible depuis l'avatar de la coquille et depuis la barre de l'Explorer.
   distinct du valideur** : l'auto-validation est refusée avec un message explicite.
   Chaque changement est signé et inscrit dans le **journal d'audit du dépôt**, consultable
   en bas du journal des décisions. Les rôles se gèrent dans les Réglages système.
+- **Politique qualité locale** : une surcharge d'intervalle de revue et de rappel peut être
+  définie par **équipe** ou **business unit** dans les Réglages. La résolution applique
+  équipe → business unit → global ; l'échéance proposée et la relance groupée suivent cette
+  politique effective.
 - Une **sélection multiple** dans le journal permet d'**acquitter**, **déroger** ou
   **rouvrir** plusieurs décisions en une fois ; le bilan distingue les lignes appliquées
   et les refus motivés (rôle, propriétaire, échéance).
-- Les **revues à venir** sont rappelées dans une fenêtre configurable (7 jours par défaut) :
-  liste dédiée dans le journal, compteur du bandeau global et carte Qualité du portail.
-- L'onglet **Exports** conserve un **historique local des exports qualité** : type de
-  rapport, nom du fichier et horodatage. L'historique peut être exporté en CSV ou purgé.
+- Les **revues à venir** sont rappelées dans une fenêtre configurable (7 jours par défaut,
+  ou surcharge locale) : liste dédiée dans le journal, compteur du bandeau global et carte
+  Qualité du portail.
+- Un **centre de notifications** persistant est accessible depuis la barre supérieure :
+  dérogations échues et revues à venir, compteur non lu, panneau consultable, acquittement
+  individuel ou global. La lecture est mémorisée **par utilisateur** dans le snapshot et
+  n'efface jamais l'anomalie.
+- L'onglet **Exports** conserve un **historique partagé des exports qualité** dans le
+  snapshot : type de rapport, nom du fichier, horodatage et auteur. L'historique peut être
+  exporté en CSV ou purgé par un administrateur.
 - L'onglet **Décisions** est le journal de ces décisions : code de l'anomalie, objet,
   dernière mise à jour, statut, propriétaire, note et historique. Il respecte les filtres
-  `object`, `bu` et `vs`, se filtre par code, statut, propriétaire, business unit, équipe,
-  échéance (à revoir, sous 7/30 jours, sans échéance), plages de dates de revue et de
-  création, et ancienneté de mise à jour, se
-  trie par code, échéance, statut ou objet, affiche des compteurs, une charge par
-  propriétaire et une répartition par business unit/équipe **recalculés selon les filtres**,
-  ainsi que l'historique des relances, et exporte le journal en **CSV**, **TSV** ou
-  **Markdown** daté (échéances et
-  dérogations à revoir incluses).
+  `object`, `bu` et `vs`, se filtre par code, statut, propriétaire, échéance (à revoir,
+  sous 7/30 jours, sans échéance), puis par **filtres avancés repliés** : plages de dates
+  de revue, de création et de mise à jour, business unit et équipe. Le résumé indique le
+  nombre de filtres actifs. Le journal se trie par code, échéance, statut ou objet, affiche
+  des compteurs, une charge par propriétaire et une répartition par business unit/équipe
+  **recalculés selon les filtres**, ainsi que l'historique des relances, et exporte le
+  journal en **CSV**, **TSV** ou **Markdown** daté (échéances et dérogations à revoir
+  incluses).
 - L'**intervalle de revue par défaut** (30, 60, 90 ou 180 jours) et la **fenêtre de
   rappel** (3, 7, 14 ou 30 jours) sont réglables dans le journal, réservés aux
   administrateurs ; ils pilotent l'échéance proposée, la relance groupée et les rappels.

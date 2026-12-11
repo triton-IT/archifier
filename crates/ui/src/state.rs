@@ -531,7 +531,12 @@ pub fn iso_date_in_days(days: i64) -> String {
 
 /// Échéance proposée par défaut pour une dérogation, selon la politique qualité.
 pub fn waiver_default_due() -> String {
-    iso_date_in_days(repo().quality_policy().waiver_review_days as i64)
+    waiver_default_due_for(None)
+}
+
+/// Échéance proposée pour un objet : équipe, business unit, puis politique globale.
+pub fn waiver_default_due_for(object_id: Option<archifier_core::ObjectId>) -> String {
+    repo().default_waiver_due(object_id)
 }
 
 fn read_context_date() -> String {

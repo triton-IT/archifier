@@ -12,9 +12,10 @@
 //! Chaque changement alimente aussi le journal d'audit du dépôt.
 
 use crate::{RepoError, RepoResult, Repository};
+use archifier_core::map::MapDataset;
 use archifier_core::{
-    AuditEvent, Dataset, ObjectId, QualityDecision, QualityDecisionEvent, QualityPolicy,
-    QualityRole, QualityStatus,
+    AuditEvent, Dataset, ObjectId, QualityDecision, QualityDecisionEvent, QualityExport,
+    QualityPolicy, QualityRole, QualityScope, QualityScopePolicy, QualityStatus,
 };
 use serde_json::json;
 use time::format_description::well_known::Rfc3339;
@@ -47,6 +48,51 @@ fn validate_due(value: &str) -> RepoResult<()> {
             format!("Échéance de revue invalide : « {value} ». Format attendu AAAA-MM-JJ."),
         ))
     }
+}
+
+fn iso_date(date: Date) -> String {
+    date.format(format_description!("[year]-[month]-[day]"))
+        .unwrap_or_default()
+}
+
+/// Identifie la business unit et l'équipe propriétaires d'un objet.
+fn scope_ids(data: &MapDataset, id: ObjectId) -> (Option<ObjectId>, Option<ObjectId>) {
+    if let Some(product) = data.product(id) {
+        return (product.business_unit_id, product.accountable_team_id);
+    }
+    if let Some(application) = data.application(id) {
+        return (None, application.operating_team_id);
+    }
+    if let Some(interface) = data.interface(id) {
+        if let Some(provider) = interface.provider_product_id {
+            return scope_ids(data, provider);
+        }
+        return scope_ids(data, interface.provider_object_id);
+    }
+    if let Some(stage) = data.stage(id) {
+        return (
+            None,
+            data.value_stream(stage.value_stream_id)
+                .and_then(|stream| stream.owner_team_id),
+        );
+    }
+    if let Some(team) = data.team(id) {
+        return (None, Some(team.id));
+    }
+    if let Some(node) = data.node(id) {
+        return (None, node.provider_team_id);
+    }
+    if data.business_unit(id).is_some() {
+        return (Some(id), None);
+    }
+    if let Some(component) = data.components.iter().find(|component| component.id == id) {
+        return (
+            None,
+            data.application(component.application_id)
+                .and_then(|application| application.operating_team_id),
+        );
+    }
+    (None, None)
 }
 
 fn push_quality_audit(
@@ -109,6 +155,147 @@ impl Repository {
             );
             Ok(inner.data.quality_policy.clone())
         })
+    }
+
+    /// Surcharges de politique, triées par portée puis identifiant.
+    pub fn quality_scope_policies(&self) -> Vec<QualityScopePolicy> {
+        let inner = self.inner.borrow();
+        let mut out = inner.data.quality_scope_policies.clone();
+        out.sort_by(|left, right| {
+            left.scope
+                .cmp(&right.scope)
+                .then_with(|| left.scope_id.cmp(&right.scope_id))
+        });
+        out
+    }
+
+    /// Crée ou met à jour une politique qualité locale. Réservé aux administrateurs.
+    pub fn set_quality_scope_policy(
+        &self,
+        scope: QualityScope,
+        scope_id: ObjectId,
+        waiver_review_days: Option<u32>,
+        reminder_days: Option<u32>,
+    ) -> RepoResult<QualityScopePolicy> {
+        self.require_quality_admin()?;
+        let days = waiver_review_days.map(|value| value.clamp(1, 3650));
+        let reminder = reminder_days.map(|value| value.clamp(1, 90));
+        let data = self.map_data();
+        let exists = match scope {
+            QualityScope::BusinessUnit => data.business_unit(scope_id).is_some(),
+            QualityScope::Team => data.team(scope_id).is_some(),
+        };
+        if !exists {
+            return Err(RepoError::new(
+                "QUAL-007",
+                format!("{} qualité inconnue : {scope_id}.", scope.label()),
+            ));
+        }
+        let now = self.now();
+        let actor = self.current_user();
+        self.mutate(|inner| {
+            let updated = if let Some(existing) = inner
+                .data
+                .quality_scope_policies
+                .iter_mut()
+                .find(|policy| policy.scope == scope && policy.scope_id == scope_id)
+            {
+                existing.waiver_review_days = days;
+                existing.reminder_days = reminder;
+                existing.clone()
+            } else {
+                let policy = QualityScopePolicy {
+                    scope,
+                    scope_id,
+                    waiver_review_days: days,
+                    reminder_days: reminder,
+                };
+                inner.data.quality_scope_policies.push(policy.clone());
+                policy
+            };
+            push_quality_audit(
+                &mut inner.data,
+                now,
+                &actor,
+                "QUALITY_SCOPE_POLICY",
+                Some(scope_id),
+                json!({
+                    "scope": scope.as_str(),
+                    "waiver_review_days": days,
+                    "reminder_days": reminder,
+                }),
+            );
+            Ok(updated)
+        })
+    }
+
+    /// Supprime une surcharge locale. Réservé aux administrateurs.
+    pub fn clear_quality_scope_policy(
+        &self,
+        scope: QualityScope,
+        scope_id: ObjectId,
+    ) -> RepoResult<bool> {
+        self.require_quality_admin()?;
+        let now = self.now();
+        let actor = self.current_user();
+        self.mutate(|inner| {
+            let before = inner.data.quality_scope_policies.len();
+            inner
+                .data
+                .quality_scope_policies
+                .retain(|policy| !(policy.scope == scope && policy.scope_id == scope_id));
+            let removed = inner.data.quality_scope_policies.len() != before;
+            if removed {
+                push_quality_audit(
+                    &mut inner.data,
+                    now,
+                    &actor,
+                    "QUALITY_SCOPE_CLEAR",
+                    Some(scope_id),
+                    json!({ "scope": scope.as_str() }),
+                );
+            }
+            Ok(removed)
+        })
+    }
+
+    /// Politique effective d'un objet : équipe, puis business unit, puis globale.
+    pub fn quality_policy_for_object(&self, object_id: Option<ObjectId>) -> QualityPolicy {
+        let global = self.quality_policy();
+        let Some(id) = object_id else {
+            return global;
+        };
+        let data = self.map_data();
+        let (business_unit, team) = scope_ids(&data, id);
+        let inner = self.inner.borrow();
+        let find = |scope: QualityScope, scope_id: Option<ObjectId>| {
+            scope_id.and_then(|scope_id| {
+                inner
+                    .data
+                    .quality_scope_policies
+                    .iter()
+                    .find(|policy| policy.scope == scope && policy.scope_id == scope_id)
+            })
+        };
+        let team_policy = find(QualityScope::Team, team);
+        let unit_policy = find(QualityScope::BusinessUnit, business_unit);
+        QualityPolicy {
+            waiver_review_days: team_policy
+                .and_then(|policy| policy.waiver_review_days)
+                .or_else(|| unit_policy.and_then(|policy| policy.waiver_review_days))
+                .unwrap_or(global.waiver_review_days),
+            reminder_days: team_policy
+                .and_then(|policy| policy.reminder_days)
+                .or_else(|| unit_policy.and_then(|policy| policy.reminder_days))
+                .unwrap_or(global.reminder_days),
+        }
+    }
+
+    /// Échéance de revue proposée pour un objet, selon sa politique effective.
+    pub fn default_waiver_due(&self, object_id: Option<ObjectId>) -> String {
+        let policy = self.quality_policy_for_object(object_id);
+        let today = self.now().date();
+        iso_date(today + Duration::days(policy.waiver_review_days as i64))
     }
 
     /// Rôle qualité d'un utilisateur. Un utilisateur inconnu est lecteur.
@@ -427,13 +614,18 @@ impl Repository {
         let mut applied = 0;
         let mut errors = Vec::new();
         for (code, object_id) in rows {
+            let due = if status == QualityStatus::Waived && review_due_at.is_none() {
+                Some(self.default_waiver_due(*object_id))
+            } else {
+                review_due_at.clone()
+            };
             match self.set_quality_decision(
                 code,
                 *object_id,
                 status,
                 owner.clone(),
                 note.clone(),
-                review_due_at.clone(),
+                due,
             ) {
                 Ok(_) => applied += 1,
                 Err(error) => errors.push(format!("{code} : {}", error.message)),
@@ -504,18 +696,20 @@ impl Repository {
         })
     }
 
-    /// Dérogations dont la revue approche, dans la fenêtre de rappel de la
-    /// politique qualité. Les échéances dépassées sont exclues.
-    pub fn quality_upcoming_reviews(&self, today: &str) -> Vec<QualityDecision> {
-        let policy = self.quality_policy();
-        let Some(start) = parse_date(today) else {
-            return Vec::new();
-        };
-        let end = start + Duration::days(policy.reminder_days as i64);
-        let end = end
-            .format(format_description!("[year]-[month]-[day]"))
-            .unwrap_or_default();
-        let mut out: Vec<QualityDecision> = self
+    /// Reporte les dérogations échues en appliquant la politique effective de
+    /// chaque objet (équipe, business unit, puis globale).
+    pub fn reschedule_overdue_waivers_by_policy(&self, today: &str) -> RepoResult<usize> {
+        if !self.current_quality_role().can_waive() {
+            return Err(RepoError::new(
+                "QUAL-001",
+                "Rôle insuffisant : reporter une dérogation exige le rôle Approbateur ou Administrateur.",
+            ));
+        }
+        validate_due(today)?;
+        let today_date = parse_date(today).ok_or_else(|| {
+            RepoError::new("QUAL-002", "Date de référence invalide pour la relance.")
+        })?;
+        let plans: Vec<(String, Option<ObjectId>, String)> = self
             .quality_decisions()
             .into_iter()
             .filter(|decision| {
@@ -523,7 +717,79 @@ impl Repository {
                     && decision
                         .review_due_at
                         .as_deref()
-                        .is_some_and(|due| due >= today && due <= end.as_str())
+                        .is_some_and(|due| due < today)
+            })
+            .map(|decision| {
+                let policy = self.quality_policy_for_object(decision.object_id);
+                let due = iso_date(today_date + Duration::days(policy.waiver_review_days as i64));
+                (decision.code, decision.object_id, due)
+            })
+            .collect();
+        let actor = self.current_user();
+        let now = self.now();
+        let at = now.format(&Rfc3339).unwrap_or_default();
+        self.mutate(|inner| {
+            let mut count = 0;
+            let mut audits: Vec<(Option<ObjectId>, String, String)> = Vec::new();
+            for (code, object_id, due) in &plans {
+                let Some(decision) =
+                    inner.data.quality_decisions.iter_mut().find(|decision| {
+                        decision.code == *code && decision.object_id == *object_id
+                    })
+                else {
+                    continue;
+                };
+                decision.review_due_at = Some(due.clone());
+                decision.decided_by = Some(actor.clone());
+                decision.updated_at = at.clone();
+                decision.history.push(QualityDecisionEvent {
+                    at: at.clone(),
+                    from: Some(QualityStatus::Waived),
+                    to: QualityStatus::Waived,
+                    owner: decision.owner.clone(),
+                    actor: Some(actor.clone()),
+                    note: format!("Report de revue au {due}"),
+                    review_due_at: Some(due.clone()),
+                });
+                audits.push((decision.object_id, decision.code.clone(), due.clone()));
+                count += 1;
+            }
+            for (object_id, code, due) in audits {
+                push_quality_audit(
+                    &mut inner.data,
+                    now,
+                    &actor,
+                    "QUALITY_RESCHEDULE",
+                    object_id,
+                    json!({
+                        "code": code,
+                        "review_due_at": due,
+                    }),
+                );
+            }
+            Ok(count)
+        })
+    }
+
+    /// Dérogations dont la revue approche, dans la fenêtre de rappel de la
+    /// politique qualité. Les échéances dépassées sont exclues.
+    pub fn quality_upcoming_reviews(&self, today: &str) -> Vec<QualityDecision> {
+        let Some(start) = parse_date(today) else {
+            return Vec::new();
+        };
+        let mut out: Vec<QualityDecision> = self
+            .quality_decisions()
+            .into_iter()
+            .filter(|decision| {
+                if decision.status != QualityStatus::Waived {
+                    return false;
+                }
+                let policy = self.quality_policy_for_object(decision.object_id);
+                let end = iso_date(start + Duration::days(policy.reminder_days as i64));
+                decision
+                    .review_due_at
+                    .as_deref()
+                    .is_some_and(|due| due >= today && due <= end.as_str())
             })
             .collect();
         out.sort_by(|left, right| left.review_due_at.cmp(&right.review_due_at));
@@ -558,6 +824,104 @@ impl Repository {
                 json!({ "code": code }),
             );
             Ok(())
+        })
+    }
+
+    /// Historique partagé des exports qualité, du plus récent au plus ancien.
+    pub fn quality_exports(&self) -> Vec<QualityExport> {
+        let mut out = self.inner.borrow().data.quality_exports.clone();
+        out.reverse();
+        out
+    }
+
+    /// Enregistre un export dans le snapshot partagé.
+    pub fn record_quality_export(&self, kind: &str, file: &str) -> RepoResult<QualityExport> {
+        let now = self.now();
+        let at = now.format(&Rfc3339).unwrap_or_default();
+        let actor = self.current_user();
+        let export = QualityExport {
+            at,
+            kind: kind.to_string(),
+            file: file.to_string(),
+            actor: Some(actor.clone()),
+        };
+        self.mutate(|inner| {
+            inner.data.quality_exports.push(export.clone());
+            if inner.data.quality_exports.len() > 100 {
+                let excess = inner.data.quality_exports.len() - 100;
+                inner.data.quality_exports.drain(0..excess);
+            }
+            push_quality_audit(
+                &mut inner.data,
+                now,
+                &actor,
+                "QUALITY_EXPORT",
+                None,
+                json!({ "kind": kind, "file": file }),
+            );
+            Ok(export.clone())
+        })
+    }
+
+    /// Purge l'historique partagé des exports. Réservé aux administrateurs.
+    pub fn clear_quality_exports(&self) -> RepoResult<usize> {
+        self.require_quality_admin()?;
+        let now = self.now();
+        let actor = self.current_user();
+        self.mutate(|inner| {
+            let count = inner.data.quality_exports.len();
+            inner.data.quality_exports.clear();
+            push_quality_audit(
+                &mut inner.data,
+                now,
+                &actor,
+                "QUALITY_EXPORT_CLEAR",
+                None,
+                json!({ "count": count }),
+            );
+            Ok(count)
+        })
+    }
+
+    /// Une notification est acquittée par utilisateur, pas globalement.
+    pub fn is_quality_notification_read(&self, key: &str) -> bool {
+        let full = format!("{}|{}", self.current_user(), key);
+        self.inner
+            .borrow()
+            .data
+            .quality_notification_reads
+            .iter()
+            .any(|candidate| candidate == &full)
+    }
+
+    pub fn mark_quality_notification_read(&self, key: &str) -> RepoResult<()> {
+        self.mark_quality_notifications_read(&[key.to_string()])
+            .map(|_| ())
+    }
+
+    /// Marque une liste de notifications comme lues. Retourne le nombre de
+    /// nouvelles clés effectivement ajoutées.
+    pub fn mark_quality_notifications_read(&self, keys: &[String]) -> RepoResult<usize> {
+        let actor = self.current_user();
+        self.mutate(|inner| {
+            let mut added = 0;
+            for key in keys {
+                let full = format!("{actor}|{key}");
+                if !inner
+                    .data
+                    .quality_notification_reads
+                    .iter()
+                    .any(|candidate| candidate == &full)
+                {
+                    inner.data.quality_notification_reads.push(full);
+                    added += 1;
+                }
+            }
+            if inner.data.quality_notification_reads.len() > 500 {
+                let excess = inner.data.quality_notification_reads.len() - 500;
+                inner.data.quality_notification_reads.drain(0..excess);
+            }
+            Ok(added)
         })
     }
 }

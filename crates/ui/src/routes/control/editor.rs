@@ -1,6 +1,6 @@
 //! Éditeur de décision qualité attaché à une anomalie.
 
-use crate::state::{input_value, iso_date_in_days, repo, today_iso, waiver_default_due, App};
+use crate::state::{input_value, iso_date_in_days, repo, today_iso, waiver_default_due_for, App};
 use archifier_core::{ObjectId, QualityDecision, QualityStatus};
 use leptos::prelude::*;
 
@@ -87,7 +87,7 @@ pub(crate) fn QualityDecisionEditor(
                     if next == QualityStatus::Waived
                         && review_due.get_untracked().trim().is_empty()
                     {
-                        review_due.set(waiver_default_due());
+                        review_due.set(waiver_default_due_for(object_id));
                     }
                     persist.run(next);
                 }
@@ -123,11 +123,11 @@ pub(crate) fn QualityDecisionEditor(
                     type="button"
                     disabled=!can_waive
                     on:click=move |_| {
-                        review_due.set(waiver_default_due());
+                        review_due.set(waiver_default_due_for(object_id));
                         persist.run(QualityStatus::Waived);
                     }
                 >
-                    "Reporter de 90 jours"
+                    "Reporter selon la politique"
                 </button>
             })
         }}

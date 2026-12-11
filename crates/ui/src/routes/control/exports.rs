@@ -76,8 +76,9 @@ pub(crate) fn Exports(app: App) -> impl IntoView {
                                 class="btn small ghost"
                                 type="button"
                                 on:click=move |_| {
-                                    prefs::clear_quality_exports();
-                                    app.touch_prefs();
+                                    if app.run(prefs::clear_quality_exports()).is_some() {
+                                        app.touch_prefs();
+                                    }
                                 }
                             >
                                 "Effacer l'historique"
@@ -88,7 +89,13 @@ pub(crate) fn Exports(app: App) -> impl IntoView {
                                 <li>
                                     <span>{export.kind}</span>
                                     <span class="muted small mono">{export.file}</span>
-                                    <span class="muted small">{export.at}</span>
+                                    <span class="muted small">
+                                        {format!(
+                                            "{} · {}",
+                                            export.at,
+                                            export.actor.clone().unwrap_or_else(|| "—".into())
+                                        )}
+                                    </span>
                                 </li>
                             }).collect_view()}
                         </ul>
@@ -216,8 +223,10 @@ pub(crate) fn quality_report(
 ) -> String {
     let mut out = format!("# Rapport qualité — {today}\n\n{scope}\n\n");
     out.push_str(&format!(
-        "Politique : revue par défaut à {} jours.\n\n",
-        repo().quality_policy().waiver_review_days
+        "Politique : revue par défaut à {} jours, rappel {} jours, {} surcharge(s) locale(s).\n\n",
+        repo().quality_policy().waiver_review_days,
+        repo().quality_policy().reminder_days,
+        repo().quality_scope_policies().len()
     ));
     let mut units: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut teams: BTreeMap<String, (usize, usize)> = BTreeMap::new();
@@ -356,13 +365,14 @@ pub(crate) fn quality_tsv(rows: &[(QualityDecision, String)], today: &str) -> St
 }
 
 fn quality_exports_csv(records: &[prefs::ExportRecord]) -> String {
-    let mut out = String::from("horodatage;type;fichier\n");
+    let mut out = String::from("horodatage;type;fichier;auteur\n");
     for record in records {
         out.push_str(&format!(
-            "{};{};{}\n",
+            "{};{};{};{}\n",
             csv_field(&record.at),
             csv_field(&record.kind),
-            csv_field(&record.file)
+            csv_field(&record.file),
+            csv_field(record.actor.as_deref().unwrap_or(""))
         ));
     }
     out
